@@ -1,0 +1,25 @@
+{
+  "model": "rtdetr-l.pt",
+  "sample_size": 50,
+  "missing_ann_files": 0,
+  "iou_threshold": 0.5,
+  "conf_threshold": 0.25,
+  "avg_latency_ms": 628.37,
+  "mAP_50": 0.3682,
+  "AP_per_class": {
+    "bike": 1.0,
+    "bus": 0.4625,
+    "car": 0.5766,
+    "motor": 0.0,
+    "pedestrian": 0.25,
+    "traffic light": 0.2201,
+    "traffic sign": 0.0333,
+    "truck": 0.403
+  },
+  "total_gt_boxes": 920,
+  "TP_matched": 422,
+  "FP_to_delete_or_fix": 468,
+  "FN_to_add": 498,
+  "estimated_correction_rate": 1.05,
+  "estimated_correction_rate_pct": "105.0%"
+}
