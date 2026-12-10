@@ -1,0 +1,172 @@
+# ModelService: list, upload .pt, delete, resolve đường dẫn hoặc tên ultralytics.
+from __future__ import annotations
+
+import logging
+import os
+import threading
+from pathlib import Path
+from typing import Callable, Optional
+import hashlib
+import time
+from fastapi import UploadFile
+
+from backend_api.core import (
+    MODEL_NAME_RE,
+    ApiError,
+    Settings,
+    stream_to_disk,now_iso, read_json, write_json
+)
+
+log = logging.getLogger("prelabel_api")
+
+_SIZES = ("n", "s", "m", "l", "x")
+KNOWN_ULTRALYTICS = (
+    {f"yolov8{size}.pt" for size in _SIZES}
+    | {f"yolo11{size}.pt" for size in _SIZES}
+    | {f"yolo12{size}.pt" for size in _SIZES}
+    | {f"yolo26{size}.pt" for size in _SIZES}
+    | {"rtdetr-l.pt", "rtdetr-x.pt"}
+)
+ALLOW_ANY_MODEL = os.environ.get("ALLOW_ANY_MODEL", "0") == "1"
+
+
+def model_type(name: str) -> str:
+    return "rtdetr" if "rtdetr" in name.lower() else "yolo"
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class ModelService:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.models_dir = settings.models_dir
+        self.models_dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self.jobs_using: Callable[[str], list[str]] = lambda _name: []
+
+    def bind_jobs(self, jobs_using: Callable[[str], list[str]]) -> None:
+        self.jobs_using = jobs_using
+
+    def _sidecar_path(self, name: str) -> Path:
+            return self.models_dir / f"{Path(name).stem}.json"
+
+    def _read_sidecar(self, name: str) -> Optional[dict]:
+        data = read_json(self._sidecar_path(name))
+        return data if isinstance(data, dict) else None
+
+    def list_models(self) -> dict:
+        rows = []
+        for path in sorted(self.models_dir.glob("*.pt")):
+            if not path.is_file():
+                continue
+            side = self._read_sidecar(path.name) or {}
+            rows.append({
+                "name": path.name,
+                "size_mb": round(path.stat().st_size / (1024 * 1024), 2),
+                "type": side.get("type") or model_type(path.name),
+                "sha256": side.get("sha256"),
+                "size": side.get("size", path.stat().st_size),
+                "uploaded_at": side.get("uploaded_at"),
+                "display_name": side.get("display_name") or path.stem,
+                "classes": side.get("classes"),
+            })
+        return {"models": rows}
+
+    def save(self, upload: UploadFile, display_name: Optional[str] = None) -> dict:
+        raw = upload.filename or ""
+        name = Path(raw).name
+        if raw != name or not MODEL_NAME_RE.match(name):
+            raise ApiError(422, "invalid_params", "Tên file model không hợp lệ",
+                           missing=[], invalid=[{"field": "file",
+                           "reason": "tên phải khớp ^[\\w.\\-]+\\.pt$"}])
+        dest = self.models_dir / name
+        tmp = self.models_dir / f".{name}.uploading"
+        with self._lock:
+            if dest.exists():
+                raise ApiError(409, "model_exists",
+                    f"Model {name} đã tồn tại. Đổi tên file (ví dụ thêm hậu tố) rồi tải lại.")
+            try:
+                stream_to_disk(upload, tmp, self.settings.max_model_bytes)
+                os.replace(tmp, dest)
+            except Exception:
+                tmp.unlink(missing_ok=True)
+                raise
+            side = {
+                "sha256": _sha256_file(dest),
+                "size": dest.stat().st_size,
+                "type": model_type(name),
+                "uploaded_at": now_iso(),
+                "display_name": (display_name or Path(name).stem).strip() or Path(name).stem,
+            }
+            write_json(self._sidecar_path(name), side)
+        log.info("Model uploaded name=%s sha=%s", name, side["sha256"])
+        return {
+            "name": name, "size_mb": round(side["size"] / (1024 * 1024), 2),
+            "type": side["type"], "sha256": side["sha256"], "size": side["size"],
+            "uploaded_at": side["uploaded_at"], "display_name": side["display_name"],
+            "classes": side.get("classes"),
+        }
+
+    def delete(self, name: str) -> dict:
+        if not MODEL_NAME_RE.match(name):
+            raise ApiError(404, "not_found", f"Model {name} không tồn tại")
+        dest = (self.models_dir / name).resolve()
+        root = self.models_dir.resolve()
+        if not dest.is_relative_to(root):
+            raise ApiError(404, "not_found", f"Model {name} không tồn tại")
+        with self._lock:
+            busy = self.jobs_using(name)
+            if busy:
+                raise ApiError(
+                    409, "model_in_use", "Model đang được job sử dụng", job_ids=busy
+                )
+            if not dest.is_file():
+                raise ApiError(404, "not_found", f"Model {name} không tồn tại")
+            dest.unlink()
+        dest.unlink()
+        self._sidecar_path(name).unlink(missing_ok=True)
+        log.info("Model deleted name=%s", name)
+        return {"ok": True}
+
+    def get_meta(self, name: str) -> dict:
+        """Trả metadata công khai cho 1 model (dùng trong snapshot job)."""
+        local = self.models_dir / name
+        if local.is_file():
+            side = self._read_sidecar(name) or {}
+            return {
+                "name": name,
+                "display_name": side.get("display_name") or Path(name).stem,
+                "type": side.get("type") or model_type(name),
+                "sha256": side.get("sha256"),
+                "size": side.get("size", local.stat().st_size),
+            }
+        return {"name": name, "display_name": Path(name).stem,
+                "type": model_type(name), "sha256": None, "size": None}
+    
+    def resolve(self, name: str) -> str:
+        if not MODEL_NAME_RE.match(name):
+            raise ApiError(
+                422,
+                "invalid_params",
+                "Tên model không hợp lệ",
+                missing=[],
+                invalid=[{"field": "models", "reason": "mỗi model phải khớp ^[\\w.\\-]+\\.pt$"}],
+            )
+        local = self.models_dir / name
+        if local.is_file():
+            return str(local.resolve())
+        if ALLOW_ANY_MODEL or name in KNOWN_ULTRALYTICS:
+            return name
+        available = sorted(path.name for path in self.models_dir.glob("*.pt"))
+        raise ApiError(
+            400,
+            "model_not_found",
+            f"Model '{name}' không có trong workspace/models và không nằm trong whitelist",
+            available=available,
+        )
