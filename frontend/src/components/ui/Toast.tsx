@@ -1,5 +1,6 @@
-// Toast tối giản — 1 message, auto dismiss.
+// Toast tối giản — auto dismiss sau 5s, có thanh thời gian.
 import React, { createContext, useCallback, useContext, useState } from "react";
+import { Icon, type IconName } from "./Icon";
 
 type Toast = { id: number; message: string; tone: "info" | "error" | "ok" };
 type Ctx = { push: (message: string, tone?: Toast["tone"]) => void };
@@ -9,31 +10,68 @@ const ToastCtx = createContext<Ctx>({ push: () => undefined });
 // eslint-disable-next-line react-refresh/only-export-components
 export const useToast = () => useContext(ToastCtx);
 
+const TONE: Record<
+  Toast["tone"],
+  { icon: IconName; text: string; bar: string }
+> = {
+  info: { icon: "info", text: "text-accent-2", bar: "bg-accent-2" },
+  ok: { icon: "check", text: "text-ok", bar: "bg-ok" },
+  error: { icon: "alert", text: "text-danger", bar: "bg-danger" },
+};
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
-  const push = useCallback((message: string, tone: Toast["tone"] = "info") => {
-    const id = Date.now() + Math.random();
-    setItems((s) => [...s, { id, message, tone }]);
-    setTimeout(() => setItems((s) => s.filter((t) => t.id !== id)), 5000);
-  }, []);
+  const dismiss = useCallback(
+    (id: number) => setItems((s) => s.filter((t) => t.id !== id)),
+    [],
+  );
+  const push = useCallback(
+    (message: string, tone: Toast["tone"] = "info") => {
+      const id = Date.now() + Math.random();
+      setItems((s) => [...s, { id, message, tone }]);
+      setTimeout(() => dismiss(id), 5000);
+    },
+    [dismiss],
+  );
   return (
     <ToastCtx.Provider value={{ push }}>
       {children}
-      <div className="fixed bottom-4 right-4 space-y-2 z-[100]">
-        {items.map((t) => (
-          <div
-            key={t.id}
-            className={`px-3 py-2 rounded border text-sm shadow ${
-              t.tone === "error"
-                ? "bg-[#2a0c0c] border-danger text-danger"
-                : t.tone === "ok"
-                  ? "bg-[#0b2a1a] border-ok text-ok"
-                  : "bg-surface border-border text-fg"
-            }`}
-          >
-            {t.message}
-          </div>
-        ))}
+      <div
+        className="pointer-events-none fixed bottom-5 right-5 z-[100] flex w-[360px] max-w-[calc(100vw-2.5rem)] flex-col gap-2"
+        aria-live="polite"
+      >
+        {items.map((t) => {
+          const tone = TONE[t.tone];
+          return (
+            <div
+              key={t.id}
+              role={t.tone === "error" ? "alert" : "status"}
+              className="pointer-events-auto relative overflow-hidden rounded-lg border border-border-strong bg-surface-2/95 shadow-pop backdrop-blur animate-toast-in"
+            >
+              <div className="flex items-start gap-2.5 py-3 pl-3.5 pr-2">
+                <Icon
+                  name={tone.icon}
+                  size={16}
+                  className={`mt-px ${tone.text}`}
+                />
+                <div className="min-w-0 flex-1 break-words text-[13px] leading-snug text-fg">
+                  {t.message}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismiss(t.id)}
+                  aria-label="Đóng thông báo"
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted transition-colors hover:bg-surface-3 hover:text-fg"
+                >
+                  <Icon name="x" size={13} />
+                </button>
+              </div>
+              <span
+                className={`absolute bottom-0 left-0 h-[2px] w-full origin-left opacity-70 animate-toast-timer ${tone.bar}`}
+              />
+            </div>
+          );
+        })}
       </div>
     </ToastCtx.Provider>
   );

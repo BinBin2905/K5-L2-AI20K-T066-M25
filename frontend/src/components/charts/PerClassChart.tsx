@@ -15,13 +15,13 @@ export function PerClassChart({ jobs }: { jobs: CompareJob[] }) {
   const option = {
     backgroundColor: "transparent",
     tooltip: { trigger: "axis" },
-    legend: { textStyle: { color: "#cbd5e1" } },
+    legend: {},
     xAxis: {
       type: "category",
       data: classes,
-      axisLabel: { color: "#cbd5e1", rotate: 30 },
+      axisLabel: { rotate: 30 },
     },
-    yAxis: { type: "value", axisLabel: { color: "#cbd5e1" } },
+    yAxis: { type: "value" },
     series: jobs.map((j, i) => ({
       name: j.slot ? `${j.slot} · ${j.model}` : j.model,
       type: "bar",

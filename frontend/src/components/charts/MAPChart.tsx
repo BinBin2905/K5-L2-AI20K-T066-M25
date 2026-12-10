@@ -9,9 +9,9 @@ export function MAPChart({ jobs }: { jobs: CompareJob[] }) {
   const option = {
     backgroundColor: "transparent",
     tooltip: { trigger: "axis" },
-    legend: { textStyle: { color: "#cbd5e1" } },
-    xAxis: { type: "category", data: metrics, axisLabel: { color: "#cbd5e1" } },
-    yAxis: { type: "value", axisLabel: { color: "#cbd5e1" } },
+    legend: {},
+    xAxis: { type: "category", data: metrics },
+    yAxis: { type: "value" },
     series: jobs.map((j, idx) => ({
       name: j.slot ? `${j.slot} · ${j.model}` : j.model,
       type: "bar",

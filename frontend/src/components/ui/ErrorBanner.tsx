@@ -2,6 +2,7 @@
 import { ApiError, API_URL } from "../../api/client";
 import { Button } from "./Button";
 import { Badge } from "./Badge";
+import { Icon } from "./Icon";
 import { ERROR_HINTS, type ErrorKey } from "../../content/glossary";
 
 export function ErrorBanner({
@@ -23,17 +24,26 @@ export function ErrorBanner({
     : [];
 
   return (
-    <div className="border border-danger/60 bg-[#2a0c0c] text-danger rounded p-3 text-sm space-y-2">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <div className="flex items-center gap-2">
-            <Badge tone="danger">{code}</Badge>
-            <span>{message}</span>
+    <div
+      role="alert"
+      className="relative overflow-hidden rounded-lg border border-danger/25 bg-danger/[0.06] py-3 pl-4 pr-3 text-[13px] animate-fade-in"
+    >
+      <span className="absolute inset-y-0 left-0 w-[3px] bg-danger/80" />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 gap-2.5">
+          <Icon name="alert" size={16} className="mt-0.5 text-danger" />
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="danger">{code}</Badge>
+              <span className="text-fg">{message}</span>
+            </div>
+            <div className="font-mono text-[11px] text-muted">
+              API · {API_URL}
+            </div>
+            {hint && (
+              <div className="text-xs text-warn/90">Cách xử lý: {hint}</div>
+            )}
           </div>
-          <div className="text-[11px] mt-1 opacity-80">API: {API_URL}</div>
-          {hint && (
-            <div className="text-[11px] mt-1 text-warn">Cách xử lý: {hint}</div>
-          )}
         </div>
         {err?.jobIds && err.jobIds.length > 0 && onCancelJobs && (
           <Button
@@ -46,31 +56,37 @@ export function ErrorBanner({
         )}
       </div>
       {err?.missing && err.missing.length > 0 && (
-        <div className="text-xs">Thiếu trường: {err.missing.join(", ")}</div>
+        <div className="mt-2 pl-[26px] text-xs text-fg-dim">
+          Thiếu trường:{" "}
+          <span className="font-mono">{err.missing.join(", ")}</span>
+        </div>
       )}
       {err?.invalid && err.invalid.length > 0 && (
-        <ul className="text-xs list-disc list-inside">
+        <ul className="mt-2 list-inside list-disc pl-[26px] text-xs text-fg-dim">
           {err.invalid.map((iv, i) => (
             <li key={i}>
-              <span className="font-mono">{iv.field}</span> — {iv.reason}
+              <span className="font-mono text-fg">{iv.field}</span> —{" "}
+              {iv.reason}
             </li>
           ))}
         </ul>
       )}
       {diffRows.length > 0 && (
-        <div className="mt-2 overflow-auto rounded border border-danger/40">
-          <table className="text-xs w-full">
-            <thead className="bg-black/30">
+        <div className="ml-[26px] mt-3 overflow-auto rounded-md border border-danger/20">
+          <table className="w-full text-xs">
+            <thead className="bg-danger/[0.08] text-fg-dim">
               <tr>
-                <th className="text-left px-2 py-1">Trường</th>
-                <th className="text-left px-2 py-1">Chi tiết</th>
+                <th className="px-2.5 py-1.5 text-left font-medium">Trường</th>
+                <th className="px-2.5 py-1.5 text-left font-medium">
+                  Chi tiết
+                </th>
               </tr>
             </thead>
             <tbody>
               {diffRows.map((r, i) => (
-                <tr key={i} className="border-t border-danger/20">
-                  <td className="px-2 py-1 font-mono">{r.field ?? "?"}</td>
-                  <td className="px-2 py-1">
+                <tr key={i} className="border-t border-danger/15">
+                  <td className="px-2.5 py-1.5 font-mono">{r.field ?? "?"}</td>
+                  <td className="px-2.5 py-1.5 text-fg-dim">
                     {r.message ?? JSON.stringify(r)}
                   </td>
                 </tr>
@@ -80,7 +96,10 @@ export function ErrorBanner({
         </div>
       )}
       {err?.jobIds && err.jobIds.length > 0 && (
-        <div className="text-xs">Job đang giữ: {err.jobIds.join(", ")}</div>
+        <div className="mt-2 pl-[26px] text-xs text-fg-dim">
+          Job đang giữ:{" "}
+          <span className="font-mono">{err.jobIds.join(", ")}</span>
+        </div>
       )}
     </div>
   );

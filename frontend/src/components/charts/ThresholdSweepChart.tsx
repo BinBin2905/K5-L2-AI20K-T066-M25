@@ -16,9 +16,9 @@ export function ThresholdSweepChart({
   const option = {
     backgroundColor: "transparent",
     tooltip: { trigger: "axis" },
-    legend: { textStyle: { color: "#cbd5e1" } },
-    xAxis: { type: "category", data: xs, axisLabel: { color: "#cbd5e1" } },
-    yAxis: { type: "value", axisLabel: { color: "#cbd5e1" } },
+    legend: {},
+    xAxis: { type: "category", data: xs },
+    yAxis: { type: "value" },
     series: [
       {
         name: "precision",
@@ -35,7 +35,7 @@ export function ThresholdSweepChart({
     ],
     title: {
       text: `${modelLabel}${summary.best_f1_conf != null ? ` · best_f1_conf=${summary.best_f1_conf}` : ""}`,
-      textStyle: { color: "#cbd5e1", fontSize: 12 },
+      textStyle: { fontSize: 12 },
       left: "center",
     },
   };

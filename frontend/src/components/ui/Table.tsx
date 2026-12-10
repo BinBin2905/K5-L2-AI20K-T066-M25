@@ -9,14 +9,18 @@ export function Table({
   className?: string;
 }) {
   return (
-    <div className={`overflow-auto border border-border rounded ${className}`}>
-      <table className="w-full text-xs">{children}</table>
+    <div
+      className={`overflow-auto rounded-lg border border-border bg-surface-2/20 ${className}`}
+    >
+      <table className="w-full border-collapse text-[12.5px]">{children}</table>
     </div>
   );
 }
 export function THead({ children }: { children: React.ReactNode }) {
   return (
-    <thead className="bg-surface-2 text-muted sticky top-0">{children}</thead>
+    <thead className="sticky top-0 z-[1] bg-surface-2 text-[11px] uppercase tracking-[0.06em] text-muted [&_tr]:border-b [&_tr]:border-border">
+      {children}
+    </thead>
   );
 }
 export function TR({
@@ -26,17 +30,25 @@ export function TR({
   children: React.ReactNode;
   className?: string;
 }) {
-  return <tr className={`border-b border-border ${className}`}>{children}</tr>;
+  return (
+    <tr
+      className={`border-b border-border/70 transition-colors last:border-b-0 [tbody_&]:hover:bg-surface-3/40 ${className}`}
+    >
+      {children}
+    </tr>
+  );
 }
 export function TH({
   children,
   className = "",
 }: {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   className?: string;
 }) {
   return (
-    <th className={`text-left px-2 py-1.5 font-medium ${className}`}>
+    <th
+      className={`whitespace-nowrap px-3 py-2 text-left font-medium ${className}`}
+    >
       {children}
     </th>
   );
@@ -48,5 +60,9 @@ export function TD({
   children: React.ReactNode;
   className?: string;
 }) {
-  return <td className={`px-2 py-1.5 ${className}`}>{children}</td>;
+  return (
+    <td className={`px-3 py-2 align-middle text-fg-dim ${className}`}>
+      {children}
+    </td>
+  );
 }

@@ -22,7 +22,7 @@ export function ConfusionMatrixChart({
     backgroundColor: "transparent",
     title: {
       text: title,
-      textStyle: { color: "#cbd5e1", fontSize: 12 },
+      textStyle: { fontSize: 12 },
       left: "center",
     },
     tooltip: { position: "top" },
@@ -30,9 +30,9 @@ export function ConfusionMatrixChart({
     xAxis: {
       type: "category",
       data: labels,
-      axisLabel: { color: "#cbd5e1", rotate: 30 },
+      axisLabel: { rotate: 30 },
     },
-    yAxis: { type: "category", data: labels, axisLabel: { color: "#cbd5e1" } },
+    yAxis: { type: "category", data: labels },
     visualMap: {
       min: 0,
       max,
@@ -40,7 +40,6 @@ export function ConfusionMatrixChart({
       orient: "horizontal",
       left: "center",
       bottom: 0,
-      textStyle: { color: "#cbd5e1" },
     },
     series: [
       { type: "heatmap", data, emphasis: { itemStyle: { shadowBlur: 6 } } },

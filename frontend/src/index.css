@@ -1,37 +1,403 @@
-/* Global theme — token màu tối kiểu AI/CV dashboard. */
+/* Global theme — "lab console": than chì ấm, một màu nhấn xanh chanh, số liệu dạng mono. */
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+@import "@fontsource-variable/jetbrains-mono";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg: #0b1020;
-  --surface: #121a30;
-  --surface-2: #18233f;
-  --border: #22304f;
-  --muted: #7a8bab;
-  --fg: #e6edf7;
-  --accent: #4ea1ff;
-  --accent-2: #8b5cf6;
-  --danger: #ef4444;
-  --warn: #f59e0b;
-  --ok: #22c55e;
+/* Token màu ở dạng kênh RGB để Tailwind ghép được alpha.
+   5 bộ giao diện — mỗi bộ: nền + 3 màu nhấn phối hợp (accent, accent-2, accent-3).
+   Đổi bằng thuộc tính data-theme trên <html> (xem src/lib/theme.ts). */
+:root,
+[data-theme="graphite"] {
+  /* Than chì · chanh — trung tính, kỹ thuật */
+  --bg: 11 12 14;
+  --surface: 18 20 23;
+  --surface-2: 24 27 31;
+  --surface-3: 32 36 42;
+  --border: 36 40 46;
+  --border-strong: 52 58 66;
+  --muted: 134 140 150;
+  --fg: 236 235 230;
+  --fg-dim: 185 188 192;
+  --accent: 200 242 90;
+  --accent-fg: 14 17 6;
+  --accent-2: 92 200 224;
+  --accent-3: 167 139 250;
+  --danger: 255 99 99;
+  --warn: 242 177 58;
+  --ok: 61 214 140;
+
+  /* hiệu ứng phụ thuộc nền tối/sáng */
+  --grid-dot: 255 255 255 / 0.035;
+  --field-inset: inset 0 1px 0 rgb(0 0 0 / 0.25);
+  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px 0 rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(var(--border));
+
+  color-scheme: dark;
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
-body {
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+[data-theme="midnight"] {
+  /* Xanh đêm · ngọc — lạnh, sâu */
+  --bg: 8 12 22;
+  --surface: 13 19 33;
+  --surface-2: 19 27 45;
+  --surface-3: 27 37 59;
+  --border: 33 44 68;
+  --border-strong: 48 62 92;
+  --muted: 128 143 172;
+  --fg: 232 237 247;
+  --fg-dim: 178 190 212;
+  --accent: 94 234 212;
+  --accent-fg: 3 22 20;
+  --accent-2: 129 140 248;
+  --accent-3: 244 114 182;
 }
 
-.skeleton {
-  @apply animate-pulse rounded bg-surface-2;
+[data-theme="aubergine"] {
+  /* Tím mận · oải hương — mềm, sang */
+  --bg: 15 11 19;
+  --surface: 22 16 28;
+  --surface-2: 30 22 38;
+  --surface-3: 41 31 51;
+  --border: 46 35 57;
+  --border-strong: 66 51 81;
+  --muted: 152 138 167;
+  --fg: 241 235 246;
+  --fg-dim: 198 188 210;
+  --accent: 196 167 255;
+  --accent-fg: 24 12 40;
+  --accent-2: 244 143 177;
+  --accent-3: 125 211 252;
+}
+
+[data-theme="forest"] {
+  /* Rừng thông · bạc hà — dịu mắt khi nhìn lâu */
+  --bg: 9 14 12;
+  --surface: 14 21 18;
+  --surface-2: 20 29 25;
+  --surface-3: 28 39 34;
+  --border: 33 46 40;
+  --border-strong: 49 67 59;
+  --muted: 130 152 142;
+  --fg: 233 240 235;
+  --fg-dim: 182 199 190;
+  --accent: 110 231 183;
+  --accent-fg: 3 26 18;
+  --accent-2: 234 200 110;
+  --accent-3: 125 211 252;
+}
+
+[data-theme="ember"] {
+  /* Cà phê · hổ phách — ấm áp */
+  --bg: 16 12 10;
+  --surface: 23 18 15;
+  --surface-2: 31 25 21;
+  --surface-3: 42 34 28;
+  --border: 48 39 32;
+  --border-strong: 69 57 47;
+  --muted: 161 146 131;
+  --fg: 243 237 229;
+  --fg-dim: 206 193 179;
+  --accent: 251 191 112;
+  --accent-fg: 33 18 4;
+  --accent-2: 125 211 192;
+  --accent-3: 244 143 120;
+}
+
+/* ===== 5 giao diện SÁNG — nền trắng/kem, cam làm chủ đạo ===== */
+[data-theme="paper"],
+[data-theme="cream"],
+[data-theme="porcelain"],
+[data-theme="mintlight"],
+[data-theme="sunset"] {
+  /* màu trạng thái đậm hơn để đọc rõ trên nền sáng */
+  --danger: 220 38 38;
+  --warn: 180 83 9;
+  --ok: 21 128 61;
+  --accent-fg: 255 255 255;
+
+  --grid-dot: 30 20 10 / 0.06;
+  --field-inset: inset 0 1px 1px rgb(30 20 10 / 0.04);
+  --shadow-card: 0 1px 2px 0 rgb(40 25 10 / 0.05), 0 1px 1px 0 rgb(40 25 10 / 0.03);
+  --shadow-pop: 0 20px 40px -12px rgb(40 25 10 / 0.18), 0 4px 10px -4px rgb(40 25 10 / 0.08), 0 0 0 1px rgb(var(--border));
+
+  color-scheme: light;
+}
+
+[data-theme="paper"] {
+  /* Giấy trắng · cam — sạch, rõ */
+  --bg: 250 248 245;
+  --surface: 255 255 255;
+  --surface-2: 246 243 239;
+  --surface-3: 238 233 227;
+  --border: 229 223 215;
+  --border-strong: 209 200 189;
+  --muted: 120 110 100;
+  --fg: 33 28 24;
+  --fg-dim: 74 66 58;
+  --accent: 234 88 12;
+  --accent-2: 13 148 136;
+  --accent-3: 79 70 229;
+}
+
+[data-theme="cream"] {
+  /* Kem · đào — ấm, mềm */
+  --bg: 252 247 241;
+  --surface: 255 253 249;
+  --surface-2: 248 240 231;
+  --surface-3: 241 230 218;
+  --border: 236 222 207;
+  --border-strong: 219 199 179;
+  --muted: 134 114 96;
+  --fg: 41 29 20;
+  --fg-dim: 87 70 56;
+  --accent: 232 101 64;
+  --accent-2: 200 128 20;
+  --accent-3: 112 88 196;
+}
+
+[data-theme="porcelain"] {
+  /* Sứ trắng · cam + chàm — mát, chuyên nghiệp */
+  --bg: 246 248 251;
+  --surface: 255 255 255;
+  --surface-2: 240 244 249;
+  --surface-3: 231 237 245;
+  --border: 222 229 239;
+  --border-strong: 199 210 225;
+  --muted: 100 113 133;
+  --fg: 17 24 39;
+  --fg-dim: 55 65 85;
+  --accent: 234 108 10;
+  --accent-2: 79 70 229;
+  --accent-3: 13 148 136;
+}
+
+[data-theme="mintlight"] {
+  /* Trắng bạc hà · cam — tươi, dễ chịu */
+  --bg: 246 250 248;
+  --surface: 255 255 255;
+  --surface-2: 238 246 242;
+  --surface-3: 226 239 233;
+  --border: 215 231 223;
+  --border-strong: 191 214 203;
+  --muted: 96 120 110;
+  --fg: 20 36 30;
+  --fg-dim: 52 74 65;
+  --accent: 230 96 20;
+  --accent-2: 5 150 105;
+  --accent-3: 2 132 199;
+}
+
+[data-theme="sunset"] {
+  /* Cát hồng · cam đất — nổi bật */
+  --bg: 250 246 243;
+  --surface: 255 255 255;
+  --surface-2: 247 240 236;
+  --surface-3: 240 230 225;
+  --border: 234 220 213;
+  --border-strong: 216 198 189;
+  --muted: 128 108 104;
+  --fg: 38 26 28;
+  --fg-dim: 82 64 66;
+  --accent: 214 84 34;
+  --accent-2: 219 39 119;
+  --accent-3: 124 58 237;
+}
+
+/* Chuyển theme mượt: chỉ bật transition màu trong lúc đổi */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color 350ms ease,
+    border-color 350ms ease,
+    color 350ms ease,
+    fill 350ms ease,
+    box-shadow 350ms ease !important;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-[13px] text-fg antialiased;
+    font-feature-settings: "ss01", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: rgb(var(--accent) / 0.28);
+    color: rgb(var(--fg));
+  }
+  .font-mono,
+  code,
+  pre,
+  kbd {
+    font-variant-ligatures: none;
+    font-feature-settings: "zero";
+  }
+  /* Số liệu thẳng cột trong bảng và ô số */
+  table,
+  input[type="number"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent) / 0.7);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: rgb(var(--accent));
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+  }
+
+  /* Nút chọn file gốc của trình duyệt */
+  input[type="file"] {
+    @apply text-xs text-muted;
+  }
+  input[type="file"]::file-selector-button {
+    @apply mr-3 cursor-pointer rounded-md border border-border-strong bg-surface-3 px-3 py-1.5 text-xs font-medium text-fg transition-colors;
+    font-family: inherit;
+  }
+  input[type="file"]::file-selector-button:hover {
+    @apply border-accent/50 bg-surface-2;
+  }
+  input[type="file"]:disabled::file-selector-button {
+    @apply cursor-not-allowed opacity-50;
+  }
+
+  details > summary {
+    list-style: none;
+  }
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Thanh cuộn mảnh */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--border-strong)) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgb(var(--border-strong));
+    border: 3px solid transparent;
+    background-clip: padding-box;
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--muted) / 0.6);
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Ô nhập/select/textarea dùng chung */
+  .field {
+    box-shadow: var(--field-inset);
+    @apply rounded-md border border-border-strong/80 bg-surface-2 px-2.5 py-1.5 text-[13px] text-fg outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70;
+  }
+  .field:hover:not(:disabled) {
+    @apply border-muted/60;
+  }
+  .field:focus,
+  .field:focus-visible {
+    @apply border-accent/60 bg-surface-3/40 shadow-glow;
+    outline: none;
+  }
+  .field:disabled {
+    @apply cursor-not-allowed opacity-60;
+  }
+  select.field {
+    @apply cursor-pointer appearance-none pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23868c96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+  }
+  select.field option {
+    @apply bg-surface-2 text-fg;
+  }
+
+  /* Nhãn nhỏ viết hoa — dùng cho tiêu đề nhóm */
+  .eyebrow {
+    @apply font-sans text-[10.5px] font-semibold uppercase leading-4 tracking-[0.12em] text-muted;
+  }
+
+  /* Nhãn ô form */
+  .form-label {
+    @apply mb-1.5 flex items-center gap-1 text-xs font-medium text-fg-dim;
+  }
+
+  .skeleton {
+    @apply rounded-lg animate-shimmer;
+    background-image: linear-gradient(
+      90deg,
+      rgb(var(--surface-2)) 0%,
+      rgb(var(--surface-3)) 50%,
+      rgb(var(--surface-2)) 100%
+    );
+    background-size: 200% 100%;
+  }
+
+  /* Vùng thả file */
+  .dropzone {
+    @apply relative flex flex-col gap-2 rounded-lg border border-dashed border-border-strong bg-surface-2/40 p-4 transition-colors duration-200;
+  }
+  .dropzone:hover {
+    @apply border-accent/50 bg-accent/[0.03];
+  }
+
+  .link {
+    @apply font-medium text-accent underline decoration-accent/30 underline-offset-[3px] transition-colors hover:decoration-accent;
+  }
+}
+
+@layer utilities {
+  /* Lưới chấm rất nhạt cho nền vùng nội dung */
+  .bg-grid {
+    background-image: radial-gradient(
+      rgb(var(--grid-dot)) 1px,
+      transparent 1px
+    );
+    background-size: 22px 22px;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  /* Cascade xuất hiện cho các khối con trực tiếp */
+  .stagger > * {
+    @apply animate-fade-up;
+  }
+  .stagger > *:nth-child(2) { animation-delay: 40ms; }
+  .stagger > *:nth-child(3) { animation-delay: 80ms; }
+  .stagger > *:nth-child(4) { animation-delay: 120ms; }
+  .stagger > *:nth-child(5) { animation-delay: 160ms; }
+  .stagger > *:nth-child(n + 6) { animation-delay: 200ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

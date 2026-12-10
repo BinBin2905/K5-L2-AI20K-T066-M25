@@ -50,10 +50,15 @@ export function InfoTip({
         type="button"
         aria-describedby={visible ? id : undefined}
         aria-label={label}
-        className="text-muted hover:text-accent text-[11px] leading-none w-4 h-4 rounded-full border border-border inline-flex items-center justify-center"
+        className={`inline-flex h-[15px] w-[15px] items-center justify-center rounded-full border font-mono text-[9px] font-semibold leading-none transition-colors ${
+          visible
+            ? "border-accent/60 bg-accent/10 text-accent"
+            : "border-border-strong text-muted hover:border-accent/50 hover:text-accent"
+        }`}
         onFocus={() => setHovered(true)}
         onBlur={() => setHovered(false)}
         onClick={(e) => {
+          e.preventDefault();
           e.stopPropagation();
           setPinned((p) => !p);
         }}
@@ -64,20 +69,23 @@ export function InfoTip({
         <div
           id={id}
           role="tooltip"
-          className="absolute z-50 top-full left-1/2 -translate-x-1/2 mt-1 w-64 bg-surface border border-border rounded shadow text-[11px] p-2 space-y-1"
+          className="absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 animate-fade-in rounded-lg border border-border-strong bg-surface-2 p-3 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-fg shadow-pop"
         >
-          <div>
-            <span className="text-muted">Ý nghĩa: </span>
-            {meaning}
-          </div>
-          <div>
-            <span className="text-muted">Cách đọc: </span>
-            {howToRead}
-          </div>
-          <div>
-            <span className="text-muted">Ví dụ: </span>
-            {example}
-          </div>
+          <span className="absolute -top-[5px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-l border-t border-border-strong bg-surface-2" />
+          <dl className="relative space-y-1.5">
+            <div>
+              <dt className="eyebrow !text-[9.5px]">Ý nghĩa</dt>
+              <dd className="text-fg">{meaning}</dd>
+            </div>
+            <div>
+              <dt className="eyebrow !text-[9.5px]">Cách đọc</dt>
+              <dd className="text-fg-dim">{howToRead}</dd>
+            </div>
+            <div>
+              <dt className="eyebrow !text-[9.5px]">Ví dụ</dt>
+              <dd className="text-fg-dim">{example}</dd>
+            </div>
+          </dl>
         </div>
       )}
     </span>

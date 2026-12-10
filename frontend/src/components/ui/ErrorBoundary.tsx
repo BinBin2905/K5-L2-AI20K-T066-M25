@@ -1,5 +1,6 @@
 // ErrorBoundary — bắt lỗi render, không cho màn hình trắng.
 import React from "react";
+import { Icon } from "./Icon";
 
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -15,11 +16,23 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="p-6 text-danger">
-          <h2 className="text-lg font-semibold">Có lỗi xảy ra khi render</h2>
-          <pre className="mt-2 text-xs whitespace-pre-wrap opacity-80">
+        <div className="m-2 rounded-xl border border-danger/25 bg-danger/[0.05] p-6">
+          <div className="flex items-center gap-2 text-danger">
+            <Icon name="alert" size={18} />
+            <h2 className="text-[15px] font-semibold">
+              Có lỗi xảy ra khi render
+            </h2>
+          </div>
+          <pre className="mt-3 whitespace-pre-wrap rounded-md border border-border bg-bg/60 p-3 font-mono text-xs text-fg-dim">
             {this.state.error.message}
           </pre>
+          <button
+            type="button"
+            onClick={() => this.setState({ error: null })}
+            className="mt-3 text-xs font-medium text-accent hover:underline"
+          >
+            Thử hiển thị lại
+          </button>
         </div>
       );
     }

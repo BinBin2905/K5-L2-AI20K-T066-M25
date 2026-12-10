@@ -39,13 +39,15 @@ function Row({
   const dv = deltaKey ? (delta?.[deltaKey] as number | null | undefined) : null;
   const colorClass = dk ? deltaClassFor(dk, dv) : "text-muted";
   return (
-    <div>
+    <div className="bg-surface px-3.5 py-3">
       <div className="text-[11px] text-muted">
         <MetricLabel k={metricKey} name={label} />
       </div>
-      <div className="text-sm font-mono">{value}</div>
+      <div className="mt-1 font-mono text-[17px] leading-none tracking-tight text-fg tabular-nums">
+        {value}
+      </div>
       {deltaKey && (
-        <div className={`text-[10px] font-mono ${colorClass}`}>
+        <div className={`mt-1.5 font-mono text-[10.5px] tabular-nums ${colorClass}`}>
           Δ {fmtDelta(dv)}
         </div>
       )}
@@ -64,14 +66,23 @@ function KPI({
 }) {
   const s = job.summary;
   return (
-    <div className="bg-surface-2 border border-border rounded p-3 space-y-1">
-      <div className="flex items-center gap-2">
-        <span className="w-2 h-2 rounded-full" style={{ background: color }} />
-        <span className="text-sm font-semibold">
-          {job.slot ? `${job.slot} · ${job.model}` : job.model}
+    <div className="relative rounded-xl border border-border bg-surface-2/40 shadow-card">
+      <span
+        className="absolute inset-x-0 top-0 h-[2px] rounded-t-xl"
+        style={{ background: color }}
+      />
+      <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
+        <span
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-[12px] font-semibold text-bg"
+          style={{ background: color }}
+        >
+          {job.slot ?? "•"}
+        </span>
+        <span className="min-w-0 truncate font-mono text-[13px] font-medium text-fg">
+          {job.model}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="mx-4 mb-4 grid grid-cols-2 gap-px rounded-lg border border-border bg-border sm:grid-cols-4 [&>div:first-child]:rounded-tl-lg [&>div:last-child]:rounded-br-lg [&>div:nth-child(2)]:rounded-tr-lg [&>div:nth-child(7)]:rounded-bl-lg sm:[&>div:nth-child(2)]:rounded-none sm:[&>div:nth-child(7)]:rounded-none sm:[&>div:nth-child(4)]:rounded-tr-lg sm:[&>div:nth-child(5)]:rounded-bl-lg">
         <Row
           metricKey="mAP"
           value={fmt(s.mAP, 4)}
@@ -104,8 +115,13 @@ function KPI({
         />
         <Row metricKey="latency_p95" value={fmt(s.latency?.p95_ms, 2)} />
         <Row metricKey="fps" value={fmt(s.latency?.fps, 1)} />
+        <div className="bg-surface" />
       </div>
-      <WarningBadges warnings={job.warnings} />
+      {job.warnings && job.warnings.length > 0 && (
+        <div className="px-4 pb-4">
+          <WarningBadges warnings={job.warnings} />
+        </div>
+      )}
     </div>
   );
 }
@@ -123,7 +139,7 @@ function DetailsPanels({
       <div className="grid gap-3 md:grid-cols-2">
         {s.threshold_sweep && s.threshold_sweep.length > 0 && (
           <div>
-            <div className="text-xs mb-1">
+            <div className="mb-2 text-xs font-medium text-fg-dim">
               <MetricLabel k="threshold_sweep" />
             </div>
             <ThresholdSweepChart summary={s} modelLabel={label} />
@@ -131,7 +147,7 @@ function DetailsPanels({
         )}
         {s.confusion_matrix && (
           <div>
-            <div className="text-xs mb-1">
+            <div className="mb-2 text-xs font-medium text-fg-dim">
               <MetricLabel k="confusion_matrix" />
             </div>
             <ConfusionMatrixChart cm={s.confusion_matrix} title={label} />
@@ -139,7 +155,7 @@ function DetailsPanels({
         )}
       </div>
       <div>
-        <div className="text-xs mb-1">
+        <div className="mb-2 text-xs font-medium text-fg-dim">
           <MetricLabel k="tp" name="Detection counts" />
         </div>
         <DetectionCountsTable dc={s.detection_counts} />
@@ -155,9 +171,9 @@ export function ComparisonView({ jobs }: { jobs: CompareJob[] }) {
   if (jobs.length === 0) return <EmptyState title="Chưa có dữ liệu so sánh" />;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-fade-in">
       <div
-        className={`grid gap-3 ${jobs.length === 2 ? "md:grid-cols-2" : ""}`}
+        className={`grid gap-3 ${jobs.length === 2 ? "xl:grid-cols-2" : ""}`}
       >
         {jobs.map((j, i) => (
           <KPI
@@ -170,16 +186,16 @@ export function ComparisonView({ jobs }: { jobs: CompareJob[] }) {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title={<MetricLabel k="mAP" name="mAP metrics" />}>
+        <Card icon="benchmark" tone="accent" title={<MetricLabel k="mAP" name="mAP metrics" />}>
           <MAPChart jobs={jobs} />
         </Card>
-        <Card title={<MetricLabel k="latency_p50" name="Latency + stages" />}>
+        <Card icon="chip" tone="accent-2" title={<MetricLabel k="latency_p50" name="Latency + stages" />}>
           <LatencyChart jobs={jobs} />
         </Card>
-        <Card title={<MetricLabel k="correction_ops" />}>
+        <Card icon="edit" tone="accent-3" title={<MetricLabel k="correction_ops" />}>
           <CorrectionChart jobs={jobs} />
         </Card>
-        <Card title={<MetricLabel k="ap_per_class" />}>
+        <Card icon="layers" tone="accent" title={<MetricLabel k="ap_per_class" />}>
           <PerClassChart jobs={jobs} />
         </Card>
       </div>

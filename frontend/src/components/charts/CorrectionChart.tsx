@@ -10,16 +10,15 @@ export function CorrectionChart({ jobs }: { jobs: CompareJob[] }) {
   const option = {
     backgroundColor: "transparent",
     tooltip: { trigger: "axis" },
-    legend: { textStyle: { color: "#cbd5e1" } },
-    grid: { left: 40, right: 20, top: 40, bottom: 40 },
-    xAxis: { type: "category", data: labels, axisLabel: { color: "#cbd5e1" } },
+    legend: {},
+    grid: { left: 40, right: 20, top: 64, bottom: 40 },
+    xAxis: { type: "category", data: labels },
     yAxis: [
-      { type: "value", name: "ops", axisLabel: { color: "#cbd5e1" } },
+      { type: "value", name: "ops" },
       {
         type: "value",
         name: "rate",
         position: "right",
-        axisLabel: { color: "#cbd5e1" },
       },
     ],
     series: [
