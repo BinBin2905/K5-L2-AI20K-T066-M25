@@ -17,31 +17,30 @@ class PipelineConfig:
 
     gt_path: Optional[Path] = None
     gt_skip_missing: bool = True
-    gt_geometry: tuple[str, ...] = ("rectangle",)   # ← THÊM
-    class_map: Optional[dict[str, int]] = None       # ← THÊM
+    gt_geometry: tuple[str, ...] = ("rectangle",)
+    class_map: Optional[dict[str, int]] = None   # {gt_name: model_id} — explicit map
+    categories: Optional[list[str]] = None        # thứ tự class cho convert (nếu auto không đủ)
+    classes: Optional[list[str]] = None           # ← THÊM: class filter cho prelabel + GT
 
-    # Framework & annotation
-    framework: str = "ultralytics"          # ultralytics | torchvision | custom
-    ann_format: str = "yolo"                # yolo | coco | voc
-    map_backend: str = "torchmetrics"       # torchmetrics | pycocotools
+    framework: str = "ultralytics"
+    ann_format: str = "yolo"
+    map_backend: str = "torchmetrics"             # kept for backend compat
     correction_iou: float = 0.5
 
-    # Inference
-    batch_size: int = 16
+    batch_size: int = 16                          # kept for backend compat
     conf_threshold: float = 0.25
+    eval_conf: float = 0.001
     iou_threshold: float = 0.7
-    device: str = "cuda"                    # cuda | cpu
+    device: str = "cuda"
+    per_class_ap50_75: bool = True
 
-    # Output subdirectories (sẽ được tạo dưới output_dir)
     prelabel_subdir: str = "{model_name}_prelabel"
     output_subdir: str = "{model_name}_output"
     preview_subdir: str = "{model_name}_preview_label"
     log_filename: str = "{model_name}_pipeline.log"
 
-    # Nội bộ
     temp_dir: Optional[Path] = None
     error_log: list = field(default_factory=list)
 
     def model_name(self) -> str:
-        """Lấy tên model từ path (bỏ phần mở rộng)."""
         return Path(self.model_path).stem

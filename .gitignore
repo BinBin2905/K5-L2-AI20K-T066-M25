@@ -1,0 +1,7 @@
+*.zip
+script/test
+images
+gt
+prelabel
+
+__pycache__

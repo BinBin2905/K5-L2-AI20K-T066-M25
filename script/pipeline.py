@@ -1,590 +1,680 @@
-"""Pipeline chính: pre-label, preview, đánh giá, báo cáo."""
+"""Pipeline: pre-label + evaluation, có class filter."""
 
 from __future__ import annotations
 
-import json
 import tempfile
+import threading
 import time
 import traceback
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-import cv2
 import numpy as np
 import torch
 
 from config import PipelineConfig
+from convert import convert_to_yolo
+from gt_loader import YoloGtLoader, map_classes_to_model
 from metrics import (
-    compute_correction_rate,
-    compute_latency_ms,
-    compute_map,
+    aggregate_matches, compute_map, confusion_matrix_block,
+    correction_block, detection_counts, environment_block,
+    image_level_block, latency_stats, match_image,
+    per_class_block, threshold_sweep_block,
 )
-from gt_loader import BaseGtLoader, build_gt_loader
-from utils import Logger, find_images, resolve_input, write_json
+from utils import (
+    Logger, color_for, draw_box, find_images, read_classes_txt,
+    resolve_input, safe_imread, safe_imwrite, write_json,
+)
 
+WARMUP_IMAGES = 3
 
-# Palette BGR — đủ cho ~20 class, xoay vòng nếu nhiều hơn
-_CLASS_PALETTE = [
-    (0, 255, 0),      # xanh lá
-    (0, 128, 255),    # cam
-    (255, 0, 0),      # xanh dương
-    (0, 0, 255),      # đỏ
-    (255, 0, 255),    # hồng
-    (0, 255, 255),    # vàng
-    (128, 0, 255),    # tím
-    (255, 128, 0),    # xanh nhạt
-    (128, 255, 0),    # xanh vàng
-    (0, 255, 128),    # xanh ngọc
-    (200, 200, 0),    # cyan đậm
-    (200, 0, 200),    # magenta đậm
-]
 
 class PreLabelPipeline:
-    """Quản lý toàn bộ vòng đời pre-label + evaluation."""
-
     def __init__(self, cfg: PipelineConfig) -> None:
         self.cfg = cfg
         self.model_name = cfg.model_name()
-
-        # Thư mục output
         self.prelabel_dir = cfg.output_dir / cfg.prelabel_subdir.format(
-            model_name=self.model_name
-        )
+            model_name=self.model_name)
         self.output_dir = cfg.output_dir / cfg.output_subdir.format(
-            model_name=self.model_name
-        )
+            model_name=self.model_name)
         self.preview_dir = cfg.output_dir / cfg.preview_subdir.format(
-            model_name=self.model_name
-        )
+            model_name=self.model_name)
         self.log_path = cfg.output_dir / cfg.log_filename.format(
-            model_name=self.model_name
-        )
-
+            model_name=self.model_name)
         self.log = Logger(self.log_path)
         self.errors: list[dict[str, Any]] = []
-
-        # Model & data (khởi tạo sau)
+        self.counters = {"processed": 0, "failed": 0, "missing_gt": 0}
+        self.device = cfg.device
+        self._cancelled = False
         self.model = None
         self.image_paths: list[Path] = []
-        self.total_images = 0
-        self.gt_loader: Optional[BaseGtLoader] = None
         self.image_root: Optional[Path] = None
-        self.missing_gt_count: int = 0
+        self.total_images = 0
+        self.gt_loader: Optional[YoloGtLoader] = None
+        self.missing_gt_count = 0
 
-    # ------------------------------------------------------------------ #
-    #  Khởi tạo
-    # ------------------------------------------------------------------ #
+        # Class sets
+        self._target_class_ids: set[int] = set()    # classes prelabel + đánh giá
+        self._valid_class_ids: set[int] = set()     # target ∩ GT thực sự có mặt
+        self._gt_class_remap: dict[int, int] = {}   # {gt_idx: model_id}
+        self.class_resolution: dict[str, Any] = {}
+        self._convert_stats: dict = {}
+
+    # ---------------- prepare ----------------
     def prepare(self) -> None:
-        """Kiểm tra dependencies, giải nén input, tạo thư mục output."""
         self.log.info("Bắt đầu kiểm tra môi trường...")
-
         self._check_dependencies()
         self._prepare_directories()
 
-        # Giải nén / xác định ảnh
-        temp = Path(self.cfg.temp_dir) if self.cfg.temp_dir else Path(
-            tempfile.mkdtemp(prefix="prelabel_")
-        )
+        temp = (Path(self.cfg.temp_dir) if self.cfg.temp_dir
+                else Path(tempfile.mkdtemp(prefix="prelabel_")))
         image_root = resolve_input(self.cfg.input_path, temp)
         self.image_paths = find_images(image_root)
         self.image_root = image_root
         self.total_images = len(self.image_paths)
-
-            # Load GT loader
-        if self.cfg.gt_path is not None:
-            self.gt_loader = build_gt_loader(
-                self.cfg.gt_path,
-                self.cfg.ann_format,
-                class_map=self.cfg.class_map,
-                geometry_filter=self.cfg.gt_geometry,
-            )
-            self.log.ok(
-                f"GT loader: {type(self.gt_loader).__name__} | "
-                f"geometry={self.cfg.gt_geometry}"
-            )
-            # Cảnh báo nếu không phải detection thuần
-            if set(self.cfg.gt_geometry) - {"rectangle"}:
-                self.log.warning(
-                    "Đang dùng GT có polygon/line (đã convert sang bbox). "
-                    "mAP/correction sẽ KHÔNG công bằng nếu model không được "
-                    "train cho các class này (drivable_area, lane...). "
-                    "Chỉ số nên dùng để tham khảo."
-                )
-        else:
-            self.log.warning("Không có --gt → mAP và correction_rate = 0.")
+        self.log.info(f"Tìm thấy {self.total_images} ảnh trong {image_root}")
+        if not self.image_paths:
+            raise RuntimeError("Không có ảnh")
 
         self._load_model()
-        if self.gt_loader is not None:
-            self._sync_class_map_with_model()
+        self._resolve_target_classes()      # ← NEW
+        self._load_or_convert_gt()
+        self._scan_gt_classes()             # ← NEW
 
     def _check_dependencies(self) -> None:
-        """Kiểm tra package thiết yếu, báo lỗi rõ ràng nếu thiếu."""
-        required = {
-            "torch": "torch",
-            "torchvision": "torchvision",
-            "torchmetrics": "torchmetrics[detection]",
-            "cv2": "opencv-python",
-            "numpy": "numpy",
-        }
-        missing = []
-        for mod, pkg in required.items():
-            try:
-                __import__(mod)
-            except ImportError:
-                missing.append(pkg)
-
+        required = {"torch": "torch", "torchvision": "torchvision",
+                    "torchmetrics": "torchmetrics[detection]",
+                    "cv2": "opencv-python", "numpy": "numpy"}
+        missing = [p for m, p in required.items() if not _has(m)]
+        if self.cfg.framework == "ultralytics" and not _has("ultralytics"):
+            missing.append("ultralytics")
         if missing:
-            raise ImportError(
-                "Thiếu package: " + ", ".join(missing) + "\n"
-                "Cài đặt bằng: pip install " + " ".join(missing)
-            )
-
-        # Framework-specific
-        if self.cfg.framework == "ultralytics":
-            try:
-                import ultralytics  # noqa: F401
-            except ImportError:
-                raise ImportError(
-                    "Thiếu ultralytics. Cài: pip install ultralytics"
-                )
-
-        self.log.ok("Tất cả dependencies đã sẵn sàng.")
+            raise ImportError("Thiếu package: " + ", ".join(missing)
+                              + "\nCài: pip install " + " ".join(missing))
 
     def _prepare_directories(self) -> None:
-        """Tạo thư mục output; cảnh báo nếu đã tồn tại."""
         for d in (self.prelabel_dir, self.output_dir, self.preview_dir):
             if d.exists():
-                self.log.warning(f"Thư mục đã tồn tại, sẽ ghi đè: {d}")
+                self.log.warning(f"Thư mục đã tồn tại: {d}")
             d.mkdir(parents=True, exist_ok=True)
 
     def _resolve_device(self) -> str:
-        """Trả về device thực tế dùng được, fallback CPU nếu CUDA không khả dụng."""
-        import torch
-        requested = self.cfg.device
-        if requested.startswith("cuda"):
-            if not torch.cuda.is_available():
-                self.log.warning(
-                    f"Yêu cầu '{requested}' nhưng CUDA không khả dụng "
-                    f"(torch={torch.__version__}, cuda_built={torch.version.cuda}). "
-                    f"Fallback sang CPU — latency sẽ CAO hơn đáng kể."
-                )
-                return "cpu"
-        return requested
-
-
-    def _sync_class_map_with_model(self) -> None:
-        """Map classTitle GT → model class ID, chỉ áp dụng cho Supervisely loader.
-
-        An toàn với mọi loader khác (YOLO/COCO/VOC) — return sớm nếu không hỗ trợ.
-        """
-        if self.gt_loader is None:
-            return
-
-        # Chỉ SuperviselyGtLoader có 2 method này
-        if not (hasattr(self.gt_loader, "scan_class_titles")
-                and hasattr(self.gt_loader, "set_class_map")):
-            return
-
-        model_names = getattr(self.model, "names", None)
-        if not model_names:
+        req = self.cfg.device
+        if req.startswith("cuda") and not torch.cuda.is_available():
             self.log.warning(
-                "Model không có attribute 'names' → giữ class map auto-sorted. "
-                "Nếu dùng COCO pretrained với GT custom, hãy cung cấp --class-map."
-            )
-            return
-
-        # Chuẩn hóa model.names về dict {name: id}
-        if isinstance(model_names, dict):
-            name_to_id = {v: k for k, v in model_names.items()}
-        elif isinstance(model_names, (list, tuple)):
-            name_to_id = {v: i for i, v in enumerate(model_names)}
-        else:
-            self.log.warning(f"Không hiểu kiểu model.names: {type(model_names)}")
-            return
-
-        gt_titles = self.gt_loader.scan_class_titles()
-        matched = {t: name_to_id[t] for t in gt_titles if t in name_to_id}
-        missing = gt_titles - set(matched.keys())
-
-        if matched:
-            self.gt_loader.set_class_map(matched)
-            self.log.ok(f"Class map từ model.names: {matched}")
-
-        if missing:
-            self.log.warning(
-                f"GT có class không khớp model → bỏ qua khi tính metric: "
-                f"{sorted(missing)}. Model classes: {sorted(name_to_id.keys())}"
-            )
+                f"Yêu cầu '{req}' nhưng CUDA không khả dụng — fallback CPU.")
+            return "cpu"
+        return req
 
     def _load_model(self) -> None:
         self.log.info(f"Loading model: {self.cfg.model_path}")
-        device = self._resolve_device()
-        self.cfg.device = device  # ghi lại để log/inference dùng cùng giá trị
-
-        if self.cfg.framework == "ultralytics":
-            from ultralytics import YOLO, RTDETR
-            if "rtdetr" in Path(self.cfg.model_path).name.lower():
-                self.model = RTDETR(self.cfg.model_path)
-            else:
-                self.model = YOLO(self.cfg.model_path)
-            self.model.to(device)
-            self.log.ok(f"Model loaded trên device={device}")
+        self.device = self._resolve_device()
+        self.cfg.device = self.device
+        from ultralytics import RTDETR, YOLO
+        if "rtdetr" in Path(self.cfg.model_path).name.lower():
+            self.model = RTDETR(self.cfg.model_path)
         else:
-            raise NotImplementedError(self.cfg.framework)
-
-    # ------------------------------------------------------------------ #
-    #  Inference
-    # ------------------------------------------------------------------ #
-    def run(self) -> dict[str, Any]:
-        t_start = time.perf_counter()
-
-        eval_predictions: list[dict] = []
-        eval_targets: list[dict] = []
-        processed = 0
-        failed = 0
-
-        try:
-            for idx, img_path in enumerate(self.image_paths, start=1):
-                try:
-                    pred, target = self._process_one(img_path)
-                    processed += 1
-
-                    has_gt = len(target["boxes"]) > 0
-                    if has_gt or not self.cfg.gt_skip_missing:
-                        eval_predictions.append(pred)
-                        eval_targets.append(target)
-
-                    if idx % max(1, self.total_images // 20) == 0 or idx == self.total_images:
-                        self.log.progress(f"Đã xử lý {idx}/{self.total_images} ảnh")
-                except Exception as exc:
-                    failed += 1
-                    self._record_error(img_path, exc)
-                    continue
-        except KeyboardInterrupt:
-            self.log.warning("Ctrl+C — dừng graceful.")
-
-        total_time = time.perf_counter() - t_start
-
-        map_result = compute_map(
-        eval_predictions,
-        eval_targets,
-        class_names=self._model_names_as_dict(),
-    )
-        latency_ms = compute_latency_ms(processed, total_time)
-        correction_rate = compute_correction_rate(
-            eval_predictions, eval_targets, self.cfg.correction_iou
-        )
-
-        # Log metric chính
-        self.log.ok(
-            f"mAP@0.5:0.95 = {map_result['mAP']:.4f} | "
-            f"mAP@0.5 = {map_result['mAP_50']:.4f} | "
-            f"mAP@0.75 = {map_result['mAP_75']:.4f}"
-        )
-        if map_result["AP_per_class"]:
-            top = sorted(
-                map_result["AP_per_class"].items(),
-                key=lambda kv: kv[1], reverse=True,
-            )
-            self.log.info(
-                f"AP per class (@0.5:0.95): "
-                f"{dict(top[:10])}"
-                + (f" ... (+{len(top) - 10} class)" if len(top) > 10 else "")
-            )
-
-        # Cảnh báo nếu mAP = 0 dù có prediction
-        if (map_result["mAP"] == 0.0
-                and map_result["num_evaluated_images"] > 0
-                and len(eval_predictions) > 0):
-            self.log.warning(
-                "mAP = 0 dù có prediction. Kiểm tra: "
-                "(1) class_map GT↔model đúng chưa? "
-                "(2) conf threshold có quá cao? "
-                "(3) box có IoU < 0.5 với GT không? "
-                f"AP per class: {map_result['AP_per_class']}"
-            )
-
-        summary = {
-            "model": self.cfg.model_path,
-            "framework": self.cfg.framework,
-            "total_images": self.total_images,
-            "processed_images": processed,
-            "failed_images": failed,
-            "evaluated_images": len(eval_predictions),
-            "missing_gt_images": self.missing_gt_count,
-
-            # === mAP metrics ===
-            "mAP": map_result["mAP"],                       # @0.5:0.95 (COCO)
-            "mAP_50": map_result["mAP_50"],                 # @0.5 (VOC)
-            "mAP_75": map_result["mAP_75"],                 # @0.75
-            "mAP_primary_metric": map_result["primary_metric"],
-            "mAP_iou_thresholds": map_result["iou_thresholds"],
-            "AP_per_class": map_result["AP_per_class"],
-
-            # === Khác ===
-            "latency_ms": round(latency_ms, 2),
-            "correction_rate": round(correction_rate, 4),
-            "total_time_sec": round(total_time, 2),
-            "gt_geometry": list(self.cfg.gt_geometry),
-            "gt_stats": (
-                getattr(self.gt_loader, "stats", None)
-                if self.gt_loader else None
-            ),
-        }
-        self._write_reports(summary, eval_predictions, eval_targets)
-        self.log.ok(f"Hoàn tất. Summary: {summary}")
-        return summary
-
-    def _process_one(
-        self, img_path: Path
-    ) -> tuple[dict[str, torch.Tensor], dict[str, torch.Tensor]]:
-        """Xử lý một ảnh: đọc, inference, lưu pre-label + preview."""
-        img = self._safe_imread(img_path)
-        if img is None:
-            raise ValueError(f"Không đọc được ảnh: {img_path}")
-
-        # Inference
-        pred = self._infer(img)
-
-        # Ground-truth (nếu có annotation)
-        target = self._load_ground_truth(img_path)
-
-        # Lưu pre-label (YOLO .txt)
-        self._save_prelabel(img_path, pred)
-
-        # Tạo preview
-        self._save_preview(img, pred, img_path)
-
-        return pred, target
+            self.model = YOLO(self.cfg.model_path)
+        self.model.to(self.device)
+        self.log.ok(f"Model loaded trên {self.device}")
 
     def _model_names_as_dict(self) -> Optional[dict[int, str]]:
-        """Trả về {class_id: name} từ model.names, hoặc None nếu không có."""
         names = getattr(self.model, "names", None)
-        if not names:
-            return None
+        if not names: return None
         if isinstance(names, dict):
             return {int(k): str(v) for k, v in names.items()}
         if isinstance(names, (list, tuple)):
             return {i: str(n) for i, n in enumerate(names)}
         return None
 
-    def _class_name(self, class_id: int) -> str:
-        """Map class ID → tên class từ model.names. Fallback: 'cls_<id>'."""
-        names = getattr(self.model, "names", None)
-        if not names:
-            return f"cls_{class_id}"
-        if isinstance(names, dict):
-            return str(names.get(class_id, f"cls_{class_id}"))
-        if isinstance(names, (list, tuple)):
-            if 0 <= class_id < len(names):
-                return str(names[class_id])
-        return f"cls_{class_id}"
+    # ---------------- class resolution ----------------
+    def _resolve_target_classes(self) -> None:
+        """Xác định tập class sẽ prelabel + đánh giá.
 
+        - Không khai báo --classes: toàn bộ class của model.names.
+        - Có khai báo: ưu tiên tên trong model.names, sau đó --class-map,
+          cuối cùng là id số. Class không tìm thấy → missing_in_model.
+        """
+        model_names = self._model_names_as_dict() or {}
+        if not model_names:
+            raise RuntimeError("Model không có .names — không xác định được class")
 
-    def _infer(self, img: np.ndarray) -> dict[str, torch.Tensor]:
-        """Chạy inference, trả về dict boxes/scores/labels (xyxy)."""
-        if self.cfg.framework == "ultralytics":
-            results = self.model.predict(
-                img,
-                conf=self.cfg.conf_threshold,
-                iou=self.cfg.iou_threshold,
-                device=self.cfg.device,
-                verbose=False,
+        name_lookup = {v.lower(): k for k, v in model_names.items()}
+        id_set = set(model_names.keys())
+        declared = self.cfg.classes
+        missing: list[str] = []
+        resolved_by_name: dict[str, int] = {}
+        resolved_by_id: dict[int, str] = {}
+
+        if not declared:
+            target = id_set
+            mode = "all"
+            self.log.info(
+                f"Không có --classes → prelabel toàn bộ {len(target)} class model")
+        else:
+            target: set[int] = set()
+            for item in declared:
+                item = item.strip()
+                if not item:
+                    continue
+                key = item.lower()
+                if key in name_lookup:
+                    mid = name_lookup[key]
+                    target.add(mid)
+                    resolved_by_name[item] = mid
+                    resolved_by_id[mid] = model_names[mid]
+                elif self.cfg.class_map and item in self.cfg.class_map:
+                    mid = self.cfg.class_map[item]
+                    if mid in id_set:
+                        target.add(mid)
+                        resolved_by_name[item] = mid
+                        resolved_by_id[mid] = item
+                    else:
+                        missing.append(item)
+                        self.log.warning(
+                            f"Class '{item}' từ --class-map trỏ tới id {mid} "
+                            f"không có trong model")
+                elif item.isdigit() and int(item) in id_set:
+                    mid = int(item)
+                    target.add(mid)
+                    resolved_by_id[mid] = model_names[mid]
+                    resolved_by_name[model_names[mid]] = mid
+                else:
+                    missing.append(item)
+                    self.log.warning(f"Class '{item}' không có trong model")
+
+            mode = "selected"
+            if not target:
+                raise RuntimeError(
+                    f"Không có class nào hợp lệ từ --classes. "
+                    f"Model classes: {list(model_names.values())}")
+            if missing:
+                self.log.warning(
+                    f"{len(missing)} class khai báo không có trong model: {missing}")
+
+        self._target_class_ids = target
+        self.class_resolution = {
+            "mode": mode,
+            "model_classes": {int(k): v for k, v in model_names.items()},
+            "declared_classes": list(declared or []),
+            "resolved_by_name": resolved_by_name,
+            "resolved_by_id": {int(k): v for k, v in resolved_by_id.items()},
+            "target_class_ids": sorted(target),
+            "target_class_names": [model_names[i] for i in sorted(target)],
+            "missing_in_model": missing,
+        }
+
+        self.log.ok(
+            f"Target classes ({len(target)}): "
+            f"{[model_names[i] for i in sorted(target)]}")
+        out = self.output_dir / "class_resolution.json"
+        write_json(out, self.class_resolution)
+        self.log.ok(f"Class resolution → {out}")
+
+    # ---------------- GT ----------------
+    def _load_or_convert_gt(self) -> None:
+        if self.cfg.gt_path is None:
+            self.log.warning("Không có --gt → mAP = null.")
+            return
+        if self.cfg.ann_format != "yolo":
+            gt_yolo_dir = self.cfg.output_dir / "gt_yolo"
+            # Nếu user chỉ định --classes mà không --categories,
+            # dùng --classes làm bộ lọc luôn cho convert
+            cats = self.cfg.categories or self.cfg.classes
+            self.log.info(f"Convert {self.cfg.ann_format} → YOLO: {gt_yolo_dir}")
+            self._convert_stats = convert_to_yolo(
+                self.cfg.gt_path, self.cfg.ann_format, self.image_root,
+                gt_yolo_dir, categories=cats,
+                geometry_filter=self.cfg.gt_geometry,
             )
-            r = results[0]
-            boxes = r.boxes.xyxy if r.boxes is not None else torch.empty((0, 4))
-            scores = r.boxes.conf if r.boxes is not None else torch.empty(0)
-            labels = r.boxes.cls.long() if r.boxes is not None else torch.empty(
-                0, dtype=torch.long
-            )
-            return {"boxes": boxes.cpu(), "scores": scores.cpu(), "labels": labels.cpu()}
+            self.cfg.gt_path = gt_yolo_dir
+            self.cfg.ann_format = "yolo"
+            self.log.ok(f"Convert stats: {self._convert_stats}")
 
-        raise NotImplementedError("Chỉ hỗ trợ ultralytics trong bản mẫu.")
+        self.gt_loader = YoloGtLoader(self.cfg.gt_path)
+        gt_classes_txt = self.cfg.gt_path / "classes.txt"
+        gt_names = read_classes_txt(gt_classes_txt)
+        if not gt_names:
+            self.log.warning(
+                f"Không có {gt_classes_txt} — không map được class. mAP = null.")
+            return
+        model_names = self._model_names_as_dict() or {}
+        self._gt_class_remap = map_classes_to_model(
+            gt_names, model_names, self.cfg.class_map)
+        self.log.ok(f"Class map GT→model: {self._gt_class_remap}")
+        if not self._gt_class_remap:
+            self.log.warning(
+                "Không map được class nào. Cung cấp --class-map "
+                "hoặc kiểm tra tên class trong classes.txt khớp model.names.")
 
-    def _load_ground_truth(self, img_path: Path) -> dict[str, torch.Tensor]:
-        """Load GT từ folder --gt. Trả về rỗng nếu không có (và log)."""
+    def _scan_gt_classes(self) -> None:
+        """Quét tất cả file YOLO .txt để tìm class thực sự có GT.
+
+        Giao với target để được valid_class_ids (dùng cho metric).
+        """
+        if self.gt_loader is None or not self._gt_class_remap:
+            self._valid_class_ids = set()
+            self.log.warning(
+                "Không có GT mapping → không có class nào để đánh giá metric.")
+            return
+
+        seen: set[int] = set()
+        for img_path in self.image_paths:
+            gt_path = self.gt_loader.resolve(img_path, self.image_root)
+            if gt_path is None:
+                continue
+            try:
+                for line in gt_path.read_text(encoding="utf-8").splitlines():
+                    parts = line.split()
+                    if not parts:
+                        continue
+                    try:
+                        gi = int(parts[0])
+                    except ValueError:
+                        continue
+                    mid = self._gt_class_remap.get(gi)
+                    if mid is not None and mid in self._target_class_ids:
+                        seen.add(mid)
+            except OSError:
+                continue
+
+        self._valid_class_ids = seen
+        names = self._model_names_as_dict() or {}
+        seen_names = [names.get(i, f"cls_{i}") for i in sorted(seen)]
+        missing_gt = [names.get(i, f"cls_{i}")
+                      for i in sorted(self._target_class_ids - seen)]
+        self.log.ok(f"Valid classes (GT ∩ target): {seen_names} ({len(seen)})")
+        if missing_gt:
+            self.log.warning(
+                f"Class prelabel nhưng không có GT → metric null: {missing_gt}")
+
+    # ---------------- run ----------------
+    def run(self, progress_cb: Optional[Callable[[int, int], None]] = None,
+            cancel_event: Optional[threading.Event] = None) -> dict[str, Any]:
+        self.counters = {"processed": 0, "failed": 0, "missing_gt": 0}
+        self.missing_gt_count = 0
+        self._cancelled = False
+        preds_all: list[dict] = []
+        preds_conf: list[dict] = []
+        targets: list[dict] = []
+        per_image: list[dict] = []
+        latency_samples: list[dict] = []
+        ignored_total = 0
+        filtered_user_total = 0
+
+        t0 = time.perf_counter()
+        try:
+            for idx, img_path in enumerate(self.image_paths, start=1):
+                if cancel_event is not None and cancel_event.is_set():
+                    self._cancelled = True
+                    self.log.warning("Cancel event — dừng graceful.")
+                    break
+                try:
+                    r = self._process_one(img_path)
+                    self.counters["processed"] += 1
+                    ignored_total += r["ignored"]
+                    filtered_user_total += r["filtered_by_user"]
+
+                    if r["missing_gt_file"]:
+                        self.counters["missing_gt"] += 1
+                        self.missing_gt_count += 1
+                        per_image.append({
+                            "file": str(img_path), "status": "missing_gt",
+                            "num_gt": 0,
+                            "num_pred": len(r["preds_conf"]["boxes"]),
+                            "tp": 0, "misclassified": 0, "mislocalized": 0,
+                            "fp": 0, "fn": 0, "correction_ops": 0,
+                            "latency_ms": r["latency_ms"],
+                        })
+                        if self.cfg.gt_skip_missing:
+                            continue
+
+                    preds_all.append(r["preds_all"])
+                    preds_conf.append(r["preds_conf"])
+                    targets.append(r["target"])
+
+                    m = match_image(r["preds_conf"], r["target"],
+                                    self.cfg.correction_iou)
+                    ops = (len(m["misclassified"]) + len(m["mislocalized"])
+                           + len(m["fp"]) + len(m["fn"]))
+                    per_image.append({
+                        "file": str(img_path), "status": "ok",
+                        "num_gt": len(r["target"]["boxes"]),
+                        "num_pred": len(r["preds_conf"]["boxes"]),
+                        "tp": len(m["tp"]),
+                        "misclassified": len(m["misclassified"]),
+                        "mislocalized": len(m["mislocalized"]),
+                        "fp": len(m["fp"]), "fn": len(m["fn"]),
+                        "correction_ops": ops,
+                        "latency_ms": r["latency_ms"],
+                    })
+                    if idx > WARMUP_IMAGES and r["speed"]:
+                        latency_samples.append(r["speed"])
+
+                except Exception as exc:
+                    self.counters["failed"] += 1
+                    self._record_error(img_path, exc)
+                    per_image.append({
+                        "file": str(img_path), "status": "failed",
+                        "error": repr(exc), "num_gt": 0, "num_pred": 0,
+                        "tp": 0, "misclassified": 0, "mislocalized": 0,
+                        "fp": 0, "fn": 0, "correction_ops": 0,
+                        "latency_ms": None,
+                    })
+                    continue
+
+                if progress_cb is not None:
+                    progress_cb(idx, self.total_images)
+                if idx % max(1, self.total_images // 20) == 0 \
+                        or idx == self.total_images:
+                    self.log.progress(f"{idx}/{self.total_images}")
+        except KeyboardInterrupt:
+            self.log.warning("Ctrl+C — dừng graceful.")
+
+        total_time = time.perf_counter() - t0
+        summary = self._build_summary(
+            preds_all, preds_conf, targets, per_image, latency_samples,
+            ignored_total, filtered_user_total, total_time)
+        self._write_reports(summary, per_image)
+        self.log.ok(
+            f"Summary: mAP={summary.get('mAP')} "
+            f"mAP50={summary.get('mAP_50')} "
+            f"corr.rate={summary.get('correction_rate')} "
+            f"ignored={summary.get('ignored_predictions')} "
+            f"filtered_by_user={summary.get('filtered_by_user')}")
+        return summary
+
+    # ---------------- per-image ----------------
+    def _process_one(self, img_path: Path) -> dict:
+        img = safe_imread(img_path)
+        if img is None:
+            raise ValueError(f"Không đọc được ảnh: {img_path}")
+
+        if torch.cuda.is_available() and str(self.device).startswith("cuda"):
+            torch.cuda.synchronize()
+        t_pred = time.perf_counter()
+        results = self.model.predict(
+            img, conf=self.cfg.eval_conf, iou=self.cfg.iou_threshold,
+            device=self.device, verbose=False, save=False,
+            project=str(Path(tempfile.gettempdir()) / "prelabel_infer"),
+            name="predict", exist_ok=True,
+        )
+        if torch.cuda.is_available() and str(self.device).startswith("cuda"):
+            torch.cuda.synchronize()
+        predict_ms = (time.perf_counter() - t_pred) * 1000.0
+
+        r = results[0]
+        speed = getattr(r, "speed", None)
+        if not isinstance(speed, dict):
+            speed = {"preprocess": 0.0, "inference": predict_ms,
+                     "postprocess": 0.0}
+
+        all_preds = _to_dict(r)
+        labels = all_preds["labels"]
+
+        # Mask phân loại
+        in_target = _class_mask(labels, self._target_class_ids)
+        in_valid = _class_mask(labels, self._valid_class_ids)
+
+        # Prelabel: (target + conf_threshold)
+        preds_t = _slice(all_preds, in_target)
+        conf_t = preds_t["scores"] >= self.cfg.conf_threshold
+        preds_prelabel = _slice(preds_t, conf_t)
+
+        # Metric: (valid + eval_conf) và (valid + conf_threshold)
+        preds_met_all = _slice(all_preds, in_valid)
+        conf_met = preds_met_all["scores"] >= self.cfg.conf_threshold
+        preds_met_conf = _slice(preds_met_all, conf_met)
+
+        # Đếm
+        filtered_by_user = int((~in_target).sum())     # loại bởi --classes
+        ignored = int((in_target & ~in_valid).sum())   # target nhưng không có GT
+
+        # Lưu prelabel + preview (dùng preds_prelabel)
+        self._save_prelabel(img_path, preds_prelabel)
+        self._save_preview(img, preds_prelabel, img_path)
+
+        target, missing = self._load_ground_truth(img_path)
+        return {
+            "preds_all": preds_met_all,
+            "preds_conf": preds_met_conf,
+            "target": target,
+            "missing_gt_file": missing,
+            "ignored": ignored,
+            "filtered_by_user": filtered_by_user,
+            "speed": speed,
+            "latency_ms": round(predict_ms, 2),
+        }
+
+    def _load_ground_truth(self, img_path: Path) -> tuple[dict, bool]:
+        empty = {"boxes": torch.empty((0, 4)),
+                 "labels": torch.empty(0, dtype=torch.long)}
         if self.gt_loader is None:
-            return {"boxes": torch.empty((0, 4)),
-                    "labels": torch.empty(0, dtype=torch.long)}
-
+            return empty, True
         gt_path = self.gt_loader.resolve(img_path, self.image_root)
         if gt_path is None:
-            self.missing_gt_count += 1
-            return {"boxes": torch.empty((0, 4)),
-                    "labels": torch.empty(0, dtype=torch.long)}
-        return self.gt_loader.load(gt_path, img_path)
+            return empty, True
+        raw = self.gt_loader.load(gt_path, img_path)
+        if not self._gt_class_remap:
+            return raw, False
 
-    def _load_yolo_gt(self, img_path: Path) -> dict[str, torch.Tensor]:
-        """Load file .txt YOLO cùng tên (cxcywh chuẩn hóa)."""
-        label_path = img_path.with_suffix(".txt")
-        if not label_path.exists():
-            return {
-                "boxes": torch.empty((0, 4)),
-                "labels": torch.empty(0, dtype=torch.long),
-            }
-
-        img = cv2.imread(str(img_path))
-        h, w = img.shape[:2]
-        rows = []
-        for line in label_path.read_text().strip().splitlines():
-            parts = line.split()
-            if len(parts) != 5:
+        new_boxes, new_labels = [], []
+        for box, lbl in zip(raw["boxes"], raw["labels"]):
+            gi = int(lbl.item())
+            mid = self._gt_class_remap.get(gi)
+            if mid is None:
+                self.gt_loader.stats["unknown_class"] += 1
                 continue
-            cls, cx, cy, bw, bh = map(float, parts)
-            rows.append([cls, cx * w, cy * h, bw * w, bh * h])
+            if mid not in self._target_class_ids:
+                continue     # GT class ngoài --classes → bỏ
+            new_boxes.append(box)
+            new_labels.append(mid)
 
-        if not rows:
-            return {
-                "boxes": torch.empty((0, 4)),
-                "labels": torch.empty(0, dtype=torch.long),
-            }
+        if not new_boxes:
+            return empty, False
+        return {"boxes": torch.stack(new_boxes),
+                "labels": torch.tensor(new_labels, dtype=torch.long)}, False
 
-        arr = torch.tensor(rows, dtype=torch.float32)
-        labels = arr[:, 0].long()
-        cx, cy, bw, bh = arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4]
-        boxes = torch.stack([cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2], dim=1)
-        return {"boxes": boxes, "labels": labels}
-
-    def _save_prelabel(self, img_path: Path, pred: dict[str, torch.Tensor]) -> None:
-        """Lưu kết quả pre-label dưới dạng YOLO .txt."""
-        rel = img_path.relative_to(self.image_paths[0].parent)
-        out_path = self.prelabel_dir / rel.with_suffix(".txt")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-
-        img = self._safe_imread(img_path)
-        h, w = img.shape[:2]
+    # ---------------- save ----------------
+    def _save_prelabel(self, img_path: Path, preds: dict) -> None:
+        rel = img_path.relative_to(self.image_root)
+        out = self.prelabel_dir / rel.with_suffix(".txt")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        img = safe_imread(img_path)
+        H, W = img.shape[:2]
         lines = []
         for box, score, label in zip(
-            pred["boxes"], pred["scores"], pred["labels"]
-        ):
+                preds["boxes"], preds["scores"], preds["labels"]):
             x1, y1, x2, y2 = box.tolist()
-            cx = ((x1 + x2) / 2) / w
-            cy = ((y1 + y2) / 2) / h
-            bw = (x2 - x1) / w
-            bh = (y2 - y1) / h
+            cx = ((x1 + x2) / 2) / W; cy = ((y1 + y2) / 2) / H
+            bw = (x2 - x1) / W; bh = (y2 - y1) / H
             lines.append(f"{int(label)} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}")
+        out.write_text("\n".join(lines), encoding="utf-8")
 
-        out_path.write_text("\n".join(lines), encoding="utf-8")
-
-    def _safe_imwrite(self, path: Path, img: np.ndarray) -> None:
-        """Ghi ảnh an toàn — hỗ trợ path Unicode/tiếng Việt trên Windows.
-
-        cv2.imwrite() trả False thầm lặng (không raise) khi fail trên path Unicode,
-        nên dùng imencode + tofile để kiểm soát lỗi rõ ràng.
-        """
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            # Lấy extension từ path, mặc định .jpg nếu không có
-            ext = path.suffix.lower() or ".jpg"
-            ok, buf = cv2.imencode(ext, img)
-            if not ok:
-                raise IOError(f"cv2.imencode thất bại (ext={ext}): {path}")
-            buf.tofile(str(path))
-        except PermissionError as e:
-            raise PermissionError(
-                f"Không ghi được ảnh {path}. "
-                f"Kiểm tra: (1) folder đang mở trong Explorer? "
-                f"(2) file đang mở trong editor? (3) antivirus lock? "
-                f"Lỗi gốc: {e}"
-            )
-        except OSError as e:
-            raise OSError(f"Lỗi I/O khi ghi ảnh {path}: {e}")
-
-    def _safe_imread(self, path: Path) -> np.ndarray:
-        """Đọc ảnh an toàn — hỗ trợ path Unicode/tiếng Việt trên Windows."""
-        try:
-            data = np.fromfile(str(path), dtype=np.uint8)
-            img = cv2.imdecode(data, cv2.IMREAD_COLOR)
-        except OSError as e:
-            raise OSError(f"Lỗi I/O khi đọc ảnh {path}: {e}")
-        if img is None:
-            raise ValueError(f"Không decode được ảnh: {path}")
-        return img
-
-
-    def _save_preview(
-    self, img: np.ndarray, pred: dict[str, torch.Tensor], img_path: Path
-) -> None:
-        """Vẽ box + 'class_name score' lên ảnh, lưu vào preview_dir."""
+    def _save_preview(self, img: np.ndarray, preds: dict,
+                      img_path: Path) -> None:
         vis = img.copy()
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        font_scale = 0.5
-        thickness = 2
-        text_thickness = 1
-
+        cache: dict[str, tuple[int, int, int]] = {}
         for box, score, label in zip(
-            pred["boxes"], pred["scores"], pred["labels"]
-        ):
-            x1, y1, x2, y2 = map(int, box.tolist())
-            cls_id = int(label.item())
-            cls_name = self._class_name(cls_id)
-            score_val = float(score.item())
+                preds["boxes"], preds["scores"], preds["labels"]):
+            x1, y1, x2, y2 = box.tolist()
+            name = self._class_name(int(label.item()))
+            c = color_for(name, cache)
+            draw_box(vis, x1, y1, x2, y2, c, f"{name} {float(score):.2f}")
+        safe_imwrite(self.preview_dir / img_path.name, vis)
 
-            # Màu cố định theo class (mỗi class 1 màu, ổn định giữa các ảnh)
-            color = _CLASS_PALETTE[cls_id % len(_CLASS_PALETTE)]
+    def _class_name(self, cid: int) -> str:
+        names = getattr(self.model, "names", None)
+        if isinstance(names, dict):
+            return str(names.get(cid, f"cls_{cid}"))
+        if isinstance(names, (list, tuple)) and 0 <= cid < len(names):
+            return str(names[cid])
+        return f"cls_{cid}"
 
-            # Box
-            cv2.rectangle(vis, (x1, y1), (x2, y2), color, thickness)
-
-            # Label: "car 0.85"
-            text = f"{cls_name} {score_val:.2f}"
-            (tw, th), baseline = cv2.getTextSize(
-                text, font, font_scale, text_thickness
-            )
-            y_text = max(y1 - 4, th + 4)
-
-            # Nền màu để dễ đọc trên mọi background
-            cv2.rectangle(
-                vis,
-                (x1, y_text - th - baseline),
-                (x1 + tw + 4, y_text + baseline),
-                color, -1,
-            )
-            # Chữ trắng trên nền màu
-            cv2.putText(
-                vis, text, (x1 + 2, y_text - 2),
-                font, font_scale, (255, 255, 255), text_thickness, cv2.LINE_AA,
-            )
-
-        out_path = self.preview_dir / img_path.name
-        self._safe_imwrite(out_path, vis)
-
-    # ------------------------------------------------------------------ #
-    #  Error handling & báo cáo
-    # ------------------------------------------------------------------ #
+    # ---------------- reports ----------------
     def _record_error(self, img_path: Path, exc: Exception) -> None:
-        """Ghi lỗi vào danh sách và log."""
-        tb = traceback.format_exc()
-        entry = {
-            "file": str(img_path),
-            "error": repr(exc),
-            "traceback": tb,
-        }
-        self.errors.append(entry)
+        self.errors.append({"file": str(img_path), "error": repr(exc),
+                            "traceback": traceback.format_exc()})
         self.log.error(f"{img_path.name} — {exc!r}")
 
-    def _write_reports(
-        self,
-        summary: dict[str, Any],
-        all_predictions: list[dict[str, torch.Tensor]],
-        all_targets: list[dict[str, torch.Tensor]],
-    ) -> None:
-        """Ghi summary.json, report.json, error_report.json."""
-        out = self.cfg.output_dir
+    def _build_summary(self, preds_all, preds_conf, targets, per_image,
+                   latency_samples, ignored_total, filtered_user_total,
+                   total_time) -> dict:
+        map_r = compute_map(preds_all, targets, self._model_names_as_dict(),
+                        per_class_ap50_75=getattr(self.cfg, "per_class_ap50_75", True))
+        matches = [match_image(p, t, self.cfg.correction_iou)
+                for p, t in zip(preds_conf, targets)]
+        agg = aggregate_matches(matches)
 
-        write_json(out / "summary.json", summary)
+        num_gt = sum(len(t["boxes"]) for t in targets)
+        num_pred = sum(len(p["boxes"]) for p in preds_conf)
 
-        report = {
-            "summary": summary,
-            "per_image": {
-                "num_predictions": [
-                    len(p["boxes"]) for p in all_predictions
-                ],
-                "num_ground_truths": [
-                    len(t["boxes"]) for t in all_targets
-                ],
-            },
+        dcount = detection_counts(agg, num_gt, num_pred)
+        per_image_ops = [d["correction_ops"] for d in per_image
+                        if d["status"] == "ok"]
+        num_images_ok = sum(1 for d in per_image if d["status"] == "ok")
+        corr = correction_block(agg, num_gt, num_pred,
+                                per_image_ops, num_images_ok)
+
+        classes_names = self._model_names_as_dict() or {}
+        mode = self.class_resolution.get("mode", "all")
+
+        # --- Xác định tập class được export ---
+        # mode=selected: giữ toàn bộ class user khai báo (dù num_gt=num_pred=0)
+        # mode=all     : chỉ giữ class có GT thực tế (loại bỏ class 0/0)
+        if mode == "selected":
+            export_class_ids = sorted(self._target_class_ids)
+        else:
+            export_class_ids = sorted(self._valid_class_ids)
+
+        # Confusion matrix compact — chỉ cho export_class_ids
+        cm = confusion_matrix_block(matches, preds_conf, targets,
+                                    export_class_ids)
+        per_class = per_class_block(cm, classes_names,
+                                    map_r.get("_raw_map_per_class"),
+                                    map_r.get("_raw_classes"),
+                                    map_r.get("AP50_per_class"),
+                                    map_r.get("AP75_per_class"))
+
+        # --- Filter AP_per_class theo export_class_ids ---
+        export_set = set(export_class_ids)
+        ap_filtered: dict[str, Any] = {}
+        raw_classes = map_r.get("_raw_classes")
+        raw_ap = map_r.get("_raw_map_per_class")
+        if raw_classes is not None and raw_ap is not None:
+            try:
+                for cid_t, ap_t in zip(raw_classes.tolist(), raw_ap.tolist()):
+                    cid_int = int(cid_t)
+                    if cid_int not in export_set:
+                        continue
+                    ap_val = float(ap_t)
+                    name = classes_names.get(cid_int, f"cls_{cid_int}")
+                    ap_filtered[name] = None if ap_val < 0 else round(ap_val, 4)
+            except Exception:
+                ap_filtered = {}
+        # Đảm bảo mọi class export đều có key (null nếu thiếu)
+        for cid_int in export_class_ids:
+            name = classes_names.get(cid_int, f"cls_{cid_int}")
+            ap_filtered.setdefault(name, None)
+
+        target_names_export = [classes_names.get(cid, f"cls_{cid}")
+                            for cid in export_class_ids]
+        cm_output = {
+            "labels": target_names_export + ["background"],
+            "matrix": cm["matrix"],
+            "bg_index": cm["bg_index"],
         }
-        write_json(out / "report.json", report)
 
+        ilvl = image_level_block(preds_conf, targets)
+        sweep, best_conf = threshold_sweep_block(
+            preds_conf, targets, matches, num_gt)
+        lat = latency_stats(latency_samples, WARMUP_IMAGES, self.cfg.eval_conf)
+        env = environment_block()
+
+        gt_stats = {k: self._convert_stats.get(k, 0)
+                    + self.gt_loader.stats.get(k, 0)
+                    for k in ("kept", "filtered_geometry",
+                            "degenerate", "unknown_class")} \
+            if self.gt_loader else None
+
+        return {
+            "model": self.cfg.model_path,
+            "framework": self.cfg.framework,
+            "total_images": self.total_images,
+            "processed_images": self.counters["processed"],
+            "failed_images": self.counters["failed"],
+            "evaluated_images": len(targets),
+            "missing_gt_images": self.counters["missing_gt"],
+            "mAP": map_r["mAP"], "mAP_50": map_r["mAP_50"],
+            "mAP_75": map_r["mAP_75"],
+            "mAP_primary_metric": "mAP@0.5:0.95",
+            "mAP_iou_thresholds": [0.5, 0.55, 0.6, 0.65, 0.7,
+                                0.75, 0.8, 0.85, 0.9, 0.95],
+            "AP_per_class": ap_filtered,
+            "latency_ms": lat["mean_ms"],
+            "correction_rate": corr["rate"],
+            "total_time_sec": round(total_time, 2),
+            "gt_geometry": list(self.cfg.gt_geometry),
+            "gt_stats": gt_stats,
+
+            "device": self.device,
+            "ignored_predictions": ignored_total,
+            "filtered_by_user": filtered_user_total,
+            "target_classes": target_names_export,
+            "target_class_ids": export_class_ids,
+            "missing_classes_in_model": self.class_resolution.get(
+                "missing_in_model", []),
+            "mAP_small": map_r["mAP_small"],
+            "mAP_medium": map_r["mAP_medium"],
+            "mAP_large": map_r["mAP_large"],
+            "AR_1": map_r["AR_1"], "AR_10": map_r["AR_10"],
+            "AR_100": map_r["AR_100"],
+            "detection_counts": dcount,
+            "correction": corr,
+            "confusion_matrix": cm_output,
+            "evaluated_classes": target_names_export,
+            "evaluated_class_ids": export_class_ids,
+            "cancelled": bool(self._cancelled),
+            "per_class": per_class,
+            "image_level": ilvl,
+            "threshold_sweep": sweep,
+            "best_f1_conf": best_conf,
+            "latency": lat,
+            "environment": env,
+        }
+
+    def _write_reports(self, summary: dict, per_image: list[dict]) -> None:
+        out = self.cfg.output_dir
+        write_json(out / "summary.json", summary)
+        write_json(out / "report.json",
+                   {"summary": summary, "per_image": per_image})
         write_json(out / "error_report.json", {"errors": self.errors})
+
+
+def _has(mod: str) -> bool:
+    try:
+        __import__(mod); return True
+    except ImportError:
+        return False
+
+
+def _to_dict(r) -> dict:
+    b = r.boxes
+    if b is None or len(b) == 0:
+        return {"boxes": torch.empty((0, 4)),
+                "scores": torch.empty(0),
+                "labels": torch.empty(0, dtype=torch.long)}
+    return {"boxes": b.xyxy.cpu(), "scores": b.conf.cpu(),
+            "labels": b.cls.long().cpu()}
+
+
+def _slice(d: dict, mask: torch.Tensor) -> dict:
+    return {"boxes": d["boxes"][mask], "scores": d["scores"][mask],
+            "labels": d["labels"][mask]}
+
+
+def _class_mask(labels: torch.Tensor, ids: set[int]) -> torch.Tensor:
+    if len(labels) == 0:
+        return torch.zeros(0, dtype=torch.bool)
+    return torch.tensor([int(l) in ids for l in labels.tolist()],
+                        dtype=torch.bool)
