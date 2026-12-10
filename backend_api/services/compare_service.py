@@ -71,7 +71,7 @@ class CompareService:
                            "Cần đúng một trong job_ids/group_id/series_id")
         base = baseline or ("previous" if series_id else "first")
         if series_id:
-            return self._series(series_id, rounds)
+            return self._series(series_id, rounds, base)
         if group_id:
             ids = self.jobs.group_job_ids(group_id)
             if not ids:
@@ -109,6 +109,8 @@ class CompareService:
         items = [self._job_metrics(job, summary) for job, summary in rows]
         warnings = self._collect_warnings(items)
         delta = self._delta(items, baseline)
+        for item in items:
+            item["delta"] = delta.get(item["job_id"])
         return {"jobs": items, "delta": delta,
                 "warnings": warnings, "metric_meta": _METRIC_META}
 
@@ -131,12 +133,15 @@ class CompareService:
             "slot": job.get("slot"),
             "round": job.get("round"),
             "label": job.get("label"),
-            "model": {
+            "model": job["model"],
+            "model_meta": {
                 "name": job["model"],
                 "display_name": (job.get("model_meta") or {}).get("display_name"),
                 "type": (job.get("model_meta") or {}).get("type"),
                 "sha256": (job.get("model_meta") or {}).get("sha256"),
             },
+            "summary": summary,
+            "warnings": job.get("warnings") or [],
             "device": summary.get("device"),
             "evaluated_images": summary.get("evaluated_images"),
             "failed_images": summary.get("failed_images"),
@@ -193,7 +198,7 @@ class CompareService:
         # class set mismatch
         keysets = {it["job_id"]: frozenset(str(c).lower() for c in it.get("evaluated_classes") or [])
                    for it in items}
-        common = set.intersection(*keysets.values()) if keysets else set()
+        common = set.intersection(*(set(keys) for keys in keysets.values())) if keysets else set()
         if any(ks != set(keysets[items[0]["job_id"]]) for ks in keysets.values()):
             only_in = {jid: sorted(ks - common) for jid, ks in keysets.items() if ks - common}
             warnings.append(warning(
@@ -223,15 +228,13 @@ class CompareService:
                 "f1": finite_or_none(f1)}
 
     # ---------------- series ----------------
-    def _series(self, series_id: str, rounds_filter) -> dict:
+    def _series(self, series_id: str, rounds_filter, baseline: str) -> dict:
         s = self.series.get(series_id) if self.series else None
         if s is None:
             raise ApiError(404, "not_found", f"Series {series_id} không tồn tại")
         out_rounds = []
         by_slot_history: dict[str, list[dict]] = {}
         for r in s["rounds"]:
-            if rounds_filter and r["round"] not in rounds_filter:
-                continue
             jobs = [self.jobs.load(jid) for jid in r.get("job_ids") or []
                     if self.jobs.load(jid)]
             slots = {}
@@ -263,28 +266,34 @@ class CompareService:
                     and slots["A"].get("job_status") == "done"
                     and slots["B"].get("job_status") == "done"):
                 ab = self._delta([slots["A"], slots["B"]], "first")
-            vs = self._vs_previous(s, r["round"], slots, by_slot_history)
+            vs = self._vs_previous(s, r["round"], slots, by_slot_history, baseline)
+            if rounds_filter and r["round"] not in rounds_filter:
+                continue
             out_rounds.append({
                 "round": r["round"], "group_id": r["group_id"],
                 "label": r.get("label"), "note": r.get("note"),
                 "status": round_status, "slots": slots,
-                "ab_compare": ab, "vs_previous": vs,
+                "ab_compare": ab, "vs_baseline": vs,
             })
         return {
             "series": self.series.public(s, with_rounds=False),
+            "baseline": baseline,
             "rounds": out_rounds,
             "trend": self._trend(by_slot_history),
             "warnings": [],
             "metric_meta": _METRIC_META,
         }
 
-    def _vs_previous(self, s, current_round, current_slots, history) -> dict:
+    def _vs_previous(self, s, current_round, current_slots, history, baseline) -> dict:
         out = {}
         for slot, cur in current_slots.items():
             if cur.get("job_status") != "done":
                 continue
             prev = None
-            for it in reversed(history.get(slot, [])):
+            candidates = history.get(slot, [])
+            if baseline == "previous":
+                candidates = reversed(candidates)
+            for it in candidates:
                 if it is not cur and (it.get("round") or 0) < current_round:
                     prev = it
                     break
@@ -339,10 +348,13 @@ class CompareService:
     @staticmethod
     def _csv_row(round_no, label, slot, m) -> dict:
         lat = m.get("latency") or {}
+        model = m.get("model_meta") or m.get("model") or {}
+        if isinstance(model, str):
+            model = {"name": model}
         return {
             "round": round_no, "label": label, "slot": slot,
-            "model": (m.get("model") or {}).get("name"),
-            "sha256": (m.get("model") or {}).get("sha256"),
+            "model": model.get("name"),
+            "sha256": model.get("sha256"),
             "mAP": m.get("mAP"), "mAP_50": m.get("mAP_50"),
             "mAP_75": m.get("mAP_75"), "mAP_small": m.get("mAP_small"),
             "mAP_medium": m.get("mAP_medium"), "mAP_large": m.get("mAP_large"),

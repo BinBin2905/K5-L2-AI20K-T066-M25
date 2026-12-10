@@ -319,7 +319,7 @@ class PreLabelPipeline:
                         self.counters["missing_gt"] += 1
                         self.missing_gt_count += 1
                         per_image.append({
-                            "file": str(img_path), "status": "missing_gt",
+                            "file": img_path.relative_to(self.image_root).as_posix(), "status": "missing_gt",
                             "num_gt": 0,
                             "num_pred": len(r["preds_conf"]["boxes"]),
                             "tp": 0, "misclassified": 0, "mislocalized": 0,
@@ -327,6 +327,8 @@ class PreLabelPipeline:
                             "latency_ms": r["latency_ms"],
                         })
                         if self.cfg.gt_skip_missing:
+                            if progress_cb is not None:
+                                progress_cb(idx, self.total_images)
                             continue
 
                     preds_all.append(r["preds_all"])
@@ -338,7 +340,7 @@ class PreLabelPipeline:
                     ops = (len(m["misclassified"]) + len(m["mislocalized"])
                            + len(m["fp"]) + len(m["fn"]))
                     per_image.append({
-                        "file": str(img_path), "status": "ok",
+                        "file": img_path.relative_to(self.image_root).as_posix(), "status": "ok",
                         "num_gt": len(r["target"]["boxes"]),
                         "num_pred": len(r["preds_conf"]["boxes"]),
                         "tp": len(m["tp"]),
@@ -355,7 +357,7 @@ class PreLabelPipeline:
                     self.counters["failed"] += 1
                     self._record_error(img_path, exc)
                     per_image.append({
-                        "file": str(img_path), "status": "failed",
+                        "file": img_path.relative_to(self.image_root).as_posix(), "status": "failed",
                         "error": repr(exc), "num_gt": 0, "num_pred": 0,
                         "tp": 0, "misclassified": 0, "mislocalized": 0,
                         "fp": 0, "fn": 0, "correction_ops": 0,
@@ -501,7 +503,7 @@ class PreLabelPipeline:
             name = self._class_name(int(label.item()))
             c = color_for(name, cache)
             draw_box(vis, x1, y1, x2, y2, c, f"{name} {float(score):.2f}")
-        safe_imwrite(self.preview_dir / img_path.name, vis)
+        safe_imwrite(self.preview_dir / img_path.relative_to(self.image_root), vis)
 
     def _class_name(self, cid: int) -> str:
         names = getattr(self.model, "names", None)

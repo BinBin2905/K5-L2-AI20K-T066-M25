@@ -17,10 +17,9 @@ class PreviewService:
         self.jobs = jobs
 
     def run(self, job_id: str) -> dict:
+        job = self.jobs.load(job_id)
         if job["status"] not in ("done",):
             raise ApiError(409, "job_not_done",f"Job {job_id} status={job['status']}, chưa done")
-
-        job = self.jobs.load(job_id)
         self.jobs.result(job_id)
         config = job["config"]
         if not config.get("gt_upload_id"):
@@ -29,6 +28,8 @@ class PreviewService:
         gt_dir = self.settings.uploads_root / config["gt_upload_id"]
         if not images_dir.is_dir() or not gt_dir.is_dir():
             raise ApiError(409, "upload_missing", "Thư mục upload không còn")
+        if (gt_dir / "gt_yolo").is_dir():
+            gt_dir /= "gt_yolo"
         _summary, _per_image, _errors, class_resolution = self.jobs.read_reports(job)
         if not class_resolution or not isinstance(class_resolution.get("model_classes"), dict):
             raise ApiError(409, "conflict", "Job chưa có class_resolution.model_classes")

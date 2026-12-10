@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import asyncio
+import json
 import logging
 import shutil
 import threading
@@ -25,7 +26,6 @@ log = logging.getLogger("prelabel_api")
 ANN_FORMATS = {"yolo", "coco", "voc", "supervisely", "datasetninja"}
 GEOMETRIES = {"rectangle", "polygon", "line"}
 NEEDS_IMAGES = {"voc", "supervisely", "datasetninja"}
-YOLO_NOTICE = "Không chọn định dạng: GT được coi là YOLO, không chuyển đổi."
 
 
 class UploadService:
@@ -123,7 +123,7 @@ class UploadService:
             raise ApiError(400, "invalid_kind", "kind phải là 'images' hoặc 'gt'")
         ann, geom = self._parse_gt_options(kind, ann_format, gt_geometry)
         if kind == "gt":
-            self._require_images_link(ann, linked_upload_id)
+            self._require_images_link(linked_upload_id)
         if linked_upload_id:
             check_id(linked_upload_id, "linked_upload_id")
             with self._lock:
@@ -140,6 +140,8 @@ class UploadService:
             if final != self.uploads_root / upload_id:
                 final.rename(self.uploads_root / upload_id)
             meta = self._new_meta(upload_id, kind, name, num, total_mb, gt_fields)
+            meta["content_hash"] = _content_hash(self.uploads_root / upload_id)
+            meta["revision"] = 1
             with self._lock:
                 if linked_upload_id:
                     self._validate_link_locked(kind, linked_upload_id)
@@ -157,9 +159,6 @@ class UploadService:
             self._meta_path(upload_id).unlink(missing_ok=True)
             raise
 
-        meta = self._new_meta(upload_id, kind, name, num, total_mb, gt_fields)
-        meta["content_hash"] = _content_hash(self.uploads_root / upload_id)
-        meta["revision"] = 1
         log.info("Upload %s id=%s files=%d skipped=%d", kind, upload_id, num, skipped)
         return self._created(meta, skipped)
 
@@ -257,7 +256,7 @@ class UploadService:
                 geom_raw = gt_geometry
                 ann, geom = self._parse_gt_options("gt", chosen, geom_raw)
                 linked = meta.get("linked_upload_id")
-                self._require_images_link(ann, linked)
+                self._require_images_link(linked)
                 final, gt_fields, num, total_mb = self._finish_dir(
                     tmp, upload_id, "gt", ann, geom, linked, num, total_mb
                 )
@@ -348,7 +347,7 @@ class UploadService:
             raise ApiError(400, "invalid_params", "Đường dẫn không tồn tại")
         ann, geom = self._parse_gt_options(kind, ann_format, gt_geometry)
         if kind == "gt":
-            self._require_images_link(ann, linked_upload_id)
+            self._require_images_link(linked_upload_id)
         if linked_upload_id:
             check_id(linked_upload_id, "linked_upload_id")
             with self._lock:
@@ -460,6 +459,8 @@ class UploadService:
             meta.update(fields)
             meta["num_files"] = num
             meta["total_mb"] = total_mb
+            meta["content_hash"] = _content_hash(live)
+            meta["revision"] = 1
             write_json(self._meta_path(upload_id), meta)
         except Exception:
             if not live.exists() and staging.exists():
@@ -483,28 +484,28 @@ class UploadService:
         if kind != "gt":
             return src, {}, num, total_mb
         assert ann is not None and geom is not None
-        if ann == "yolo":
-            classes = _read_classes(src)
-            notice = YOLO_NOTICE
-            if classes is None:
-                notice += " Thiếu classes.txt."
-            return src, _gt_fields(ann, False, classes, notice), num, total_mb
-        images_dir = self._images_dir(linked_upload_id, ann)
+        source_format = _detect_gt_format(src) if ann == "yolo" else ann
+        images_dir = self._images_dir(linked_upload_id, source_format)
         out = self.uploads_root / f".{upload_id}.yolo"
         if out.exists():
             shutil.rmtree(out)
-        gt_path = _coco_json(src) if ann == "coco" else src
+        out.mkdir()
+        yolo = out / "gt_yolo"
+        gt_path = _coco_json(src) if source_format == "coco" else src
+        classes_file = next(src.rglob("classes.txt"), None) if source_format == "yolo" else None
         images_arg = images_dir if images_dir is not None else Path(".")
         try:
             stats = convert_to_yolo(
                 gt_path,
-                ann,
+                source_format,
                 images_arg,
-                out,
+                yolo,
                 categories=None,
                 geometry_filter=tuple(geom),
-                classes_file=None,
+                classes_file=classes_file,
             )
+            if not any(p.name != "classes.txt" for p in yolo.rglob("*.txt")):
+                raise ApiError(400, "invalid_gt", "Không tìm thấy nhãn GT khớp với bộ ảnh đã liên kết")
         except ApiError:
             shutil.rmtree(out, ignore_errors=True)
             raise
@@ -512,11 +513,14 @@ class UploadService:
             shutil.rmtree(out, ignore_errors=True)
             log.exception("Convert GT thất bại id=%s", upload_id)
             raise ApiError(400, "convert_failed", str(exc)) from exc
-        shutil.rmtree(src, ignore_errors=True)
-        classes = _read_classes(out)
+        if ann == "yolo":
+            shutil.rmtree(src)
+        else:
+            src.rename(out / f"gt_{source_format}")
+        classes = _read_classes(yolo)
         num_files, size_mb = _measure(out)
-        notice = f"GT định dạng {ann} đã được chuyển sang YOLO."
-        log.info("Converted GT id=%s format=%s stats=%s", upload_id, ann, stats)
+        notice = f"GT {source_format} đã được chuyển sang YOLO."
+        log.info("Converted GT id=%s format=%s stats=%s", upload_id, source_format, stats)
         return out, _gt_fields(ann, True, classes, notice), num_files, size_mb
 
     def _images_dir(self, linked_upload_id: Optional[str], ann: str) -> Optional[Path]:
@@ -536,12 +540,12 @@ class UploadService:
             raise ApiError(409, "upload_missing", "Thư mục ảnh liên kết không còn")
         return path
 
-    def _require_images_link(self, ann: str, linked_upload_id: Optional[str]) -> None:
-        if ann in NEEDS_IMAGES and not linked_upload_id:
+    def _require_images_link(self, linked_upload_id: Optional[str]) -> None:
+        if not linked_upload_id:
             raise ApiError(
                 400,
                 "images_required",
-                "Định dạng này cần thư mục ảnh. Truyền linked_upload_id hoặc dùng POST /uploads/pair.",
+                "GT cần linked_upload_id của bộ ảnh đã upload, hoặc dùng POST /uploads/pair.",
             )
 
     def _parse_gt_options(
@@ -767,6 +771,35 @@ def _content_hash(root: Path) -> str:
     for rel, size, digest in rows:
         h.update(f"{rel}\0{size}\0{digest}\n".encode("utf-8"))
     return h.hexdigest()
+
+
+def _detect_gt_format(root: Path) -> str:
+    labels = [p for p in root.rglob("*.txt") if p.name.lower() != "classes.txt"]
+    if labels:
+        try:
+            for path in labels:
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    parts = line.split()
+                    if len(parts) != 5 or int(parts[0]) < 0:
+                        raise ValueError()
+                    [float(value) for value in parts[1:]]
+            return "yolo"
+        except (UnicodeError, ValueError):
+            pass
+    for path in root.rglob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (UnicodeError, ValueError):
+            continue
+        if isinstance(data, dict) and {"images", "annotations", "categories"} <= data.keys():
+            return "coco"
+        if isinstance(data, dict) and isinstance(data.get("objects"), list):
+            return "datasetninja"
+    if any(root.rglob("*.xml")):
+        return "voc"
+    raise ApiError(400, "invalid_gt", "Không nhận diện được định dạng GT trong ZIP")
 
 
 def _gt_fields(ann: str, converted: bool, classes: Optional[list[str]], notice: str) -> dict:

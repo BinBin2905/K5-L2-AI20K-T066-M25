@@ -12,8 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from backend_api.core import ApiError, Settings, check_id, now_iso, paginate, read_json, safe_join, warning, write_json,SLOT_RE, check_id
-from backend_api.schemas.jobs import JobCreateRequest
-from backend_api.routers.jobs import JobPatchRequest, ModelSpec
+from backend_api.schemas.jobs import JobCreateRequest, JobPatchRequest, ModelSpec
 from script.config import PipelineConfig
 from script.pipeline import PreLabelPipeline
 
@@ -106,7 +105,7 @@ class JobService:
             if body.from_job_id:
                 prev = self._must(body.from_job_id)
                 # Kế thừa config cũ, ghi đè bằng các field có trong request
-                cfg_defaults = {**prev["config"], **_body_overrides(body)}
+                cfg_defaults = {**prev["config"], **_body_overrides(body, explicit_only=True)}
             else:
                 cfg_defaults = _body_overrides(body)
             
@@ -123,7 +122,9 @@ class JobService:
         self.require_upload(images_id, "images")
         if gt_id:
             check_id(gt_id, "gt_upload_id")
-            self.require_upload(gt_id, "gt")
+            gt_meta = self.require_upload(gt_id, "gt")
+            if gt_meta.get("linked_upload_id") != images_id:
+                raise ApiError(409, "dataset_mismatch", "GT không liên kết với images upload đã chọn")
 
         # 4. Xử lý Slot (A, B...)
         resolved = []
@@ -152,14 +153,16 @@ class JobService:
                         diff=self._dataset_diff(old, dataset))
                 reused_jobs.append((old, slot))
 
+        model_paths = {}
+        for spec, kind, _ in resolved:
+            if kind == "new":
+                if not spec.model:
+                    raise ApiError(422, "invalid_params", "model bắt buộc khi không dùng job_id")
+                model_paths[spec.model] = self.resolve_model(spec.model)
+
         # 6. Cấp phát Group ID và Round Number
         group_id = uuid.uuid4().hex[:12]
         round_no = None
-        if series:
-            # begin_round sẽ lock và +1 last_round trong series
-            round_no = self.series.begin_round(series["id"], group_id)
-            self.series.commit_round(series["id"], round_no, group_id, 
-                                     label=body.round_label, note=body.note)
 
         created = []
         has_new_jobs = False
@@ -171,16 +174,18 @@ class JobService:
             if any(item in self._reserved for item in upload_ids):
                 raise ApiError(409, "upload_in_use", "Upload đang được sửa hoặc xóa")
 
+            if series:
+                round_no = self.series.begin_round(series["id"], group_id)
+                self.series.commit_round(series["id"], round_no, group_id,
+                                         label=body.round_label, note=body.note)
+
             # 7.1. Tạo Job mới
             for spec, kind, slot in resolved:
                 if kind == "reuse":
                     continue
                 
                 name = spec.model
-                if not name:
-                    raise ApiError(422, "invalid_params", "model bắt buộc khi không dùng job_id")
-                
-                model_path = self.resolve_model(name)
+                model_path = model_paths[name]
                 model_meta = self.models_meta(name) if hasattr(self, "models_meta") else {}
                 
                 job_id = uuid.uuid4().hex[:12]
@@ -585,6 +590,8 @@ class JobService:
                 gt_path = self.uploads_root / config["gt_upload_id"]
                 if not gt_path.is_dir():
                     raise ApiError(409, "upload_missing", "Thư mục GT không còn")
+                if (gt_path / "gt_yolo").is_dir():
+                    gt_path /= "gt_yolo"
             pipeline_config = PipelineConfig(
                 model_path=model_path,
                 input_path=images_dir,
@@ -704,7 +711,7 @@ class JobService:
             raise ApiError(409, "conflict", "Series chưa được khởi tạo")
         return self.series.get(sid)
 
-    def _dataset_from_series(self, s: dict, body) -> dict:
+    def _dataset_from_series(self, s: dict) -> dict:
         ds = dict(s["dataset"])
         # snapshot hiện tại của upload phải khớp
         images = self.require_upload(ds["images_upload_id"], "images")
@@ -719,7 +726,7 @@ class JobService:
     def _config_from_series(self, s: dict, body) -> dict:
         cfg = dict(s["config"])
         # body gửi field khác series -> 409 series_config_conflict + diff
-        overrides = _body_overrides(body)
+        overrides = _body_overrides(body, explicit_only=True)
         diff = []
         for key in ("classes", "skip_missing_gt", "conf_threshold",
                     "eval_conf", "iou_threshold", "correction_iou", "device"):
@@ -791,9 +798,9 @@ def _compare_images(directory: Path) -> list[Path]:
         if path.is_file() and "_compare" in path.stem and path.suffix.lower() in IMAGE_EXTS
     )
 
-def _body_overrides(body: "JobCreateRequest") -> dict:
+def _body_overrides(body: "JobCreateRequest", explicit_only: bool = False) -> dict:
     """Các field cấu hình có mặt trong body (bỏ models/series/from_job_id/label)."""
-    return {
+    values = {
         "images_upload_id": body.images_upload_id,
         "gt_upload_id": body.gt_upload_id,
         "classes": body.classes,
@@ -806,3 +813,5 @@ def _body_overrides(body: "JobCreateRequest") -> dict:
         "device": body.device,
         "framework": body.framework,
     }
+    return {key: value for key, value in values.items()
+            if not explicit_only or key in body.model_fields_set}

@@ -1,0 +1,37 @@
+/* Global theme — token màu tối kiểu AI/CV dashboard. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0b1020;
+  --surface: #121a30;
+  --surface-2: #18233f;
+  --border: #22304f;
+  --muted: #7a8bab;
+  --fg: #e6edf7;
+  --accent: #4ea1ff;
+  --accent-2: #8b5cf6;
+  --danger: #ef4444;
+  --warn: #f59e0b;
+  --ok: #22c55e;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+.skeleton {
+  @apply animate-pulse rounded bg-surface-2;
+}

@@ -2,19 +2,34 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+from typing import Any, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
 
-from backend_api.core import MAX_CLASSES
+from backend_api.core import MAX_CLASSES, SLOT_RE
 from backend_api.schemas.common import ImagePage, Warning
 
 _DEVICE_RE = re.compile(r"^(cuda(:\d+)?|cpu|mps)$")
 
 
+class ModelSpec(BaseModel):
+    model: Optional[str] = None
+    job_id: Optional[str] = None
+    slot: Optional[str] = None
+    class_map: Optional[dict[str, int]] = None
+    label: Optional[str] = None
+
+    @field_validator("slot")
+    @classmethod
+    def _slot(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not SLOT_RE.fullmatch(value):
+            raise ValueError("slot phải gồm 1–16 ký tự chữ, số, _ hoặc -")
+        return value
+
+
 class JobCreateRequest(BaseModel):
-    models: list[str] = Field(..., min_length=1, max_length=2)
-    images_upload_id: str
+    models: list[Union[str, ModelSpec]] = Field(..., min_length=1, max_length=2)
+    images_upload_id: Optional[str] = None
     gt_upload_id: Optional[str] = None
     classes: Optional[list] = None
     class_map: Optional[dict[str, int]] = None
@@ -25,11 +40,18 @@ class JobCreateRequest(BaseModel):
     correction_iou: float = 0.5
     device: str = "cuda"
     framework: str = "ultralytics"
+    series_id: Optional[str] = None
+    round_label: Optional[str] = None
+    note: Optional[str] = None
+    from_job_id: Optional[str] = None
 
     @field_validator("models")
     @classmethod
-    def _models(cls, value: list[str]) -> list[str]:
-        if len(value) != len(set(value)):
+    def _models(cls, value: list[Union[str, ModelSpec]]) -> list[Union[str, ModelSpec]]:
+        names = [v if isinstance(v, str) else v.model or v.job_id for v in value]
+        if any(not name for name in names):
+            raise ValueError("mỗi model cần model hoặc job_id")
+        if len(names) != len(set(names)):
             raise ValueError("các model phải khác nhau")
         return value
 
@@ -115,10 +137,13 @@ class CreatedJob(BaseModel):
     job_id: str
     model: str
     status: str
+    slot: Optional[str] = None
 
 
 class JobCreateResponse(BaseModel):
     group_id: str
+    series_id: Optional[str] = None
+    round: Optional[int] = None
     jobs: list[CreatedJob]
 
 
@@ -136,14 +161,20 @@ class JobListItem(BaseModel):
     model: str
     status: str
     created_at: str
-    images_upload_id: str
+    images_upload_id: Optional[str] = None
     gt_upload_id: Optional[str] = None
     classes: Optional[list[str]] = None
     metrics_brief: Optional[MetricsBrief] = None
+    series_id: Optional[str] = None
+    round: Optional[int] = None
+    slot: Optional[str] = None
+    label: Optional[str] = None
+    queue_position: Optional[int] = None
 
 
 class JobListResponse(BaseModel):
-    jobs: list[JobListItem]
+    total: int
+    items: list[JobListItem]
 
 
 class JobProgress(BaseModel):
@@ -173,6 +204,13 @@ class JobDetailResponse(BaseModel):
     started_at: Optional[str] = None
     finished_at: Optional[str] = None
     config: JobConfig
+    dataset: Optional[dict[str, Any]] = None
+    model_meta: Optional[dict[str, Any]] = None
+    series_id: Optional[str] = None
+    round: Optional[int] = None
+    slot: Optional[str] = None
+    label: Optional[str] = None
+    note: Optional[str] = None
     warnings: list[Warning]
     error: Optional[JobErrorBody] = None
 

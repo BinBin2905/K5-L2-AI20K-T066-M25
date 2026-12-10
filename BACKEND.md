@@ -286,3 +286,23 @@ Collection Bruno: `artifacts/prelabel-eval-api-bruno.zip`.
 6. Không truyền `gt_geometry` vào pipeline, nên `summary.gt_geometry` là default `["rectangle"]` dù lúc upload đã lọc polygon/line.
 7. `map_backend` và `batch_size` còn trên dataclass, API cố ý không truyền.
 8. `preview_failed` dùng stderr, không dùng câu `Lỗi server` của 500 chung.
+
+## Kiểm toán hiện trạng 2026-12-10
+
+Tên thư mục thực là `backend_api/`. OpenAPI xuất ở `audit/openapi.json` cho thấy `POST /jobs` hiện nhận `models: string[]`, `images_upload_id` bắt buộc và các ngưỡng, `device`, `framework`; schema không có `series_id`, `from_job_id`, `round_label`, `note`, hoặc `models[]` object. Vì `JobService.create` đọc `body.series_id`, ngay cả payload string đúng schema cũng không chạy được (F-01). Vì thế request/response hứa hẹn ở phần trên chưa phải hợp đồng hoạt động. `POST /jobs` khai báo 202 và service dự định trả 200 khi toàn reuse, nhưng nhánh reuse không thể tới qua schema hiện tại. `POST /series` nhận `name`, `description`, `images_upload_id`, `gt_upload_id` bắt buộc, `classes`, `skip_missing_gt`, bốn ngưỡng và `device`; route khai báo 201, không phải 200/202. `GET /series` trả `total/items` với mỗi item có `id`; `GET /series/{id}` trả `id`, `config`, `dataset`, `rounds`.
+
+`series_id` là ID series lưu tại `workspace/series/<id>.json`; `SeriesService.begin_round` tăng `last_round`, sau đó `commit_round` thêm bản ghi lượt (`backend_api/services/series_service.py:143-170`). `slot` mặc định A/B, còn `class_map` theo từng model được service định xử lý (`backend_api/services/job_service.py:128-205`). `from_job_id` được service định dùng kế thừa config, `{job_id}` trong `models[]` định tái sử dụng job đã done; hiện schema chặn cả hai (F-01). `/compare` nhận đúng một trong `job_ids`, `group_id`, `series_id`; `format=csv` hoặc JSON. So sánh theo `job_ids`/`group_id` kiểm tra fairness trong `CompareService`, còn `baseline` truyền qua route nhưng bị bỏ khi vào nhánh series (F-13). Các định nghĩa delta/round phía trên cần xem cùng finding này.
+
+**Workflow W1–W4:** W1 có route upload. W2/W4 hiện bị F-01/F-02 chặn; W3 còn bị thiếu giao diện tạo series (F-04) và baseline series (F-13). Các trang Reports/Workspace bị F-03 và F-05. Không coi đây là quy trình đã triển khai xong.
+
+## Vấn đề đã biết
+
+Xem F-01 đến F-05, F-13 trong `audit/AUDIT_REPORT.md`. `api_docs/` được nhắc ở trên nhưng không tồn tại; tài liệu này và OpenAPI là nguồn tham chiếu trong lần kiểm toán này.
+
+## Changelog
+
+- 2026-12-10: Thêm phần hiện trạng request/response, series/round/slot, compare và workflow để tách các cam kết cũ khỏi hợp đồng runtime đã xuất.
+
+## Cập nhật sau sửa 2026-12-10
+
+Các nhận định F-01, F-02 và F-13 phía trên mô tả trạng thái trước sửa. Schema và router job hiện hỗ trợ request series/reuse, detail/result/logs/images/files/cancel; compare theo group và series trả 200 với baseline `first`/`previous`. Kiểm thử ASGI cô lập đã chạy một job không GT, hai lượt A/B với hai model thật và xác nhận model sai không làm tăng `last_round`.

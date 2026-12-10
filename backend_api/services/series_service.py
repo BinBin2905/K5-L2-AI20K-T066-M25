@@ -41,6 +41,8 @@ class SeriesService:
     def create(self, body: dict) -> dict:
         images = self.require_upload(body["images_upload_id"], "images")
         gt = self.require_upload(body["gt_upload_id"], "gt")
+        if gt.get("linked_upload_id") != images["upload_id"]:
+            raise ApiError(409, "dataset_mismatch", "GT không liên kết với images upload đã chọn")
         sid = uuid.uuid4().hex[:12]
         with self._lock:
             data = {

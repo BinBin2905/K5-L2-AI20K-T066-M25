@@ -129,7 +129,6 @@ class ModelService:
             if not dest.is_file():
                 raise ApiError(404, "not_found", f"Model {name} không tồn tại")
             dest.unlink()
-        dest.unlink()
         self._sidecar_path(name).unlink(missing_ok=True)
         log.info("Model deleted name=%s", name)
         return {"ok": True}

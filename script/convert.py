@@ -135,6 +135,9 @@ def load_yolo(gt_dir, images_dir, classes_file, categories):
         except ValueError: rel = Path(ip.name)
         lp = (gt_dir / rel).with_suffix(".txt")
         if not lp.exists(): lp = gt_dir / (ip.stem + ".txt")
+        if not lp.exists():
+            matches = list(gt_dir.rglob(ip.stem + ".txt"))
+            if len(matches) == 1: lp = matches[0]
         try: w, h = _read_image_size(ip)
         except ValueError:
             skipped["missing_image"] += 1; continue

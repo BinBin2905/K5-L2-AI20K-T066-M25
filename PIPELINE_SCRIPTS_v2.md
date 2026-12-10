@@ -567,3 +567,23 @@ pytest tests/ -v
 ```
 
 `tests/test_metrics.py` cover: perfect match, wrong class, mislocalized, fp/fn, empty GT, empty pred, identity check, confusion matrix sums, image-level, aggregate consistency.
+
+## Kiểm toán hiện trạng 2026-12-10
+
+File test thực tế là `script/test/test_metrics.py`; chạy từ gốc repo với `PYTHONPATH=script pytest script/test/test_metrics.py -q` được 8 pass, 1 fail do test `confusion_matrix_block(..., num_classes=2)` dùng chữ ký cũ (`class_ids_used` hiện tại). Xem F-09.
+
+`PreLabelPipeline._write_reports` ghi `summary.json`, `report.json`, `error_report.json` thẳng trong `cfg.output_dir` (`script/pipeline.py:646-651`); `class_resolution.json` nằm trong `<stem>_output` (`script/pipeline.py:210-211`). Backend thử cả hai vị trí, ưu tiên root cho ba báo cáo (`backend_api/services/job_service.py:500-512`). Vì vậy câu “3 file JSON luôn ghi ở `<output>/<model>_output/`” phía trên không đúng với code hiện tại.
+
+`summary` có `confusion_matrix` (`script/pipeline.py:634`), `per_class.AP50` và `AP75` được lấy từ kết quả mAP khi có dữ liệu (`script/metrics.py:70-95,297-304`); không kết luận chúng luôn null. `latency` nhận `eval_conf` và số ảnh warmup (`script/metrics.py:349-375`); prelabel dùng `conf_threshold` (`script/pipeline.py:419-434`). Prelabel YOLO ghi 5 cột, không ghi confidence (`script/pipeline.py:479-492`). `per_image.file` hiện ghi đường dẫn tuyệt đối (`script/pipeline.py:322,341,358`), gây lệch với Workspace (F-12). Các nhận định này là STATIC; chưa chạy model để kiểm tra giá trị thực tế.
+
+## Vấn đề đã biết
+
+Xem F-09 và F-12 trong `audit/AUDIT_REPORT.md`. Đầu file hiện ghi tiêu đề `PIPELINE_SCRIPTS.md` dù tên file là `PIPELINE_SCRIPTS_v2.md`; giữ nguyên phần lịch sử, cần chốt cách đặt tên tài liệu.
+
+## Changelog
+
+- 2026-12-10: Bổ sung vị trí artifact, ngưỡng đánh giá, format prelabel, test path và giới hạn đã xác minh theo code.
+
+## Cập nhật sau sửa 2026-12-10
+
+F-09 và F-12 phía trên là trạng thái trước sửa. Test confusion matrix đã dùng tham số `class_ids_used` và 9/9 test pass. `per_image.file` hiện là đường dẫn tương đối dưới image root; job không GT vẫn báo tiến độ 1/1 khi xử lý xong ảnh. Hai nhánh này đã được xác nhận bằng kiểm thử ASGI với model thật.
