@@ -15,7 +15,7 @@
     "traffic light": "traffic light",
     "stop sign": "traffic sign"
   },
-  "avg_latency_ms": 431.36,
+  "avg_latency_ms": 386.19,
   "mAP_50": 0.4381,
   "AP_per_class": {
     "bike": 1.0,

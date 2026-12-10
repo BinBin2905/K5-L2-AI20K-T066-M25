@@ -18,6 +18,7 @@ from evaluation import (
     compute_iou,
 )
 
+WARMUP_RUNS = 3
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 
@@ -263,6 +264,19 @@ class PreLabelPipeline:
             total_fp = 0
             total_fn = 0
             gt_class_counts: dict[str, int] = defaultdict(int)
+
+            if all_images and not (cancel_event is not None and cancel_event.is_set()):
+                try:
+                    for _ in range(WARMUP_RUNS):
+                        model.predict(
+                            source=str(all_images[0]),
+                            conf=self.config.conf_threshold,
+                            iou=self.config.iou_threshold,
+                            device=device,
+                            verbose=False,
+                        )
+                except Exception as exc:
+                    logger.warning("Warm-up failed, continuing without warm-up: %s", exc)
 
             for idx, img_path in enumerate(all_images, start=1):
                 if cancel_event is not None and cancel_event.is_set():

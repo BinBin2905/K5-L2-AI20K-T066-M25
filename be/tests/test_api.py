@@ -256,7 +256,7 @@ def test_yolo_job_runs_end_to_end_with_gt_mapping_and_nested_names(
         "a/frame.jpg",
         "b/frame.jpg",
     }
-    assert FakeYOLO.predict_calls == 2
+    assert FakeYOLO.predict_calls == 3 + 2
 
     prelabels = client.get(f"/jobs/{job_id}/images?kind=prelabel").json()
     assert {item["name"] for item in prelabels["items"]} == {

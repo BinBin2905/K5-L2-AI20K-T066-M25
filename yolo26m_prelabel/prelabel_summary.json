@@ -10,9 +10,9 @@
   "device": "cpu",
   "total_detections": 440,
   "avg_detections_per_image": 8.8,
-  "total_inference_time_ms": 21567.84,
-  "avg_latency_ms_per_image": 431.36,
-  "approx_fps": 2.32,
+  "total_inference_time_ms": 19309.27,
+  "avg_latency_ms_per_image": 386.19,
+  "approx_fps": 2.59,
   "preview_folder": "C:\\Users\\Admin\\Documents\\GitHub\\K5-L2-AI20K-T066-M25\\yolo26m_prelabel\\yolo26m_prelabel_preview",
   "prelabel_folder": "C:\\Users\\Admin\\Documents\\GitHub\\K5-L2-AI20K-T066-M25\\yolo26m_prelabel\\yolo26m_prelabel"
 }

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Request
 
+from api.core import bundled_models
 from api.schemas import ModelInfo, ModelsResponse
 
 router = APIRouter(tags=["models"])
@@ -12,10 +13,7 @@ def list_models(request: Request) -> ModelsResponse:
     model_files = []
     if settings.models_dir.exists():
         model_files.extend(settings.models_dir.glob("*.pt"))
-    prelabel_models = settings.project_root.parent / "yolo26m_prelabel"
-    bundled_yolo26m = prelabel_models / "yolo26m.pt"
-    if bundled_yolo26m.is_file():
-        model_files.append(bundled_yolo26m)
+    model_files.extend(bundled_models(settings.project_root).values())
 
     files_by_name = {}
     for model_file in model_files:

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from api.core import (
+    bundled_models,
     VALID_IMAGE_EXTS,
     WHITELISTED_MODELS,
     ApiError,
@@ -86,10 +87,7 @@ class JobService:
             p.name for p in self.settings.models_dir.glob("*.pt")
             if p.is_file()
         )
-        prelabel_models = self.settings.project_root.parent / "yolo26m_prelabel"
-        bundled_model = prelabel_models / "yolo26m.pt"
-        if bundled_model.is_file():
-            found.append(bundled_model.name)
+        found.extend(bundled_models(self.settings.project_root))
         whitelist = sorted(f"{m}.pt" for m in WHITELISTED_MODELS)
         return sorted(set(found) | set(whitelist))
 
@@ -123,8 +121,8 @@ class JobService:
         if resolved_model_path.is_relative_to(models_root) and resolved_model_path.is_file():
             return str(resolved_model_path)
 
-        bundled_path = self.settings.project_root.parent / "yolo26m_prelabel" / "yolo26m.pt"
-        if model_filename.lower() == "yolo26m.pt" and bundled_path.is_file():
+        bundled_path = bundled_models(self.settings.project_root).get(model_filename.lower())
+        if bundled_path:
             return str(bundled_path.resolve())
 
         if not self.settings.allow_any_model and stem not in WHITELISTED_MODELS:
