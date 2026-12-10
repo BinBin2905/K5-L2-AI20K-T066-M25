@@ -15,7 +15,9 @@ VALID_GT_EXTS = {".json", ".txt", ".xml"}
 VALID_ANN_FORMATS = {"yolo", "coco", "voc", "supervisely", "datasetninja"}
 
 WHITELISTED_MODELS = {
-    "rtdetr-l", "rtdetr-x",
+    "rtdetr-l",
+    "rtdetr-x",
+    *(f"yolo{version}{size}" for version in (11, 12, 26) for size in "nsmlx"),
 }
 
 

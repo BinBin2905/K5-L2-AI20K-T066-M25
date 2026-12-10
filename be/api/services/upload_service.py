@@ -342,6 +342,15 @@ class UploadService:
             shutil.rmtree(temp_dir, ignore_errors=True)
             raise
 
+        if num_files == 0:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            raise ApiError(
+                400,
+                "no_valid_files",
+                "Không có file hợp lệ; dữ liệu upload cũ được giữ nguyên",
+                skipped=skipped,
+            )
+
         def _swap() -> None:
             if target_dir.exists():
                 target_dir.rename(backup_dir)
