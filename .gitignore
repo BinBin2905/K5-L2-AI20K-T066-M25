@@ -1,44 +1,80 @@
+# =========================
+# Archives
+# =========================
 *.zip
-script/test
-!script/test/
+
+
+# =========================
+# Tests
+# =========================
 script/test/*
 !script/test/test_metrics.py
-images
-gt
-prelabel
-
-__pycache__
-
-/workspace
+*test*.py
 
 
-#frontend Vite + React TS
+# =========================
+# Generated / Dataset
+# =========================
+images/
+gt/
+prelabel/
+*preview/
+audit/
+
+
+# =========================
+# Workspace
+# =========================
+workspace/
+be/workspace/
+/workspace/
+
+
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+
+.venv/
+venv/
+
+*.pt
+
+
+# =========================
+# Frontend - Vite + React TS
+# =========================
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+
+# =========================
 # Logs
-logs
+# =========================
+logs/
 *.log
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
 
-# Editor directories and files
+# =========================
+# IDE / Editor
+# =========================
 .vscode/*
 !.vscode/extensions.json
-.idea
+
+.idea/
 .DS_Store
+
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-
-audit
-
-
-*test*.py

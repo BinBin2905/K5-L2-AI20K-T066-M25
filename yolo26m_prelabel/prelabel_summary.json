@@ -1,0 +1,16 @@
+{
+  "model_name": "yolo26m",
+  "weights": "yolo26m.pt",
+  "ultralytics_version": "8.4.229",
+  "dataset_source": "C:\\Users\\Admin\\Desktop\\yolo26m\\bdd100k_images\\val\\img",
+  "sample_count": 50,
+  "seed": 42,
+  "conf_threshold": 0.25,
+  "img_size": 640,
+  "total_detections": 440,
+  "avg_detections_per_image": 8.8,
+  "total_inference_time_ms": 15752.58,
+  "avg_latency_ms_per_image": 315.05,
+  "approx_fps": 3.17,
+  "preview_folder": "C:\\Users\\Admin\\Desktop\\yolo26m\\yolo26m_prelabel_preview"
+}

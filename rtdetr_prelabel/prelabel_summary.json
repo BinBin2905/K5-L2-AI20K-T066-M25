@@ -1,0 +1,14 @@
+{
+  "model_name": "rtdetr-l",
+  "weights": "rtdetr-l.pt",
+  "dataset_source": "D:\\bdd100k_-images-100k-DatasetNinja\\val",
+  "sample_count": 50,
+  "seed": 42,
+  "conf_threshold": 0.25,
+  "total_detections": 905,
+  "avg_detections_per_image": 18.1,
+  "total_inference_time_ms": 39090.62,
+  "avg_latency_ms_per_image": 781.81,
+  "approx_fps": 1.28,
+  "preview_folder": "C:\\Users\\Nitro\\Documents\\GitHub\\K5-L2-AI20K-T066-M25\\rtdetr-l_prelable_preview"
+}
