@@ -1,9 +1,11 @@
 import io
 import json
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 BE_DIR = Path(__file__).resolve().parent.parent
 if str(BE_DIR) not in sys.path:
@@ -14,8 +16,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from api.core import Settings
+from api.core import ApiError, Settings
 from api.main import create_app
+from api.services import job_service as job_service_module
 
 
 def _make_dummy_image_bytes(w: int = 320, h: int = 240) -> bytes:
@@ -69,6 +72,204 @@ def test_health_and_models(client: TestClient):
     assert "models" in r_models.json()
 
 
+def test_yolo26m_is_listed_and_resolved(client: TestClient):
+    models_dir = client.app.state.settings.models_dir
+    models_dir.mkdir(parents=True, exist_ok=True)
+    (models_dir / "yolo26m.pt").write_bytes(b"test weights")
+
+    models = client.get("/models").json()["models"]
+    yolo26m = next(item for item in models if item["name"] == "yolo26m.pt")
+    assert yolo26m["type"] == "yolo"
+
+    job_service = client.app.state.job_service
+    resolved = Path(job_service._resolve_model("yolo26m"))
+    assert resolved.name == "yolo26m.pt"
+    assert resolved.parent == models_dir
+
+
+def test_model_resolver_rejects_external_paths_and_name_substrings(client: TestClient):
+    job_service = client.app.state.job_service
+    with pytest.raises(ApiError):
+        job_service._resolve_model("custom-rtdetr-backdoor")
+    with pytest.raises(ApiError):
+        job_service._resolve_model(r"..\outside\rtdetr-l.pt")
+
+    model_file = client.app.state.settings.models_dir / "best.pt"
+    model_file.write_bytes(b"test weights")
+    assert Path(job_service._resolve_model("best.pt")) == model_file.resolve()
+
+
+def test_pipeline_loads_yolo_and_rtdetr_models(monkeypatch):
+    from config import PipelineConfig
+    from pipeline import PreLabelPipeline
+
+    loaded = []
+
+    class FakeYOLO:
+        def __init__(self, model_path):
+            loaded.append(model_path)
+
+    class FakeRTDETR:
+        def __init__(self, model_path):
+            loaded.append(model_path)
+
+    monkeypatch.setitem(
+        sys.modules,
+        "ultralytics",
+        SimpleNamespace(YOLO=FakeYOLO, RTDETR=FakeRTDETR),
+    )
+    pipeline = PreLabelPipeline(PipelineConfig(
+        model="yolo26m.pt",
+        images_dir=".",
+        output_dir=".",
+    ))
+    model = pipeline._load_model("cpu", __import__("logging").getLogger("test"))
+
+    assert isinstance(model, FakeYOLO)
+    assert loaded == ["yolo26m.pt"]
+
+    rtdetr_pipeline = PreLabelPipeline(PipelineConfig(
+        model="rtdetr-l.pt",
+        images_dir=".",
+        output_dir=".",
+    ))
+    rtdetr_model = rtdetr_pipeline._load_model("cpu", __import__("logging").getLogger("test"))
+    assert isinstance(rtdetr_model, FakeRTDETR)
+    assert loaded[-1] == "rtdetr-l.pt"
+
+
+@pytest.mark.parametrize(
+    ("ann_format", "class_map", "gt_extension", "gt_content", "expected_class"),
+    [
+        (
+            "datasetninja",
+            {"pedestrian": 0},
+            ".jpg.json",
+            json.dumps({
+                "objects": [
+                    {
+                        "classTitle": "person",
+                        "geometryType": "rectangle",
+                        "points": {"exterior": [[40, 50], [160, 180]]},
+                    },
+                    {
+                        "classTitle": "train",
+                        "geometryType": "rectangle",
+                        "points": {"exterior": [[40, 50], [160, 180]]},
+                    },
+                ],
+            }).encode("utf-8"),
+            "pedestrian",
+        ),
+        (
+            "yolo",
+            None,
+            ".txt",
+            b"0 0.3125 0.479167 0.375 0.541667\n",
+            "person",
+        ),
+    ],
+)
+def test_yolo_job_runs_end_to_end_with_gt_mapping_and_nested_names(
+    client: TestClient,
+    monkeypatch,
+    ann_format: str,
+    class_map: dict[str, int] | None,
+    gt_extension: str,
+    gt_content: bytes,
+    expected_class: str,
+):
+    class FakeBoxes:
+        xyxy = np.array([[40.0, 50.0, 160.0, 180.0]])
+        cls = np.array([0.0])
+        conf = np.array([0.9])
+
+        def __len__(self):
+            return len(self.xyxy)
+
+    class FakeResult:
+        boxes = FakeBoxes()
+
+        def plot(self):
+            return np.zeros((240, 320, 3), dtype=np.uint8)
+
+    class FakeYOLO:
+        names = {0: "person"}
+        predict_calls = 0
+
+        def __init__(self, _model_path):
+            pass
+
+        def predict(self, **_kwargs):
+            type(self).predict_calls += 1
+            return [FakeResult()]
+
+    monkeypatch.setitem(sys.modules, "ultralytics", SimpleNamespace(YOLO=FakeYOLO))
+    model_path = client.app.state.settings.models_dir / "yolo26m.pt"
+    model_path.write_bytes(b"test weights")
+
+    image_zip = _make_zip_bytes({
+        "a/frame.jpg": _make_dummy_image_bytes(),
+        "b/frame.jpg": _make_dummy_image_bytes(),
+    })
+    gt_zip = _make_zip_bytes({
+        f"a/frame{gt_extension}": gt_content,
+        f"b/frame{gt_extension}": gt_content,
+    })
+    pair_response = client.post(
+        "/uploads/pair",
+        files=[
+            ("images", ("images.zip", image_zip, "application/zip")),
+            ("gt", ("gt.zip", gt_zip, "application/zip")),
+        ],
+    )
+    assert pair_response.status_code == 200
+    pair = pair_response.json()
+
+    request_data = {
+        "models": ["yolo26m.pt"],
+        "images_upload_id": pair["images"]["upload_id"],
+        "gt_upload_id": pair["gt"]["upload_id"],
+        "ann_format": ann_format,
+        "device": "cpu",
+    }
+    if class_map is not None:
+        request_data["class_map"] = class_map
+    job_response = client.post("/jobs", json=request_data)
+    assert job_response.status_code == 202
+    job_id = job_response.json()["jobs"][0]["job_id"]
+
+    for _ in range(100):
+        job_detail = client.get(f"/jobs/{job_id}").json()
+        if job_detail["status"] in ("done", "failed", "cancelled"):
+            break
+        time.sleep(0.05)
+    assert job_detail["status"] == "done", job_detail
+
+    result = client.get(f"/jobs/{job_id}/result").json()
+    summary = result["summary"]
+    assert summary["mAP_50"] == 1.0
+    assert summary["correction_rate"] == 0.0
+    assert summary["gt_stats"]["total_gt_boxes"] == 2
+    assert summary["gt_stats"]["classes"] == {expected_class: 2}
+    assert {item["image"] for item in result["report"]["per_image"]} == {
+        "a/frame.jpg",
+        "b/frame.jpg",
+    }
+    assert FakeYOLO.predict_calls == 3 + 2
+
+    prelabels = client.get(f"/jobs/{job_id}/images?kind=prelabel").json()
+    assert {item["name"] for item in prelabels["items"]} == {
+        "a/frame.txt",
+        "b/frame.txt",
+    }
+    previews = client.get(f"/jobs/{job_id}/images?kind=preview").json()
+    assert {item["name"] for item in previews["items"]} == {
+        "a/frame.jpg",
+        "b/frame.jpg",
+    }
+
+
 def test_invalid_id_returns_404(client: TestClient):
     r = client.get("/uploads/not-a-valid-id")
     assert r.status_code == 404
@@ -120,6 +321,13 @@ def test_uploads_zip_pair_list_replace_delete(client: TestClient):
     assert pair["images"]["linked_upload_id"] == gt_id
     assert pair["gt"]["linked_upload_id"] == img_id
 
+    r_invalid_replace = client.put(
+        f"/uploads/{img_id}",
+        files=[("files", ("not-an-image.txt", b"invalid", "text/plain"))],
+    )
+    assert r_invalid_replace.status_code == 400
+    assert r_invalid_replace.json()["error"] == "no_valid_files"
+
     # List unlinked should be empty
     r_unlinked = client.get("/uploads?unlinked=true")
     assert r_unlinked.status_code == 200
@@ -137,6 +345,7 @@ def test_uploads_zip_pair_list_replace_delete(client: TestClient):
 
     r_dl = client.get(file_url)
     assert r_dl.status_code == 200
+    assert r_dl.content == img_bytes
 
     # Replace images
     r_put = client.put(
@@ -153,6 +362,74 @@ def test_uploads_zip_pair_list_replace_delete(client: TestClient):
     r_gt_after = client.get(f"/uploads/{gt_id}")
     assert r_gt_after.status_code == 200
     assert r_gt_after.json()["linked_upload_id"] is None
+
+
+def test_upload_endpoint_accepts_more_than_1000_files(client: TestClient):
+    files = [
+        ("files", (f"image_{idx}.jpg", b"x", "image/jpeg"))
+        for idx in range(1001)
+    ]
+
+    response = client.post(
+        "/uploads",
+        data={"kind": "images"},
+        files=files,
+    )
+
+    assert response.status_code == 200, response.json()
+    assert response.json()["num_files"] == 1001
+
+
+def test_job_progress_updates_live_counters(client: TestClient, monkeypatch):
+    pipeline_started = threading.Event()
+    continue_pipeline = threading.Event()
+
+    class BlockingPipeline:
+        def __init__(self, _config):
+            self.warnings = []
+            self.counters = {"processed": 0, "failed": 0, "missing_gt": 0}
+
+        def run(self, progress_cb=None, cancel_event=None):
+            self.counters.update(processed=1, missing_gt=1)
+            progress_cb(1, 2)
+            pipeline_started.set()
+            continue_pipeline.wait(timeout=5)
+
+    monkeypatch.setattr(job_service_module, "PreLabelPipeline", BlockingPipeline)
+    upload_response = client.post(
+        "/uploads",
+        data={"kind": "images"},
+        files=[("files", ("image.jpg", _make_dummy_image_bytes(), "image/jpeg"))],
+    )
+    assert upload_response.status_code == 200
+
+    job_response = client.post("/jobs", json={
+        "models": ["yolo26m"],
+        "images_upload_id": upload_response.json()["upload_id"],
+        "device": "cpu",
+    })
+    assert job_response.status_code == 202
+    job_id = job_response.json()["jobs"][0]["job_id"]
+
+    try:
+        assert pipeline_started.wait(timeout=3)
+        job_detail = client.get(f"/jobs/{job_id}").json()
+        assert job_detail["status"] == "running"
+        assert job_detail["progress"]["done"] == 1
+        assert job_detail["counters"] == {
+            "processed": 1,
+            "failed": 0,
+            "missing_gt": 1,
+        }
+    finally:
+        continue_pipeline.set()
+
+    for _ in range(40):
+        job_detail = client.get(f"/jobs/{job_id}").json()
+        if job_detail["status"] in ("done", "failed", "cancelled"):
+            break
+        time.sleep(0.05)
+    assert job_detail["status"] == "done"
 
 
 def test_rtdetr_job_end_to_end_and_preview_compare(client: TestClient):

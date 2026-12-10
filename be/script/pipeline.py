@@ -11,43 +11,15 @@ import cv2
 import torch
 
 from config import PipelineConfig
+from evaluation import (
+    BDD_CLASSES,
+    DEFAULT_COCO_TO_BDD,
+    compute_ap_at_iou,
+    compute_iou,
+)
 
+WARMUP_RUNS = 3
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
-
-DEFAULT_COCO_TO_BDD = {
-    "person": "pedestrian",
-    "bicycle": "bike",
-    "car": "car",
-    "motorcycle": "motor",
-    "bus": "bus",
-    "truck": "truck",
-    "traffic light": "traffic light",
-    "stop sign": "traffic sign",
-}
-
-
-def compute_iou(box_a: list[float], box_b: list[float]) -> float:
-    x_a = max(box_a[0], box_b[0])
-    y_a = max(box_a[1], box_b[1])
-    x_b = min(box_a[2], box_b[2])
-    y_b = min(box_a[3], box_b[3])
-    inter = max(0.0, x_b - x_a) * max(0.0, y_b - y_a)
-    area_a = max(0.0, box_a[2] - box_a[0]) * max(0.0, box_a[3] - box_a[1])
-    area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])
-    union = area_a + area_b - inter
-    return inter / union if union > 0 else 0.0
-
-
-def compute_ap(recalls: list[float], precisions: list[float]) -> float:
-    mrec = [0.0] + recalls + [1.0]
-    mpre = [0.0] + precisions + [0.0]
-    for i in range(len(mpre) - 1, 0, -1):
-        mpre[i - 1] = max(mpre[i - 1], mpre[i])
-    ap = 0.0
-    for i in range(1, len(mrec)):
-        if mrec[i] != mrec[i - 1]:
-            ap += (mrec[i] - mrec[i - 1]) * mpre[i]
-    return ap
 
 
 class PreLabelPipeline:
@@ -89,18 +61,25 @@ class PreLabelPipeline:
     def _load_model(self, device: str, logger: logging.Logger):
         model_str = str(self.config.model)
         stem_lower = Path(model_str).stem.lower()
-        if "rtdetr" not in stem_lower:
-            raise NotImplementedError(f"Model '{model_str}' chưa được hỗ trợ; hiện chỉ hỗ trợ RT-DETR.")
-        from ultralytics import RTDETR
+        if "rtdetr" in stem_lower:
+            from ultralytics import RTDETR
 
-        logger.info("Loading RTDETR model: %s on device=%s", model_str, device)
-        return RTDETR(model_str)
+            logger.info("Loading RTDETR model: %s on device=%s", model_str, device)
+            return RTDETR(model_str)
+
+        from ultralytics import YOLO
+
+        logger.info("Loading YOLO model: %s on device=%s", model_str, device)
+        return YOLO(model_str)
 
     def _index_coco_gt(self, gt_file: Path) -> dict[str, list[tuple[str, list[float]]]]:
         with open(gt_file, "r", encoding="utf-8") as f:
             coco = json.load(f)
         cat_id_to_name = {c["id"]: str(c["name"]).strip().lower() for c in coco.get("categories", [])}
-        img_id_to_name = {img["id"]: Path(img["file_name"]).name for img in coco.get("images", [])}
+        img_id_to_name = {
+            img["id"]: Path(img["file_name"]).as_posix()
+            for img in coco.get("images", [])
+        }
         gt_by_img: dict[str, list[tuple[str, list[float]]]] = defaultdict(list)
         for ann in coco.get("annotations", []):
             img_name = img_id_to_name.get(ann["image_id"])
@@ -111,15 +90,24 @@ class PreLabelPipeline:
                 gt_by_img[img_name].append((cls_name, [x, y, x + w, y + h]))
         return gt_by_img
 
-    def _find_gt_file(self, gt_dir: Path, img_path: Path, ext: str) -> Path | None:
-        cand1 = gt_dir / f"{img_path.name}{ext}"
-        if cand1.exists():
-            return cand1
-        cand2 = gt_dir / f"{img_path.stem}{ext}"
-        if cand2.exists():
-            return cand2
+    def _find_gt_file(
+        self,
+        gt_dir: Path,
+        img_path: Path,
+        ext: str,
+        relative_path: Path,
+    ) -> Path | None:
+        candidates = [
+            gt_dir / f"{relative_path.as_posix()}{ext}",
+            gt_dir / relative_path.with_suffix(ext),
+            gt_dir / f"{img_path.name}{ext}",
+            gt_dir / f"{img_path.stem}{ext}",
+        ]
+        for candidate in candidates:
+            if candidate.is_file():
+                return candidate
         matches = list(gt_dir.rglob(f"{img_path.stem}*{ext}"))
-        return matches[0] if matches else None
+        return matches[0] if len(matches) == 1 else None
 
     def _load_image_gt(
         self,
@@ -130,17 +118,21 @@ class PreLabelPipeline:
         gt_path: Path,
         coco_index: dict[str, list[tuple[str, list[float]]]] | None,
         id_to_name: dict[int, str],
+        relative_path: Path,
     ) -> tuple[bool, list[tuple[str, list[float]]]]:
         fmt = ann_format.lower()
         if fmt == "coco":
             if coco_index is None:
                 return False, []
+            image_key = relative_path.as_posix()
+            if image_key in coco_index:
+                return True, coco_index[image_key]
             if img_path.name in coco_index:
                 return True, coco_index[img_path.name]
             return False, []
 
         if fmt in ("supervisely", "datasetninja"):
-            ann_file = self._find_gt_file(gt_path, img_path, ".json")
+            ann_file = self._find_gt_file(gt_path, img_path, ".json", relative_path)
             if not ann_file or not ann_file.exists():
                 return False, []
             with open(ann_file, "r", encoding="utf-8") as f:
@@ -151,7 +143,7 @@ class PreLabelPipeline:
                 if obj.get("geometryType") not in allowed_geom:
                     continue
                 cls_name = str(obj.get("classTitle", "")).strip().lower()
-                if cls_name == "rider":
+                if cls_name in ("person", "rider"):
                     cls_name = "pedestrian"
                 pts = obj.get("points", {}).get("exterior", [])
                 if len(pts) >= 2:
@@ -161,7 +153,7 @@ class PreLabelPipeline:
             return True, gts
 
         if fmt == "yolo":
-            ann_file = self._find_gt_file(gt_path, img_path, ".txt")
+            ann_file = self._find_gt_file(gt_path, img_path, ".txt", relative_path)
             if not ann_file or not ann_file.exists():
                 return False, []
             gts = []
@@ -181,7 +173,7 @@ class PreLabelPipeline:
             return True, gts
 
         if fmt == "voc":
-            ann_file = self._find_gt_file(gt_path, img_path, ".xml")
+            ann_file = self._find_gt_file(gt_path, img_path, ".xml", relative_path)
             if not ann_file or not ann_file.exists():
                 return False, []
             tree = ET.parse(ann_file)
@@ -202,52 +194,6 @@ class PreLabelPipeline:
 
         return False, []
 
-    def _compute_ap_at_iou(
-        self,
-        preds_by_cls: dict[str, list[tuple[float, str, list[float]]]],
-        gts_by_cls_img: dict[str, dict[str, list[list[float]]]],
-        eval_classes: list[str],
-        iou_thresh: float,
-    ) -> tuple[dict[str, float], float]:
-        aps: dict[str, float] = {}
-        for cls_name in eval_classes:
-            npos = sum(len(boxes) for boxes in gts_by_cls_img[cls_name].values())
-            if npos == 0:
-                continue
-            preds = sorted(preds_by_cls.get(cls_name, []), key=lambda x: x[0], reverse=True)
-            matched_flags = {
-                img: [False] * len(boxes) for img, boxes in gts_by_cls_img[cls_name].items()
-            }
-            tp_list, fp_list = [], []
-            for _conf, img_name, p_box in preds:
-                gt_boxes = gts_by_cls_img[cls_name].get(img_name, [])
-                best_iou, best_j = 0.0, -1
-                for j, g_box in enumerate(gt_boxes):
-                    if matched_flags[img_name][j]:
-                        continue
-                    iou = compute_iou(p_box, g_box)
-                    if iou > best_iou:
-                        best_iou, best_j = iou, j
-                if best_iou >= iou_thresh and best_j != -1:
-                    matched_flags[img_name][best_j] = True
-                    tp_list.append(1)
-                    fp_list.append(0)
-                else:
-                    tp_list.append(0)
-                    fp_list.append(1)
-
-            cum_tp, cum_fp = 0, 0
-            recalls, precisions = [], []
-            for t, f in zip(tp_list, fp_list):
-                cum_tp += t
-                cum_fp += f
-                recalls.append(cum_tp / npos)
-                precisions.append(cum_tp / (cum_tp + cum_fp))
-            aps[cls_name] = round(compute_ap(recalls, precisions), 4)
-
-        mean_ap = round(sum(aps.values()) / len(aps), 4) if aps else 0.0
-        return aps, mean_ap
-
     def run(
         self,
         progress_cb: Callable[[int, int], None] | None = None,
@@ -258,7 +204,7 @@ class PreLabelPipeline:
         output_dir = Path(self.config.output_dir)
         out_json_dir = output_dir / f"{stem}_output"
         prelabel_dir = output_dir / f"{stem}_prelabel"
-        preview_dir = output_dir / f"{stem}_preview_label"
+        preview_dir = output_dir / f"{stem}_prelabel_preview"
         log_path = output_dir / f"{stem}_pipeline.log"
 
         out_json_dir.mkdir(parents=True, exist_ok=True)
@@ -298,7 +244,14 @@ class PreLabelPipeline:
                 coco_index = self._index_coco_gt(gt_path)
 
             model = self._load_model(device, logger)
-            model_names = {int(k): str(v).strip().lower() for k, v in model.names.items()}
+            if isinstance(model.names, dict):
+                model_names = {int(k): str(v).strip().lower() for k, v in model.names.items()}
+            else:
+                model_names = {idx: str(name).strip().lower() for idx, name in enumerate(model.names)}
+            if not class_map and self.config.ann_format.lower() == "yolo":
+                id_to_name = model_names
+
+            is_bdd = self.config.ann_format.lower() in ("supervisely", "datasetninja")
 
             preds_by_cls: dict[str, list[tuple[float, str, list[float]]]] = defaultdict(list)
             gts_by_cls_img: dict[str, dict[str, list[list[float]]]] = defaultdict(lambda: defaultdict(list))
@@ -312,6 +265,19 @@ class PreLabelPipeline:
             total_fn = 0
             gt_class_counts: dict[str, int] = defaultdict(int)
 
+            if all_images and not (cancel_event is not None and cancel_event.is_set()):
+                try:
+                    for _ in range(WARMUP_RUNS):
+                        model.predict(
+                            source=str(all_images[0]),
+                            conf=self.config.conf_threshold,
+                            iou=self.config.iou_threshold,
+                            device=device,
+                            verbose=False,
+                        )
+                except Exception as exc:
+                    logger.warning("Warm-up failed, continuing without warm-up: %s", exc)
+
             for idx, img_path in enumerate(all_images, start=1):
                 if cancel_event is not None and cancel_event.is_set():
                     logger.warning("Cancellation requested at image %d/%d", idx - 1, total)
@@ -322,6 +288,8 @@ class PreLabelPipeline:
                     if img is None:
                         raise ValueError(f"Cannot read image: {img_path.name}")
                     img_h, img_w = img.shape[:2]
+                    relative_path = img_path.relative_to(images_dir)
+                    image_key = relative_path.as_posix()
 
                     gts: list[tuple[str, list[float]]] = []
                     gt_found = True
@@ -334,20 +302,24 @@ class PreLabelPipeline:
                             gt_path,
                             coco_index,
                             id_to_name,
+                            relative_path,
                         )
                         if not gt_found:
                             self.counters["missing_gt"] += 1
                             error_records.append({
-                                "image": img_path.name,
+                                "image": image_key,
                                 "type": "missing_gt",
                                 "message": f"Missing GT for {img_path.name}",
                             })
                             if self.config.skip_missing_gt:
-                                logger.info("Skipping %s (missing GT)", img_path.name)
+                                logger.info("Skipping %s (missing GT)", image_key)
                                 self.counters["processed"] += 1
                                 if progress_cb:
                                     progress_cb(idx, total)
                                 continue
+
+                    if is_bdd:
+                        gts = [gt for gt in gts if gt[0] in BDD_CLASSES]
 
                     t0 = time.perf_counter()
                     results = model.predict(
@@ -372,12 +344,11 @@ class PreLabelPipeline:
                         ):
                             cls_int = int(cls_val)
                             raw_name = model_names.get(cls_int, str(cls_int))
-                            if class_map is not None:
-                                mapped_name = raw_name
-                            elif self.config.ann_format.lower() in ("supervisely", "datasetninja"):
+                            mapped_name = raw_name
+                            if is_bdd or (class_map and raw_name not in class_map):
                                 mapped_name = DEFAULT_COCO_TO_BDD.get(raw_name, raw_name)
-                            else:
-                                mapped_name = raw_name
+                            if is_bdd and mapped_name not in BDD_CLASSES:
+                                continue
 
                             x1, y1, x2, y2 = box_xyxy
                             xc = ((x1 + x2) / 2.0) / img_w
@@ -389,17 +360,20 @@ class PreLabelPipeline:
                                 f"{out_cls_id} {xc:.6f} {yc:.6f} {bw:.6f} {bh:.6f} {conf_val:.4f}"
                             )
 
-                            preds_by_cls[mapped_name].append((float(conf_val), img_path.name, box_xyxy))
+                            preds_by_cls[mapped_name].append((float(conf_val), image_key, box_xyxy))
                             img_preds.append((mapped_name, float(conf_val), box_xyxy))
 
                     # Save prelabel txt
-                    prelabel_file = prelabel_dir / f"{img_path.stem}.txt"
+                    prelabel_file = (prelabel_dir / relative_path).with_suffix(".txt")
+                    prelabel_file.parent.mkdir(parents=True, exist_ok=True)
                     prelabel_file.write_text("\n".join(prelabel_lines), encoding="utf-8")
 
                     # Save preview image
                     annotated = res.plot()
-                    preview_file = preview_dir / f"{img_path.stem}.jpg"
-                    cv2.imwrite(str(preview_file), annotated)
+                    preview_file = (preview_dir / relative_path).with_suffix(".jpg")
+                    preview_file.parent.mkdir(parents=True, exist_ok=True)
+                    if not cv2.imwrite(str(preview_file), annotated):
+                        raise OSError(f"Cannot write preview image: {preview_file}")
 
                     # Per-image GT matching for correction rate
                     img_tp = 0
@@ -407,7 +381,7 @@ class PreLabelPipeline:
                     img_fn = 0
                     if has_gt and gt_found:
                         for g_cls, g_box in gts:
-                            gts_by_cls_img[g_cls][img_path.name].append(g_box)
+                            gts_by_cls_img[g_cls][image_key].append(g_box)
                             gt_class_counts[g_cls] += 1
                         total_gt_boxes += len(gts)
 
@@ -433,7 +407,7 @@ class PreLabelPipeline:
                         total_fn += img_fn
 
                     per_image_records.append({
-                        "image": img_path.name,
+                        "image": image_key,
                         "num_detections": len(img_preds),
                         "num_gt": len(gts),
                         "tp": img_tp,
@@ -447,7 +421,7 @@ class PreLabelPipeline:
                     self.counters["failed"] += 1
                     logger.exception("Failed processing %s: %s", img_path.name, exc)
                     error_records.append({
-                        "image": img_path.name,
+                        "image": str(img_path.relative_to(images_dir)).replace("\\", "/"),
                         "type": "inference_error",
                         "message": str(exc),
                     })
@@ -461,11 +435,11 @@ class PreLabelPipeline:
 
             if has_gt and total_gt_boxes > 0:
                 eval_classes = sorted(gts_by_cls_img.keys())
-                aps_50, map_50 = self._compute_ap_at_iou(preds_by_cls, gts_by_cls_img, eval_classes, 0.50)
-                _, map_75 = self._compute_ap_at_iou(preds_by_cls, gts_by_cls_img, eval_classes, 0.75)
+                aps_50, map_50 = compute_ap_at_iou(preds_by_cls, gts_by_cls_img, eval_classes, 0.50)
+                _, map_75 = compute_ap_at_iou(preds_by_cls, gts_by_cls_img, eval_classes, 0.75)
                 iou_thresholds = [0.50 + 0.05 * k for k in range(10)]
                 maps_all = [
-                    self._compute_ap_at_iou(preds_by_cls, gts_by_cls_img, eval_classes, t)[1]
+                    compute_ap_at_iou(preds_by_cls, gts_by_cls_img, eval_classes, t)[1]
                     for t in iou_thresholds
                 ]
                 mean_ap = round(sum(maps_all) / len(maps_all), 4)

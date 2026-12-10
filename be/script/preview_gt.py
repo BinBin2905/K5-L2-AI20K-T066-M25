@@ -8,15 +8,19 @@ import cv2
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 
-def find_ann_file(gt_dir: Path, img_path: Path) -> Path | None:
-    cand1 = gt_dir / f"{img_path.name}.json"
-    if cand1.exists():
-        return cand1
-    cand2 = gt_dir / f"{img_path.stem}.json"
-    if cand2.exists():
-        return cand2
+def find_ann_file(gt_dir: Path, img_path: Path, images_dir: Path) -> Path | None:
+    relative_path = img_path.relative_to(images_dir)
+    candidates = [
+        gt_dir / f"{relative_path.as_posix()}.json",
+        gt_dir / relative_path.with_suffix(".json"),
+        gt_dir / f"{img_path.name}.json",
+        gt_dir / f"{img_path.stem}.json",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
     matches = list(gt_dir.rglob(f"{img_path.stem}*.json"))
-    return matches[0] if matches else None
+    return matches[0] if len(matches) == 1 else None
 
 
 def draw_gt_boxes(img, ann_file: Path | None):
@@ -93,15 +97,19 @@ def main() -> int:
         img = cv2.imread(str(img_path))
         if img is None:
             continue
-        ann_file = find_ann_file(gt_dir, img_path)
+        relative_path = img_path.relative_to(img_dir)
+        ann_file = find_ann_file(gt_dir, img_path, img_dir)
         left = draw_gt_boxes(img, ann_file)
         if args.preview_with_prelabel and prelabel_dir is not None:
-            txt_file = prelabel_dir / f"{img_path.stem}.txt"
+            txt_file = (prelabel_dir / relative_path).with_suffix(".txt")
             right = draw_prelabel_boxes(img, txt_file, class_names)
             combined = cv2.hconcat([left, right])
         else:
             combined = left
-        cv2.imwrite(str(out_dir / f"{img_path.stem}.jpg"), combined)
+        output_file = (out_dir / relative_path).with_suffix(".jpg")
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        if not cv2.imwrite(str(output_file), combined):
+            raise OSError(f"Could not write preview image: {output_file}")
 
     return 0
 

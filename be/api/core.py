@@ -15,7 +15,9 @@ VALID_GT_EXTS = {".json", ".txt", ".xml"}
 VALID_ANN_FORMATS = {"yolo", "coco", "voc", "supervisely", "datasetninja"}
 
 WHITELISTED_MODELS = {
-    "rtdetr-l", "rtdetr-x",
+    "rtdetr-l",
+    "rtdetr-x",
+    *(f"yolo{version}{size}" for version in (11, 12, 26) for size in "nsmlx"),
 }
 
 
@@ -125,3 +127,18 @@ def safe_resolve(base_dir: Path, rel_path: str) -> Path:
     if not target.is_relative_to(base_resolved):
         raise ApiError(400, "invalid_path", f"Đường dẫn vượt quá phạm vi cho phép: {rel_path}")
     return target
+
+
+BUNDLED_MODEL_FILES = {
+    "yolo26m.pt": "yolo26m_prelabel",
+    "rtdetr-l.pt": "rtdetr_prelabel",
+}
+
+
+def bundled_models(project_root: Path) -> dict[str, Path]:
+    """Return model weights bundled in each pipeline directory."""
+    paths = {
+        name: project_root.parent / folder / name
+        for name, folder in BUNDLED_MODEL_FILES.items()
+    }
+    return {name: path for name, path in paths.items() if path.is_file()}

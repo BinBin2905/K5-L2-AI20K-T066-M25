@@ -1,6 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse
 
 from api.core import validate_upload_id_param
@@ -12,7 +13,19 @@ from api.schemas import (
     UploadResponse,
 )
 
-router = APIRouter(prefix="/uploads", tags=["uploads"])
+class LargeFormRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def parse_large_multipart(request: Request):
+            if request.headers.get("content-type", "").startswith("multipart/form-data"):
+                await request.form(max_files=10000)
+            return await handler(request)
+
+        return parse_large_multipart
+
+
+router = APIRouter(prefix="/uploads", tags=["uploads"], route_class=LargeFormRoute)
 
 
 @router.post("/pair", response_model=UploadPairResponse)

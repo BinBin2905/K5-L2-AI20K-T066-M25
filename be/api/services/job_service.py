@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from api.core import (
+    bundled_models,
     VALID_IMAGE_EXTS,
     WHITELISTED_MODELS,
     ApiError,
@@ -84,51 +85,50 @@ class JobService:
     def list_available_models(self) -> list[str]:
         found = sorted(
             p.name for p in self.settings.models_dir.glob("*.pt")
-            if p.is_file() and "rtdetr" in p.stem.lower()
+            if p.is_file()
         )
+        found.extend(bundled_models(self.settings.project_root))
         whitelist = sorted(f"{m}.pt" for m in WHITELISTED_MODELS)
         return sorted(set(found) | set(whitelist))
 
     def _resolve_model(self, model_name: str) -> str:
         name = model_name.strip()
         stem = Path(name).stem.lower()
-        if "rtdetr" not in stem and not self.settings.allow_any_model:
-            raise ApiError(
+
+        def _model_not_found() -> ApiError:
+            return ApiError(
                 400,
                 "model_not_found",
-                f"Hiện tại API chỉ hỗ trợ RT-DETR, chưa hỗ trợ model: {model_name}",
+                f"Model không được hỗ trợ hoặc không tìm thấy: {model_name}",
                 available_models=self.list_available_models(),
             )
 
-        # Check workspace/models/
-        cand1 = self.settings.models_dir / name
-        if cand1.is_file():
-            return str(cand1)
-        if not name.endswith(".pt"):
-            cand2 = self.settings.models_dir / f"{name}.pt"
-            if cand2.is_file():
-                return str(cand2)
+        if (
+            not name
+            or "/" in name
+            or "\\" in name
+            or ":" in name
+            or name.startswith(".")
+            or (Path(name).suffix and Path(name).suffix.lower() != ".pt")
+        ):
+            raise _model_not_found()
 
-        # Check project root (be/ and repo root, e.g. rtdetr-l.pt)
-        for base in (self.settings.project_root, self.settings.project_root.parent):
-            root_cand = base / name
-            if root_cand.is_file():
-                return str(root_cand)
-            if not name.endswith(".pt"):
-                root_cand2 = base / f"{name}.pt"
-                if root_cand2.is_file():
-                    return str(root_cand2)
+        model_filename = name if Path(name).suffix.lower() == ".pt" else f"{name}.pt"
+        stem = Path(model_filename).stem.lower()
+        model_path = self.settings.models_dir / model_filename
+        models_root = self.settings.models_dir.resolve()
+        resolved_model_path = model_path.resolve()
+        if resolved_model_path.is_relative_to(models_root) and resolved_model_path.is_file():
+            return str(resolved_model_path)
 
-        stem = Path(name).stem.lower()
-        if self.settings.allow_any_model or stem in WHITELISTED_MODELS:
-            return name if name.endswith(".pt") else f"{name}.pt"
+        bundled_path = bundled_models(self.settings.project_root).get(model_filename.lower())
+        if bundled_path:
+            return str(bundled_path.resolve())
 
-        raise ApiError(
-            400,
-            "model_not_found",
-            f"Không tìm thấy hoặc không hỗ trợ model: {model_name}",
-            available_models=self.list_available_models(),
-        )
+        if not self.settings.allow_any_model and stem not in WHITELISTED_MODELS:
+            raise _model_not_found()
+
+        return model_filename
 
     def jobs_using(self, upload_id: str) -> list[str]:
         with self._lock:
@@ -289,6 +289,7 @@ class JobService:
             percent = round((done / total) * 100.0, 2) if total > 0 else 100.0
             with self._lock:
                 job["progress"] = {"done": done, "total": total, "percent": percent}
+                job["counters"] = dict(pipeline.counters)
                 now_m = time.monotonic()
                 if done == total or (now_m - last_disk_write) >= 1.0:
                     self._save_job(job)
@@ -424,7 +425,9 @@ class JobService:
         job_dir = self._job_dir(job_id)
 
         if kind == "preview":
-            target_dir = job_dir / f"{stem}_preview_label"
+            target_dir = job_dir / f"{stem}_prelabel_preview"
+            if not target_dir.exists():
+                target_dir = job_dir / f"{stem}_preview_label"
             valid_exts = VALID_IMAGE_EXTS
         elif kind == "prelabel":
             target_dir = job_dir / f"{stem}_prelabel"
@@ -439,7 +442,7 @@ class JobService:
             return {"total": 0, "items": []}
 
         files = sorted(
-            p for p in target_dir.iterdir() if p.is_file() and p.suffix.lower() in valid_exts
+            p for p in target_dir.rglob("*") if p.is_file() and p.suffix.lower() in valid_exts
         )
         total = len(files)
         sliced = files[offset : offset + limit]
@@ -447,7 +450,7 @@ class JobService:
         for fp in sliced:
             rel = fp.relative_to(job_dir).as_posix()
             items.append({
-                "name": fp.name,
+                "name": fp.relative_to(target_dir).as_posix(),
                 "url": f"/jobs/{job_id}/files/{rel}",
             })
         return {"total": total, "items": items}

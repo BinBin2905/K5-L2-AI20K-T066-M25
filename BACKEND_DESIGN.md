@@ -23,7 +23,7 @@ Output của một lần chạy nằm trong `workspace/jobs/<job_id>/` (`<stem>`
 - `<stem>_output/report.json`: gồm per_image
 - `<stem>_output/error_report.json`
 - `<stem>_prelabel/*.txt`: nhãn dự đoán
-- `<stem>_preview_label/`: ảnh preview
+- `<stem>_prelabel_preview/`: ảnh preview
 - `<stem>_pipeline.log`
 
 Stub chỉ cần sinh các file trên với dữ liệu giả hợp lệ, gọi `progress_cb` và tôn trọng `cancel_event`.
@@ -105,7 +105,7 @@ Response upload: `{upload_id, kind, name, num_files, total_mb, sample_files, ski
 | `gt_upload_id` | không | null | Phải là upload `kind=gt`. Không gửi thì chạy không GT, mAP=0 và cảnh báo `no_gt`. **Không tự lấy GT theo link** |
 | `ann_format` | không | `yolo` | `yolo/coco/voc/supervisely/datasetninja`. `coco` cần GT chứa đúng 1 file `.json` (đường dẫn file truyền vào engine); các loại còn lại truyền thư mục. Có GT mà thiếu `ann_format` thì dùng `yolo` và log warning |
 | `gt_geometry` | không | `["rectangle"]` | |
-| `class_map` | không | null | dict `{classTitle: id}`; server ghi ra file json tạm trong thư mục job rồi truyền đường dẫn cho engine |
+| `class_map` | không | null | dict `{classTitle: id}`; server ghi ra file json tạm trong thư mục job rồi truyền đường dẫn cho engine. Với GT YOLO, nếu bỏ qua `class_map` thì class ID GT phải theo thứ tự class của model; nếu dùng thứ tự riêng thì cần gửi `class_map` |
 | `skip_missing_gt` | không | true | Xung đột với `include_missing_gt` thì báo lỗi |
 | `conf_threshold` | không | 0.25 | trong [0,1] |
 | `iou_threshold` | không | 0.7 | trong [0,1] |
@@ -124,7 +124,7 @@ Thư mục `output` do server tự sinh (`workspace/jobs/<job_id>/`), client kh�
 | `POST /jobs/{id}/cancel` | Job `queued` chuyển `cancelled` ngay; job `running` set `cancel_event`; job đã kết thúc thì 409. `upload_in_use` chỉ hết khi job thật sự chuyển sang trạng thái kết thúc |
 | `GET /jobs/{id}/result` | Chỉ khi `done` (hoặc `cancelled` có dữ liệu), ngược lại 409. Trả `{summary, report, errors}` là nội dung 3 file JSON gộp lại, không cắt trường |
 | `GET /jobs/{id}/logs?tail=200` | `{lines:[...]}` từ `<stem>_pipeline.log` |
-| `GET /jobs/{id}/images?kind=preview\|prelabel\|compare&offset=0&limit=50` | `{total, items:[{name,url}]}`. preview: ảnh trong `<stem>_preview_label/`; prelabel: `*.txt` trong `<stem>_prelabel/`; compare: ảnh trong `preview_compare/`. Mỗi `kind` chỉ trỏ đúng 1 thư mục để không trùng ảnh |
+| `GET /jobs/{id}/images?kind=preview\|prelabel\|compare&offset=0&limit=50` | `{total, items:[{name,url}]}`. preview: ảnh trong `<stem>_prelabel_preview/`; prelabel: `*.txt` trong `<stem>_prelabel/`; compare: ảnh trong `preview_compare/`. Mỗi `kind` chỉ trỏ đúng 1 thư mục để không trùng ảnh |
 | `GET /jobs/{id}/files/{path}` | Tải file trong thư mục job (ảnh, txt, json, log); chặn traversal |
 | `POST /jobs/{id}/preview-compare` | Body tùy chọn `class_names` (`{"0":"person",...}`, ghi ra `class_names.json` trong thư mục job). Chạy `preview_gt.py` bằng `subprocess` (`sys.executable`, timeout 600s) để tạo ảnh vào `jobs/<id>/preview_compare/`. Chỉ khi `ann_format` là `supervisely/datasetninja` và job có GT, ngược lại 400. Thư mục upload đã bị xóa: 409 `upload_missing`. Script lỗi: 500 `preview_failed` (message là 200 ký tự cuối của stderr). Trả danh sách ảnh như endpoint images |
 
