@@ -9,7 +9,10 @@
 # =========================
 script/test/*
 !script/test/test_metrics.py
-*test*.py
+*test*
+!backend_api/test_upload_flow.py
+!backend_api/test_logs.py
+!backend_api/test_events.py
 
 
 # =========================
@@ -19,7 +22,12 @@ images/
 gt/
 prelabel/
 *preview/
-audit/
+audit/*
+!audit/UPLOAD_DIAGNOSIS.md
+!audit/CHANGES.md
+!audit/API_PROPOSALS.md
+!audit/EXTRA_FINDINGS.md
+!audit/upload_probe.py
 
 
 # =========================

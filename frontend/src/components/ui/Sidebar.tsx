@@ -1,7 +1,8 @@
+import { positions, type NavPosition } from "../../lib/navPosition";
 // Sidebar trái + nav. Thu gọn dưới 1024px.
 import { NavLink } from "react-router-dom";
 import { Icon, type IconName } from "./Icon";
-import { API_URL } from "../../api/client";
+import { labels } from "../../content/labels";
 
 type NavItem = { to: string; label: string; hint: string; icon: IconName };
 
@@ -19,6 +20,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: "Dữ liệu",
     items: [
       { to: "/library", label: "Library", hint: "Ảnh, GT, model", icon: "library" },
+      { to: "/logs", label: "Nhật ký", hint: "Tra cứu log API", icon: "terminal" },
     ],
   },
 ];
@@ -49,100 +51,31 @@ export function BrandMark({ size = 30 }: { size?: number }) {
   );
 }
 
-export function Sidebar() {
-  return (
-    <aside className="hidden w-[248px] shrink-0 flex-col border-r border-border bg-surface lg:flex">
-      <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
-        <BrandMark />
-        <div className="min-w-0 leading-tight">
-          <div className="text-[13.5px] font-semibold tracking-[-0.01em]">
-            RT-DETR Lab
-          </div>
-          <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-            Pre-annotation
-          </div>
-        </div>
-      </div>
-
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Điều hướng chính">
-        {NAV_GROUPS.map((g) => (
-          <div key={g.title}>
-            <div className="eyebrow mb-1.5 px-2.5">{g.title}</div>
-            <div className="space-y-0.5">
-              {g.items.map((n) => (
-                <NavLink
-                  key={n.to}
-                  to={n.to}
-                  className={({ isActive }) =>
-                    `group relative flex items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-150 ${
-                      isActive
-                        ? "bg-surface-3 text-fg shadow-[inset_0_0_0_1px_rgb(var(--border-strong))]"
-                        : "text-fg-dim hover:bg-surface-2 hover:text-fg"
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <span
-                        className={`absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent transition-all duration-300 ease-out-expo ${
-                          isActive ? "opacity-100" : "scale-y-0 opacity-0"
-                        }`}
-                      />
-                      <span
-                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-md border transition-colors ${
-                          isActive
-                            ? "border-accent/30 bg-accent/10 text-accent"
-                            : "border-border bg-surface-2 text-muted group-hover:text-fg-dim"
-                        }`}
-                      >
-                        <Icon name={n.icon} size={16} />
-                      </span>
-                      <span className="min-w-0 leading-tight">
-                        <span className="block text-[13px] font-medium">
-                          {n.label}
-                        </span>
-                        <span className="block truncate text-[11px] text-muted">
-                          {n.hint}
-                        </span>
-                      </span>
-                    </>
-                  )}
-                </NavLink>
-              ))}
-            </div>
-          </div>
-        ))}
-      </nav>
-
-      <div className="border-t border-border px-4 py-3">
-        <div className="eyebrow mb-1">Endpoint</div>
-        <div className="truncate font-mono text-[11px] text-fg-dim" title={API_URL}>
-          {API_URL.replace(/^https?:\/\//, "")}
-        </div>
-      </div>
-    </aside>
-  );
-}
-
-export function MobileNav() {
-  return (
-    <div className="flex gap-1 overflow-x-auto border-b border-border bg-surface px-3 py-2 lg:hidden">
-      {NAV.map((n) => (
-        <NavLink
-          key={n.to}
-          to={n.to}
-          className={({ isActive }) =>
-            `inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-              isActive
-                ? "border-accent/30 bg-accent/10 text-accent"
-                : "border-transparent text-fg-dim hover:bg-surface-2"
-            }`
-          }
-        >
-          <Icon name={n.icon} size={14} />
-          {n.label}
-        </NavLink>
-      ))}
+export function Sidebar({ position, collapsed, setPosition, toggle }: {
+  position: NavPosition;
+  collapsed: boolean;
+  setPosition: (position: NavPosition) => void;
+  toggle: () => void;
+}) {
+  const horizontal = position === "top" || position === "bottom";
+  return <aside className={`flex min-w-0 shrink-0 gap-2 border border-border bg-surface p-2 ${horizontal ? "flex-wrap items-center" : `flex-col ${collapsed ? "w-16" : "w-36 md:w-56"}`}`}>
+    <div className="flex flex-wrap items-center gap-1">
+      <button type="button" className="rounded p-2 hover:bg-surface-3" aria-expanded={!collapsed}
+        aria-controls="main-navigation" aria-label={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
+        title={collapsed ? "Mở rộng" : "Thu gọn"} onClick={toggle}><Icon name="layers" size={16} /></button>
+      <select className="field min-w-0 max-w-full" aria-label={labels.navigation} title={labels.navigation}
+        value={position} onChange={(e) => {
+          const chosen = positions.find((item) => item === e.target.value);
+          if (chosen) setPosition(chosen);
+        }}>
+        {positions.map((item, index) => <option key={item} value={item}>{["Trái", "Phải", "Trên", "Dưới"][index]}</option>)}
+      </select>
     </div>
-  );
+    <nav id="main-navigation" aria-label="Điều hướng chính" className={`flex min-w-0 gap-1 ${horizontal ? "flex-wrap" : "flex-col"}`}>
+      {NAV.map((item) => <NavLink key={item.to} to={item.to} title={item.label} aria-label={item.label}
+        className={({ isActive }) => `flex items-center gap-2 rounded p-2 text-sm ${isActive ? "bg-surface-3 text-fg" : "text-fg-dim hover:bg-surface-2"}`}>
+        <Icon name={item.icon} size={16} />{!collapsed && <span className="min-w-0 break-words">{item.label}</span>}
+      </NavLink>)}
+    </nav>
+  </aside>;
 }

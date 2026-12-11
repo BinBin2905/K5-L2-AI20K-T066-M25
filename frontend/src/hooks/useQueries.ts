@@ -1,3 +1,4 @@
+import type { UploadTransfer } from "../api/uploads";
 // Hook bọc TanStack Query cho từng resource.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getHealth, healthKeys } from "../api/health";
@@ -60,8 +61,9 @@ export function useUploadModel() {
       file: File;
       displayName: string | null;
       onProgress?: (p: number) => void;
-    }) => uploadModel(a.file, a.displayName, a.onProgress),
-    onSuccess: () => qc.invalidateQueries({ queryKey: modelKeys.root }),
+      transfer?: UploadTransfer;
+    }) => uploadModel(a.file, a.displayName, a.onProgress, a.transfer),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: modelKeys.root }); },
   });
 }
 
@@ -125,16 +127,16 @@ export function useDeleteUpload() {
 export function useUploadFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (a: Parameters<typeof uploadOne>[0]) => uploadOne(a),
-    onSuccess: () => qc.invalidateQueries({ queryKey: uploadKeys.all }),
+    mutationFn: (a: Parameters<typeof uploadOne>[0] & { transfer?: UploadTransfer }) => uploadOne(a, undefined, a.transfer),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: uploadKeys.all }); },
   });
 }
 
 export function useUploadPair() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (a: Parameters<typeof uploadPair>[0]) => uploadPair(a),
-    onSuccess: () => qc.invalidateQueries({ queryKey: uploadKeys.all }),
+    mutationFn: (a: Parameters<typeof uploadPair>[0] & { transfer?: UploadTransfer }) => uploadPair(a, undefined, a.transfer),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: uploadKeys.all }); },
   });
 }
 
@@ -155,10 +157,11 @@ export function useJobs(filters: {
   gt_upload_id?: string | null;
   offset?: number;
   limit?: number;
-}) {
+}, enabled = true) {
   return useQuery({
     queryKey: jobKeys.list(filters),
     queryFn: () => listJobs(filters),
+    enabled,
     refetchInterval: 5000,
   });
 }
@@ -230,6 +233,8 @@ export function useCompareSeries(
     queryKey: compareKeys.series(id ?? "", baseline, rounds ?? ""),
     queryFn: () => compareSeries(id as string, baseline, rounds),
     enabled: Boolean(id),
+    refetchInterval: ({ state }) => state.data?.rounds.some((round) =>
+      round.status === "queued" || round.status === "running") ? 3000 : false,
   });
 }
 

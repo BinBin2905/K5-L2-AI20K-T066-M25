@@ -1,5 +1,5 @@
 // Workspace: chọn job done, xem ảnh, review annotation.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import {
   useJobResult,
   useJobs,
@@ -55,6 +55,8 @@ function ImageReview({
   modelClasses: Record<string, string>;
   perImage: PerImage[];
 }) {
+  const canvasArea = useRef<HTMLDivElement>(null);
+  const [canvasWidth, setCanvasWidth] = useState(320);
   const [offset, setOffset] = useState(0);
   const limit = 50;
   const files = useUploadFiles(imagesUploadId, offset, limit);
@@ -71,6 +73,17 @@ function ImageReview({
   const currentFile =
     selectedIdx !== null ? files.data?.items?.[selectedIdx] : undefined;
   const previewKey = `${jobId}/${currentFile?.name ?? ""}`;
+
+  const renderCanvas = !!currentFile && (!showPreview || previewError === previewKey);
+  useEffect(() => {
+    const area = canvasArea.current;
+    if (!renderCanvas || !area) return;
+    const resize = new ResizeObserver(([entry]) => {
+      setCanvasWidth(Math.max(1, Math.min(960, Math.floor(entry.contentRect.width))));
+    });
+    resize.observe(area);
+    return () => resize.disconnect();
+  }, [renderCanvas]);
 
   // Load annotations
   useEffect(() => {
@@ -309,11 +322,11 @@ function ImageReview({
               }}
             />
           ) : currentFile ? (
-            <div className="overflow-auto">
+            <div className="min-w-0 overflow-hidden" ref={canvasArea}>
               <AnnotationCanvas
                 imageUrl={uploadFileUrl(imagesUploadId, currentFile.name)}
-                width={960}
-                height={540}
+                width={canvasWidth}
+                height={Math.round(canvasWidth * 9 / 16)}
                 gtBoxes={gtBoxes}
                 predBoxes={predBoxes}
                 classNames={{ ...gtClasses, ...modelClasses }}
@@ -503,11 +516,17 @@ export default function WorkspacePage() {
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {jobs.data?.items.map((j) => {
                   const active = jobId === j.job_id;
+                  const seriesTone = j.series_id ? classColor(j.series_id) : undefined;
                   return (
                     <button
                       type="button"
                       key={j.job_id}
                       onClick={() => setJobId(j.job_id)}
+                      aria-pressed={active}
+                      style={seriesTone ? {
+                        borderInlineStart: `4px solid ${seriesTone}`,
+                        backgroundColor: `color-mix(in srgb, ${seriesTone} ${active ? 19 : 10}%, transparent)`,
+                      } : undefined}
                       className={`group flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-150 ${
                         active
                           ? "border-accent/50 bg-accent/[0.06] shadow-[0_0_0_3px_rgb(var(--accent)/0.08)]"
@@ -530,6 +549,9 @@ export default function WorkspacePage() {
                         <span className="block truncate font-mono text-[10.5px] text-muted">
                           {j.job_id}
                         </span>
+                        {j.series_id && <span className="block truncate text-xs text-fg-dim" title={j.series_id}>
+                          Series · {j.series_id}
+                        </span>}
                       </span>
                     </button>
                   );

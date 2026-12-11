@@ -11,12 +11,13 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from backend_api.core import ApiError, Settings, check_id, now_iso, paginate, read_json, safe_join, warning, write_json,SLOT_RE, check_id
+from backend_api.core import ApiError, Settings, SLOT_RE, check_id, now_iso, paginate, read_json, safe_join, warning, write_json
+from backend_api.events import publish_job
 from backend_api.schemas.jobs import JobCreateRequest, JobPatchRequest, ModelSpec
 from script.config import PipelineConfig
 from script.pipeline import PreLabelPipeline
 
-log = logging.getLogger("prelabel_api")
+log = logging.getLogger(__name__)
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 METRIC_KEYS = ("mAP", "mAP_50", "mAP_75", "latency_ms", "correction_rate")
@@ -557,6 +558,7 @@ class JobService:
 
     def _write_job(self, job: dict) -> None:
         write_json(self.jobs_root / job["job_id"] / "job.json", job)
+        publish_job(job)
 
     def _loop(self) -> None:
         while True:

@@ -1,9 +1,12 @@
 # /uploads. POST /uploads/pair khai báo trước /uploads/{upload_id}.
 from __future__ import annotations
 
+import logging
+from time import perf_counter
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -18,7 +21,35 @@ from backend_api.schemas import (
 )
 from backend_api.schemas.uploads import FromPathRequest
 
-router = APIRouter()
+log = logging.getLogger(__name__)
+
+
+class UploadRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request: Request):
+            if request.method in {"POST", "PUT"} and request.headers.get(
+                "content-type", ""
+            ).lower().startswith("multipart/form-data"):
+                limit = get_services().uploads.settings.max_upload_files
+                start = getattr(request.state, "started_at", perf_counter())
+                max_files = limit * (2 if self.path == "/uploads/pair" else 1)
+                async with request.form(max_files=max_files):
+                    parsed = perf_counter()
+                    response = await handler(request)
+                elapsed = parsed - start
+                log.log(logging.WARNING if elapsed >= 5 else logging.INFO,
+                        "multipart path=%s bytes=%s recv_parse=%.3fs total=%.3fs",
+                        self.path, request.headers.get("content-length", "?"),
+                        elapsed, perf_counter() - start)
+                return response
+            return await handler(request)
+
+        return handle
+
+
+router = APIRouter(route_class=UploadRoute)
 
 
 @router.post("/uploads/pair", response_model=UploadPairResponse)
@@ -30,7 +61,7 @@ async def create_pair(
     gt_geometry: Optional[str] = Form(None),
     svc=Depends(get_services),
 ) -> dict:
-    return await svc.uploads.save_pair(images, gt, name, ann_format, gt_geometry)
+    return await run_in_threadpool(svc.uploads.save_pair, images, gt, name, ann_format, gt_geometry)
 
 
 @router.post("/uploads", response_model=UploadCreateResponse)

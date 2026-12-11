@@ -1,4 +1,4 @@
-# PIPELINE_SCRIPTS.md
+# Pipeline scripts v2 — M25
 
 Tài liệu hiện trạng pipeline pre-label/evaluation — dùng làm input cho thiết kế UI.
 
@@ -26,7 +26,7 @@ script/
 ├── convert.py           # Convert mọi format → YOLO (1 chiều)
 ├── preview_gt.py        # Preview GT / side-by-side GT vs Prelabel
 ├── install_torch.py     # Auto install PyTorch (CUDA/CPU)
-└── tests/
+└── test/
     └── test_metrics.py
 ```
 
@@ -93,7 +93,7 @@ run(progress_cb=None, cancel_event=None):
     ├─ lọc class ∈ target_class_ids + conf ≥ conf_threshold → prelabel + preview
     ├─ lọc class ∈ valid_class_ids → dùng cho metric
     ├─ load GT + lọc class ∈ target_class_ids
-    ├─ nếu thiếu file GT → counters.missing_gt++, skip metric
+    ├─ nếu thiếu file GT → tăng missing_gt; bỏ qua khi gt_skip_missing=True
     ├─ match_image(preds_metric, target, correction_iou) → tp/mc/ml/fp/fn
     ├─ progress_cb(done, total) + log [PROGRESS]
     └─ lỗi → counters.failed++, tiếp tục ảnh khác
@@ -125,15 +125,18 @@ run(progress_cb=None, cancel_event=None):
 ## 5. Public API cho Backend FastAPI
 
 ```python
-from config import PipelineConfig
-from pipeline import PreLabelPipeline
+import threading
+from pathlib import Path
+
+from script.config import PipelineConfig
+from script.pipeline import PreLabelPipeline
 
 cfg = PipelineConfig(
     model_path="yolov8n.pt",
     input_path=Path("./images"),
     output_dir=Path("./run"),
-    gt_path=Path("./gt"),
-    ann_format="supervisely",
+    gt_path=Path("./workspace/uploads/<gt_id>/gt_yolo"),
+    ann_format="yolo",
     classes=["car", "truck"],       # optional
     device="cuda",
 )
@@ -156,7 +159,7 @@ pipe.device     # "cuda" hoặc "cpu" (sau fallback)
 - `PipelineConfig` — chỉ thêm field có default, **không đổi tên** field cũ.
 - `PreLabelPipeline(cfg).prepare()/.run()` — signature giữ nguyên.
 - `run()` trả `dict` = toàn bộ `summary.json`.
-- 3 file JSON luôn ghi ở `<output>/<model>_output/`.
+- Ba báo cáo JSON ghi trực tiếp vào `output_dir`. `class_resolution.json` ghi vào `<model_stem>_output/`.
 - Format log: `[INFO]` / `[OK]` / `[WARNING]` / `[ERROR]` / `[PROGRESS]`.
 
 ---
@@ -167,13 +170,13 @@ pipe.device     # "cuda" hoặc "cpu" (sau fallback)
 <output>/
 ├── <model>_prelabel/                    # .txt YOLO — chỉ class user chọn
 ├── <model>_preview_label/               # ảnh vẽ box + name + score
+├── summary.json
+├── report.json                          # per_image.file tương đối dưới image root
+├── error_report.json
 ├── <model>_output/
-│   ├── summary.json
-│   ├── report.json
-│   ├── error_report.json
 │   └── class_resolution.json
 ├── <model>_pipeline.log
-└── gt_yolo/                             # chỉ có nếu convert xảy ra
+└── gt_yolo/                             # chỉ khi pipeline tự chuyển đổi GT
 ```
 
 ### `summary.json` schema
@@ -559,31 +562,24 @@ python script/install_torch.py --dry-run   # in kế hoạch
 
 ---
 
-## 12. Tests
+## 12. GT chuẩn hóa và tích hợp Preview
+
+- Khi chạy qua FastAPI, upload GT đã liên kết ảnh được chuẩn hóa bằng `script/convert.py` trước khi có job. Thư mục dữ liệu GT mới chỉ có `workspace/uploads/<gt_id>/gt_yolo/`. `JobService` truyền thư mục này vào `PipelineConfig.gt_path` với `ann_format="yolo"`. GT cũ nằm ở gốc upload vẫn được hỗ trợ. `classes.txt` chứa tên class, còn mỗi file TXT theo stem ảnh chứa box GT.
+- Khi chạy CLI trực tiếp với format khác YOLO, pipeline tự convert sang `<output>/gt_yolo/`. Với GT YOLO đóng ZIP theo thư mục khác ảnh, converter thử đường dẫn tương đối, sau đó tên file, rồi tìm theo stem trong thư mục con nếu có đúng một kết quả.
+- `report.json.per_image[].file`, prelabel và preview giữ đường dẫn tương đối từ image root. Ví dụ ảnh `sub/a.jpg` có nhãn `<model_stem>_prelabel/sub/a.txt` và preview `<model_stem>_preview_label/sub/a.jpg`. Nhãn dự đoán có năm cột `class cx cy w h`. Ảnh preview có box, tên class và confidence với hai chữ số thập phân. Workspace lấy ảnh đã vẽ qua API và có chế độ canvas để chỉnh nhãn.
+- Job không có GT vẫn chạy prelabel và báo tiến độ ảnh đã xử lý. Các chỉ số cần GT như mAP và correction rate là `null`. Với job có GT, `confusion_matrix` và AP50/AP75 theo class xuất hiện khi có dữ liệu phù hợp. UI đọc các trường có dữ liệu để hiển thị các nhóm thông số.
+
+### Tiến độ và thông báo qua API
+
+Pipeline báo số ảnh đã xử lý và tổng số ảnh qua `progress_cb(done, total)`. `JobService` lưu ảnh chụp tiến độ theo nhịp hiện có, sau đó phát event `job:<job_id>` với trạng thái, % và ETA nếu đã đo được tốc độ. Trình duyệt có thể mở lại Benchmark và lấy trạng thái job từ API. Pipeline chạy CLI độc lập không mở luồng SSE.
+
+## 13. Kiểm thử và lịch sử
+
+Chạy từ gốc repo với môi trường Python của dự án:
 
 ```powershell
-pip install pytest
-pytest tests/ -v
+python -m pytest -q --basetemp audit/tmp/pytest-pipeline script/test/test_metrics.py backend_api/test_upload_flow.py
 ```
 
-`tests/test_metrics.py` cover: perfect match, wrong class, mislocalized, fp/fn, empty GT, empty pred, identity check, confusion matrix sums, image-level, aggregate consistency.
-
-## Kiểm toán hiện trạng 2026-12-10
-
-File test thực tế là `script/test/test_metrics.py`; chạy từ gốc repo với `PYTHONPATH=script pytest script/test/test_metrics.py -q` được 8 pass, 1 fail do test `confusion_matrix_block(..., num_classes=2)` dùng chữ ký cũ (`class_ids_used` hiện tại). Xem F-09.
-
-`PreLabelPipeline._write_reports` ghi `summary.json`, `report.json`, `error_report.json` thẳng trong `cfg.output_dir` (`script/pipeline.py:646-651`); `class_resolution.json` nằm trong `<stem>_output` (`script/pipeline.py:210-211`). Backend thử cả hai vị trí, ưu tiên root cho ba báo cáo (`backend_api/services/job_service.py:500-512`). Vì vậy câu “3 file JSON luôn ghi ở `<output>/<model>_output/`” phía trên không đúng với code hiện tại.
-
-`summary` có `confusion_matrix` (`script/pipeline.py:634`), `per_class.AP50` và `AP75` được lấy từ kết quả mAP khi có dữ liệu (`script/metrics.py:70-95,297-304`); không kết luận chúng luôn null. `latency` nhận `eval_conf` và số ảnh warmup (`script/metrics.py:349-375`); prelabel dùng `conf_threshold` (`script/pipeline.py:419-434`). Prelabel YOLO ghi 5 cột, không ghi confidence (`script/pipeline.py:479-492`). `per_image.file` hiện ghi đường dẫn tuyệt đối (`script/pipeline.py:322,341,358`), gây lệch với Workspace (F-12). Các nhận định này là STATIC; chưa chạy model để kiểm tra giá trị thực tế.
-
-## Vấn đề đã biết
-
-Xem F-09 và F-12 trong `audit/AUDIT_REPORT.md`. Đầu file hiện ghi tiêu đề `PIPELINE_SCRIPTS.md` dù tên file là `PIPELINE_SCRIPTS_v2.md`; giữ nguyên phần lịch sử, cần chốt cách đặt tên tài liệu.
-
-## Changelog
-
-- 2026-12-10: Bổ sung vị trí artifact, ngưỡng đánh giá, format prelabel, test path và giới hạn đã xác minh theo code.
-
-## Cập nhật sau sửa 2026-12-10
-
-F-09 và F-12 phía trên là trạng thái trước sửa. Test confusion matrix đã dùng tham số `class_ids_used` và 9/9 test pass. `per_image.file` hiện là đường dẫn tương đối dưới image root; job không GT vẫn báo tiến độ 1/1 khi xử lý xong ảnh. Hai nhánh này đã được xác nhận bằng kiểm thử ASGI với model thật.
+- 2026-12-10: Chuẩn hóa đường dẫn tương đối cho `per_image.file`, cập nhật test confusion matrix theo `class_ids_used`, kiểm tra pipeline có và không có GT bằng model thật.
+- 2026-12-11: Kiểm tra GT ZIP COCO, DatasetNinja và YOLO có thư mục bọc. Kết quả gần nhất là 13 test đạt. Trên trình duyệt đã xác nhận preview trong Workspace và mở canvas chỉnh nhãn. Xem [bảng nghiệm thu](audit/CHANGES.md).

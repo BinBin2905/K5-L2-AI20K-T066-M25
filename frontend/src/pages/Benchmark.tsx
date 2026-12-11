@@ -1,6 +1,10 @@
+import { labels } from "../content/labels";
+import { Tabs } from "../components/ui/Tabs";
+import { UploadForm } from "../components/ui/UploadForm";
+import { SeriesResults } from "../components/SeriesResults";
 // Benchmark: chạy job, hiển thị tiến trình + ComparisonView.
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   useUploads,
   useModels,
@@ -11,7 +15,7 @@ import {
   useSeriesList,
   useSeriesDetail,
   useCreateSeries,
-  useJobResult,
+  useJobs,
 } from "../hooks/useQueries";
 import { useJobPolling } from "../hooks/useJobPolling";
 import { Card } from "../components/ui/Card";
@@ -20,6 +24,7 @@ import { Badge } from "../components/ui/Badge";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { ProgressBar } from "../components/ui/ProgressBar";
+import { SvgStatus } from "../components/ui/SvgStatus";
 import { Modal } from "../components/ui/Modal";
 import { ComparisonView } from "../components/ComparisonView";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
@@ -87,6 +92,7 @@ function JobProgress({
   onCancel: (id: string) => void;
 }) {
   const [logs, setLogs] = useState("");
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let mounted = true;
     const load = async () => {
@@ -100,6 +106,7 @@ function JobProgress({
     load();
     const id = setInterval(() => {
       if (!["queued", "running"].includes(job.status)) return;
+      setNow(Date.now());
       load();
     }, 3000);
     return () => {
@@ -118,7 +125,7 @@ function JobProgress({
             {job.model}
           </div>
           <div className="mt-0.5 truncate font-mono text-[11px] text-muted">
-            {job.job_id}
+            {job.slot && `Slot ${job.slot} · `}{job.job_id}
           </div>
         </div>
         <Badge
@@ -131,9 +138,10 @@ function JobProgress({
                 : "accent"
           }
         >
-          {job.status}
+          {{ queued: "Đang chờ", running: "Đang chạy", done: "Hoàn tất", failed: "Thất bại", cancelled: "Đã hủy" }[job.status] ?? job.status}
         </Badge>
       </div>
+      {job.started_at && <p className="text-xs text-muted">Thời gian chạy: {Math.max(0, Math.floor(((job.finished_at ? Date.parse(job.finished_at) : now) - Date.parse(job.started_at)) / 1000))} giây</p>}
       <ProgressBar
         percent={job.progress.percent ?? 0}
         label={`${job.progress.done}/${job.progress.total} ảnh`}
@@ -214,9 +222,8 @@ function SectionTitle({ n, children }: { n: string; children: ReactNode }) {
 }
 
 export default function BenchmarkPage() {
-  const toast = useToast();
+  const { push } = useToast();
   const images = useUploads("images", null);
-  const gt = useUploads("gt", null);
   const models = useModels();
   const create = useCreateJobs();
   const cancel = useCancelJob();
@@ -241,22 +248,37 @@ export default function BenchmarkPage() {
   const selectedImagesId = seriesId ? seriesDetail.data?.dataset.images_upload_id ?? "" : imagesId;
   const gtId = seriesId ? seriesDetail.data?.dataset.gt_upload_id ?? "" : linkedGtId;
 
-  const [groupId, setGroupId] = useState<string | null>(null);
-  const [jobIds, setJobIds] = useState<string[]>([]);
-  const [compareNow, setCompareNow] = useState(false);
-
-  // Model upload modal
+  const [params, setParams] = useSearchParams();
+  const [lastGroup, setLastGroup] = useState(() => {
+    try { return localStorage.getItem("benchmark:last-group"); }
+    catch { return null; }
+  });
+  const groupId = params.get("group") || lastGroup;
+  useEffect(() => {
+    if (!groupId) return;
+    try { localStorage.setItem("benchmark:last-group", groupId); }
+    catch { /* Storage can be unavailable. */ }
+  }, [groupId]);
+  const [pageTab, setPageTab] = useState(groupId ? "progress" : "configure");
+  const [submitted, setSubmitted] = useState<{ group: string; ids: string[] }>();
+  const groupList = useJobs({ group_id: groupId }, !!groupId);
+  const jobIds = submitted?.group === groupId && submitted
+    ? submitted.ids : groupList.data?.items.slice()
+      .sort((a, b) => (a.slot ?? "").localeCompare(b.slot ?? "")).map((job) => job.job_id) ?? [];
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [modelFile, setModelFile] = useState<File | null>(null);
   const [modelDn, setModelDn] = useState("");
-
   const { jobs, allDone } = useJobPolling(jobIds);
-  const groupCompare = useCompareGroup(groupId && compareNow && jobIds.length === 2 ? groupId : null);
-  const singleResult = useJobResult(allDone && jobIds.length === 1 ? jobIds[0] : null);
+  const compareBenchmark = jobs.find((job) => job.series_id)?.series_id;
+  const groupCompare = useCompareGroup(groupId && allDone && jobs.length >= 2
+    && jobs.every((job) => job.status === "done") && !compareBenchmark ? groupId : null);
+  const running = jobs.findIndex((job) => job.status === "running");
+  const queued = jobs.findIndex((job) => job.status === "queued");
+  const currentJob = running >= 0 ? running : queued;
+  const active = jobIds.length > 0 && !allDone;
 
   async function startSeries() {
     if (!imagesId || !gtId) {
-      toast.push("Chọn images và GT trước khi tạo series", "error");
+      push("Chọn images và GT trước khi tạo series", "error");
       return;
     }
     try {
@@ -273,20 +295,20 @@ export default function BenchmarkPage() {
         skip_missing_gt: true,
       });
       setSeriesId(created.id);
-      toast.push(`Đã tạo series ${created.id}`, "ok");
+      push(`Đã tạo series ${created.id}`, "ok");
     } catch (e) {
-      toast.push((e as Error).message, "error");
+      push((e as Error).message, "error");
     }
   }
 
   // khi 202: bắt đầu poll
   async function run() {
     if (!seriesId && !imagesId) {
-      toast.push("Chọn images upload", "error");
+      push("Chọn images upload", "error");
       return;
     }
     if (selectedModels.length < 1 || selectedModels.length > 2) {
-      toast.push("Chọn 1 hoặc 2 model", "error");
+      push("Chọn 1 hoặc 2 model", "error");
       return;
     }
     let classMap: Record<string, number> | undefined;
@@ -294,7 +316,7 @@ export default function BenchmarkPage() {
       try {
         classMap = JSON.parse(classMapJson);
       } catch {
-        toast.push("class_map JSON không hợp lệ", "error");
+        push("class_map JSON không hợp lệ", "error");
         return;
       }
     }
@@ -323,21 +345,23 @@ export default function BenchmarkPage() {
             framework: "ultralytics",
           };
       const res = await create.mutateAsync(body);
-      setGroupId(res.group_id);
-      setCompareNow(false);
-      setJobIds(res.jobs.map((j) => j.job_id));
-      // Nếu tất cả reuse (200) — compare ngay
-      if (res.jobs.length === 2 && res.jobs.every((j) => j.status === "done")) {
-        setCompareNow(true);
-      }
+      const ids = res.jobs.map((job) => job.job_id);
+      setLastGroup(res.group_id);
+      setSubmitted({ group: res.group_id, ids });
+      setParams((previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("group", res.group_id);
+        return next;
+      }, { replace: true });
+      setPageTab("progress");
     } catch (e) {
       if (
         e instanceof ApiError &&
         (e.code === "upload_in_use" || e.code === "model_in_use")
       ) {
-        toast.push(`${e.code} — hủy job đang giữ rồi thử lại`, "error");
+        push(`${e.code} — hủy job đang giữ rồi thử lại`, "error");
       } else {
-        toast.push((e as Error).message, "error");
+        push((e as Error).message, "error");
       }
     }
   }
@@ -364,7 +388,15 @@ export default function BenchmarkPage() {
         <PageGuide pageId="benchmark" />
         <WorkflowStepper />
         <ErrorBoundary>
-          <div className="space-y-5">
+          <Tabs label={labels.benchmark} value={pageTab} select={setPageTab} items={[
+            { id: "configure", label: labels.configure },
+            { id: "progress", label: <span className="inline-flex items-center gap-2">{labels.progress}
+              {active && <span role="img" aria-label={running >= 0 ? "Đang chạy" : "Đang chờ"} className="text-accent">
+                <SvgStatus state={running >= 0 ? "running" : "queued"} size={14} />
+              </span>}
+            </span> },
+          ]}>
+          {pageTab === "configure" ? <div className="space-y-5">
             <Card
               title="Lượt so sánh"
               icon="compare"
@@ -438,25 +470,13 @@ export default function BenchmarkPage() {
                       GT upload
                       <span className="font-normal text-muted">(tự liên kết theo bộ ảnh)</span>
                     </span>
-                    <select
-                      value={gtId}
-                      disabled
-                      className="w-full field"
-                    >
-                      <option value="">— không có (mAP null) —</option>
-                      {gt.data?.filter((u) => u.linked_upload_id === selectedImagesId).map((u) => (
-                        <option key={u.upload_id} value={u.upload_id}>
-                          {u.upload_id} · {u.num_files} files
-                        </option>
-                      ))}
-                    </select>
-                    {!gtId && (
-                      <div className="mt-2">
-                        <Badge tone="warn" dot>
-                          Không GT → mAP & correction_rate = null
-                        </Badge>
-                      </div>
-                    )}
+                    <input readOnly className="w-full field font-mono" value={
+                      seriesId && seriesDetail.isLoading ? "Đang nạp dữ liệu Series…" :
+                      gtId || (selectedImagesId ? "Chưa liên kết GT" : "Chọn bộ ảnh trước")
+                    } />
+                    {selectedImagesId && !gtId && <p className="mt-2 text-xs text-warn">
+                      mAP và tỷ lệ sửa nhãn không có dữ liệu khi chạy thiếu GT. Có thể tải và liên kết GT ở Library.
+                    </p>}
                   </label>
                   <div>
                     <div className="form-label">
@@ -644,7 +664,7 @@ export default function BenchmarkPage() {
                   className="min-w-[120px]"
                 >
                   {create.isPending ? (
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent-fg/30 border-t-accent-fg" />
+                    <SvgStatus state="running" size={14} />
                   ) : (
                     <Icon name="play" size={13} className="fill-current" />
                   )}
@@ -668,74 +688,27 @@ export default function BenchmarkPage() {
               )}
             </Card>
 
-            {jobIds.length > 0 && (
-              <Card
-                title="Tiến trình"
-                icon="terminal"
-                tone="accent-3"
-                className="animate-fade-up"
-                right={
-                  allDone ? (
-                    <Badge tone="ok" dot>Hoàn tất</Badge>
-                  ) : (
-                    <Badge tone="accent" dot>Đang chạy</Badge>
-                  )
-                }
-              >
-                <div className="grid gap-3 md:grid-cols-2">
-                  {jobs.map((j) => (
-                    <JobProgress
-                      key={j.job_id}
-                      job={j}
-                      onCancel={(id) =>
-                        cancel.mutateAsync(id).catch(() => undefined)
-                      }
-                    />
-                  ))}
-                  {jobs.length === 0 && <div className="skeleton h-40" />}
-                </div>
-                {allDone && jobIds.length === 2 && !compareNow && (
-                  <Button
-                    variant="primary"
-                    className="mt-4"
-                    onClick={() => setCompareNow(true)}
-                  >
-                    <Icon name="compare" size={14} />
-                    Xem so sánh
-                  </Button>
-                )}
-                {allDone && jobIds.length === 2 && groupId && (
-                  <div className="mt-5">
-                    {groupCompare.error && (
-                      <ErrorBanner error={groupCompare.error} />
-                    )}
-                    {groupCompare.data && (
-                      <ComparisonView jobs={groupCompare.data.jobs} />
-                    )}
-                    {groupCompare.isLoading && <div className="skeleton h-40" />}
-                  </div>
-                )}
-                {allDone && jobIds.length === 1 && (
-                  <div className="mt-4">
-                    {singleResult.error && <ErrorBanner error={singleResult.error} />}
-                    {singleResult.data && <div className="flex flex-wrap items-stretch gap-3">
-                      <div className="min-w-[160px] rounded-lg border border-border bg-surface-2/50 px-4 py-3">
-                        <div className="eyebrow">mAP</div>
-                        <div className="mt-1 font-mono text-[22px] tabular-nums text-fg">{singleResult.data.summary.mAP ?? "–"}</div>
-                      </div>
-                      <div className="min-w-[160px] rounded-lg border border-border bg-surface-2/50 px-4 py-3">
-                        <div className="eyebrow">Correction rate</div>
-                        <div className="mt-1 font-mono text-[22px] tabular-nums text-fg">{singleResult.data.summary.correction_rate ?? "–"}</div>
-                      </div>
-                      <Link to="/workspace" className="group flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/[0.05] px-4 py-3 text-[13px] font-medium text-accent transition-colors hover:bg-accent/10">
-                        Xem prelabel trong Workspace
-                        <Icon name="chevron-right" size={14} className="transition-transform group-hover:translate-x-0.5" />
-                      </Link>
-                    </div>}
-                  </div>
-                )}
-              </Card>
-            )}
+          </div> : <Card title={labels.progress} icon="terminal" tone="accent-3">
+            <div className="mb-4 flex items-center gap-3">
+              {currentJob >= 0 && <p>Job {currentJob + 1}/{jobIds.length}</p>}
+              {!groupId && <p>Chưa có lượt chạy. Mở tab Cấu hình và chạy để bắt đầu.</p>}
+              {groupId && !jobIds.length && <p>{groupList.isFetching ? "Đang nạp lượt chạy…" : "Không tìm thấy job cho lượt này."}</p>}
+            </div>
+            {groupList.error && <ErrorBanner error={groupList.error} />}
+            <div className="grid gap-3 lg:grid-cols-2">
+              {jobs.map((job) => <JobProgress key={job.job_id} job={job}
+                onCancel={(id) => cancel.mutateAsync(id).catch(() => undefined)} />)}
+            </div>
+            {allDone && jobs.length > 0 && <div className="mt-5">
+              {compareBenchmark && groupId ? <SeriesResults key={groupId} benchmarkId={compareBenchmark} groupId={groupId} />
+                : jobs.length === 1 && jobs[0].status === "done" ? <ComparisonView jobs={[]} jobId={jobs[0].job_id} />
+                : groupCompare.data ? <ComparisonView jobs={groupCompare.data.jobs} /> : null}
+              {groupCompare.error && <ErrorBanner error={groupCompare.error} />}
+              {groupCompare.isLoading && <p>Đang nạp kết quả…</p>}
+              <Link to="/workspace" className="mt-3 inline-block text-accent">Xem prelabel trong Workspace</Link>
+            </div>}
+          </Card>}
+          </Tabs>
 
           <Modal
             open={uploadOpen}
@@ -743,17 +716,6 @@ export default function BenchmarkPage() {
             title="Upload model mới"
           >
             <div className="space-y-4">
-              <label className="dropzone cursor-pointer">
-                <span className="flex items-center gap-2 text-[13px] font-medium text-fg-dim">
-                  <Icon name="model" size={16} className="text-accent" />
-                  File trọng số (.pt)
-                </span>
-                <input
-                  type="file"
-                  accept=".pt"
-                  onChange={(e) => setModelFile(e.target.files?.[0] ?? null)}
-                />
-              </label>
               <label className="block">
                 <span className="form-label">Tên hiển thị</span>
                 <input
@@ -763,35 +725,14 @@ export default function BenchmarkPage() {
                   onChange={(e) => setModelDn(e.target.value)}
                 />
               </label>
-              <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-                <span className="flex items-center gap-1.5 text-[11.5px] text-warn">
-                  <Icon name="alert" size={13} />
-                  Chỉ upload file .pt tin cậy
-                </span>
-                <Button
-                  variant="primary"
-                  disabled={!modelFile || uploadModel.isPending}
-                  onClick={async () => {
-                    if (!modelFile) return;
-                    try {
-                      const m = await uploadModel.mutateAsync({
-                        file: modelFile,
-                        displayName: modelDn || null,
-                      });
-                      toast.push(`Đã upload ${m.name}`, "ok");
-                      setUploadOpen(false);
-                    } catch (e) {
-                      toast.push((e as Error).message, "error");
-                    }
-                  }}
-                >
-                  <Icon name="upload" size={14} />
-                  Upload
-                </Button>
-              </div>
+              <UploadForm pickers={[{ label: "Model .pt", accept: ".pt", limit: 1 }]}
+                send={async ([[file]], transfer) => {
+                  const model = await uploadModel.mutateAsync({ file, displayName: modelDn || null, transfer });
+                  return `${model.name} · 1 file`;
+                }} />
+              <p className="text-xs text-warn">Chỉ tải file .pt từ nguồn tin cậy.</p>
             </div>
           </Modal>
-          </div>
         </ErrorBoundary>
       </div>
     </div>

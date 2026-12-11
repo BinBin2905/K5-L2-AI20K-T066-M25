@@ -48,7 +48,7 @@ export function absoluteUrl(urlOrPath: string): string {
   return apiUrl(urlOrPath.startsWith("/") ? urlOrPath : `/${urlOrPath}`);
 }
 
-function parseErrPayload(status: number, data: unknown): ApiError {
+export function parseErrPayload(status: number, data: unknown): ApiError {
   if (data && typeof data === "object") {
     const o = data as Record<string, unknown>;
     const msg =

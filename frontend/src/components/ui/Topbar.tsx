@@ -8,12 +8,14 @@ import { Icon } from "./Icon";
 import { BrandMark } from "./Sidebar";
 import { ThemePicker } from "./ThemePicker";
 import { API_URL } from "../../api/client";
+import { useToast } from "./Toast";
 
 const TITLES: Record<string, string> = {
   "/benchmark": "Benchmark",
   "/workspace": "Workspace",
   "/reports": "Reports",
   "/library": "Library",
+  "/logs": "Nhật ký hệ thống",
 };
 
 function StatusDot({ tone }: { tone: "ok" | "danger" }) {
@@ -29,6 +31,7 @@ function StatusDot({ tone }: { tone: "ok" | "danger" }) {
 }
 
 export function Topbar() {
+  const { openSettings } = useToast();
   const h = useHealth();
   const isError = h.isError;
   const [guideOpen, setGuideOpen] = useState(false);
@@ -37,7 +40,7 @@ export function Topbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-bg/80 px-4 backdrop-blur-md sm:px-6">
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-1 border-b border-border bg-bg/80 px-2 backdrop-blur-md sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5 text-[13px]">
           <span className="lg:hidden">
             <BrandMark size={26} />
@@ -53,7 +56,7 @@ export function Topbar() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           {isError || !h.data ? (
             <span
               className="inline-flex h-7 items-center gap-2 rounded-full border border-danger/25 bg-danger/[0.08] pl-2.5 pr-3 text-xs font-medium text-danger"
@@ -85,6 +88,12 @@ export function Topbar() {
           )}
           <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
           <ThemePicker />
+          <button type="button" onClick={openSettings} aria-label="Cài đặt thông báo" title="Cài đặt thông báo"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-border bg-surface text-fg-dim hover:bg-surface-2">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0v5l-2 3h16l-2-3V8ZM10 20h4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
           <button
             type="button"
             onClick={() => setGuideOpen(true)}

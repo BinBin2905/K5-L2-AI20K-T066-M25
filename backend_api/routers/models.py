@@ -1,14 +1,17 @@
 # /models: list, upload một file .pt, xóa. I/O nặng chạy trong threadpool.
 from __future__ import annotations
+import logging
+from time import perf_counter
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, UploadFile, Form
+from fastapi import APIRouter, Depends, File, UploadFile, Form, Request
 from starlette.concurrency import run_in_threadpool
 
 from backend_api.core import get_services
 from backend_api.schemas import ModelListResponse, ModelUploadResponse, OkResponse
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 
 @router.get("/models", response_model=ModelListResponse)
@@ -18,11 +21,19 @@ def list_models(svc=Depends(get_services)) -> dict:
 
 @router.post("/models", status_code=201, response_model=ModelUploadResponse)
 async def upload_model(
+    request: Request,
     file: UploadFile = File(...),
     display_name: Optional[str] = Form(None),
     svc=Depends(get_services),
 ) -> dict:
-    return await run_in_threadpool(svc.models.save, file, display_name) 
+    parsed = perf_counter()
+    start = getattr(request.state, "started_at", parsed)
+    model = await run_in_threadpool(svc.models.save, file, display_name)
+    elapsed = parsed - start
+    log.log(logging.WARNING if elapsed >= 5 else logging.INFO,
+            "multipart kind=model name=%s bytes=%s recv_parse=%.3fs total=%.3fs",
+            model["name"], file.size, elapsed, perf_counter() - start)
+    return model
 
 
 @router.delete("/models/{name}", response_model=OkResponse)

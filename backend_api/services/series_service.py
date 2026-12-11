@@ -10,7 +10,7 @@ from backend_api.core import (
     ApiError, Settings, check_id, now_iso, paginate, read_json, write_json,
 )
 
-log = logging.getLogger("prelabel_api")
+log = logging.getLogger(__name__)
 
 
 class SeriesService:

@@ -1,5 +1,5 @@
 // Upload endpoints: list/detail/files/pair/from-path/replace/delete.
-import { absoluteUrl, apiUrl, http, qs } from "./client";
+import { absoluteUrl, apiUrl, http, parseErrPayload, qs, request } from "./client";
 import type {
   FileItem,
   OkResponse,
@@ -53,17 +53,37 @@ function filesUnder(files: File[]): File[] {
   return files;
 }
 
-function xhrSend<T>(
+export type UploadTransfer = {
+  eventId: string;
+  signal: AbortSignal;
+  progress: (loaded: number, total: number) => void;
+  processing: () => void;
+};
+
+export function xhrSend<T>(
   url: string,
   fd: FormData,
   onProgress?: (pct: number) => void,
+  transfer?: UploadTransfer,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    if (transfer?.signal.aborted) {
+      reject(new DOMException("Đã hủy tải lên", "AbortError"));
+      return;
+    }
     xhr.open("POST", url);
+    if (transfer) xhr.setRequestHeader("X-Event-Id", transfer.eventId);
+    const abort = () => xhr.abort();
+    transfer?.signal.addEventListener("abort", abort, { once: true });
+    xhr.onloadend = () => transfer?.signal.removeEventListener("abort", abort);
+    xhr.onabort = () => reject(new DOMException("Đã hủy tải lên", "AbortError"));
+    xhr.upload.onload = () => transfer?.processing();
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && onProgress)
-        onProgress((e.loaded / e.total) * 100);
+      if (e.lengthComputable && e.total > 0) {
+        onProgress?.((e.loaded / e.total) * 100);
+        transfer?.progress(e.loaded, e.total);
+      }
     };
     xhr.onerror = () => reject(new Error("Lỗi mạng khi upload"));
     xhr.onload = () => {
@@ -74,7 +94,7 @@ function xhrSend<T>(
         /* noop */
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
-      else reject(data ?? new Error(`HTTP ${xhr.status}`));
+      else reject(parseErrPayload(xhr.status, data));
     };
     xhr.send(fd);
   });
@@ -83,6 +103,7 @@ function xhrSend<T>(
 export function uploadOne(
   a: UploadArgs,
   onProgress?: (pct: number) => void,
+  transfer?: UploadTransfer,
 ): Promise<UploadCreateResponse> {
   filesUnder(a.files);
   const fd = new FormData();
@@ -99,7 +120,7 @@ export function uploadOne(
         f.name,
     );
   }
-  return xhrSend<UploadCreateResponse>(apiUrl("/uploads"), fd, onProgress);
+  return xhrSend<UploadCreateResponse>(apiUrl("/uploads"), fd, onProgress, transfer);
 }
 
 export function uploadPair(
@@ -111,6 +132,7 @@ export function uploadPair(
     gt_geometry?: string | null;
   },
   onProgress?: (pct: number) => void,
+  transfer?: UploadTransfer,
 ): Promise<UploadPairResponse> {
   filesUnder(args.images);
   filesUnder(args.gt);
@@ -134,17 +156,20 @@ export function uploadPair(
         f.name,
     );
   }
-  return xhrSend<UploadPairResponse>(apiUrl("/uploads/pair"), fd, onProgress);
+  return xhrSend<UploadPairResponse>(apiUrl("/uploads/pair"), fd, onProgress, transfer);
 }
 
-export const uploadFromPath = (body: {
+export const uploadFromPath = ({ eventId, ...body }: {
   kind: "images" | "gt";
   path: string;
   name?: string | null;
   linked_upload_id?: string | null;
   ann_format?: string | null;
   gt_geometry?: string | null;
-}) => http.post<UploadCreateResponse>("/uploads/from-path", body);
+  eventId?: string;
+}) => request<UploadCreateResponse>("POST", "/uploads/from-path", body, {
+  headers: eventId ? { "X-Event-Id": eventId } : undefined,
+});
 
 export const replaceUpload = async (
   id: string,

@@ -16,12 +16,15 @@ function isMetricKey(k: string): k is MetricKey {
 export function MetricLabel({
   k,
   name,
+  compact,
 }: {
   k: MetricKey | ParamKey;
   name?: string;
+  compact?: boolean;
 }) {
   if (isMetricKey(k)) {
     const e = GLOSSARY_METRICS[k];
+    if (compact) return <span title={e.meaning}>{name ?? METRIC_LABELS[k]}</span>;
     return (
       <span className="inline-flex items-center gap-1">
         <span>{name ?? METRIC_LABELS[k]}</span>

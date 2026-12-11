@@ -1,6 +1,8 @@
 # App: CORS, middleware, exception handlers, khởi tạo service, include_router.
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,8 +10,9 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend_api.core import ApiError, set_services, settings
+from backend_api.events import UploadEventsMiddleware
 from backend_api.logging_conf import RequestLoggingMiddleware, setup_logging
-from backend_api.routers import compare, health, jobs, models, uploads,series
+from backend_api.routers import compare, events, health, jobs, logs, models, series, uploads
 from backend_api.services.compare_service import CompareService
 from backend_api.services.job_service import JobService
 from backend_api.services.model_service import ModelService
@@ -17,7 +20,8 @@ from backend_api.services.preview_service import PreviewService
 from backend_api.services.upload_service import UploadService
 from backend_api.services.series_service import SeriesService
 
-logger = setup_logging(settings.workspace)
+setup_logging(settings.workspace)
+logger = logging.getLogger(__name__)
 
 
 class Services:
@@ -48,7 +52,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(RequestLoggingMiddleware, logger=logger)
+app.add_middleware(RequestLoggingMiddleware)
+app.add_middleware(UploadEventsMiddleware)
 
 
 @app.exception_handler(ApiError)
@@ -109,3 +114,5 @@ app.include_router(uploads.router)
 app.include_router(jobs.router)
 app.include_router(compare.router)
 app.include_router(series.router)
+app.include_router(logs.router)
+app.include_router(events.router)

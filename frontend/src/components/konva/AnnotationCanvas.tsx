@@ -70,52 +70,24 @@ export function AnnotationCanvas({
   );
 
   useEffect(() => {
-    if (selected && rectRefs.current[selected] && trRef.current) {
-      trRef.current.nodes([rectRefs.current[selected]!]);
-      trRef.current.getLayer()?.batchDraw();
-    }
-  }, [selected]);
+    const node = selected ? rectRefs.current[selected] : null;
+    trRef.current?.nodes(node && showPred ? [node] : []);
+    trRef.current?.getLayer()?.batchDraw();
+  }, [img, selected, showPred]);
 
   function updateBox(id: string, patch: Partial<CanvasBox>) {
     onChange(predBoxes.map((b) => (b.id === id ? { ...b, ...patch } : b)));
   }
 
-  function onDragEnd(id: string, e: Konva.KonvaEventObject<DragEvent>) {
-    const node = e.target;
+  function commitBox(id: string, node: Konva.Rect) {
     const b = predBoxes.find((x) => x.id === id);
     if (!b) return;
-    const px = normToPixel(b, drawW, drawH);
-    const nx = node.x();
-    const ny = node.y();
-    // Convert back: box x,y is top-left
-    const nb: CanvasBox = {
-      ...b,
-      ...pixelToNorm(
-        { classId: b.classId, x: nx, y: ny, w: px.w, h: px.h },
-        drawW,
-        drawH,
-      ),
-    };
-    updateBox(id, nb);
-  }
-
-  function onTransformEnd(id: string, e: Konva.KonvaEventObject<Event>) {
-    const node = e.target as Konva.Rect;
-    const b = predBoxes.find((x) => x.id === id);
-    if (!b) return;
-    const w = Math.max(1, node.width() * node.scaleX());
-    const h = Math.max(1, node.height() * node.scaleY());
+    const box = clampBox(node.x(), node.y(), node.width() * node.scaleX(), node.height() * node.scaleY(),
+      drawW, drawH);
     node.scaleX(1);
     node.scaleY(1);
-    const nb = {
-      ...b,
-      ...pixelToNorm(
-        { classId: b.classId, x: node.x(), y: node.y(), w, h },
-        drawW,
-        drawH,
-      ),
-    };
-    updateBox(id, nb);
+    node.setAttrs(box);
+    updateBox(id, pixelToNorm({ classId: b.classId, conf: b.conf, x: box.x, y: box.y, w: box.width, h: box.height }, drawW, drawH));
   }
 
   if (!img) {
@@ -123,15 +95,16 @@ export function AnnotationCanvas({
   }
 
   return (
+    <div>
     <Stage
       width={width}
       height={height}
-      onMouseDown={(e) => {
+      onPointerDown={(e) => {
         if (e.target === e.target.getStage()) setSelected(null);
       }}
     >
       <Layer>
-        <KImage image={img} width={drawW} height={drawH} />
+        <KImage image={img} width={drawW} height={drawH} listening={false} />
       </Layer>
       {showGt && (
         <Layer listening={false}>
@@ -186,17 +159,29 @@ export function AnnotationCanvas({
                 height={p.h}
                 stroke={color}
                 strokeWidth={2}
+                fill="transparent"
                 opacity={opacity}
                 draggable
-                onClick={() => setSelected(b.id)}
-                onDragEnd={(e) => onDragEnd(b.id, e)}
-                onTransformEnd={(e) => onTransformEnd(b.id, e)}
+                onPointerDown={() => setSelected(b.id)}
+                onDragEnd={(e) => commitBox(b.id, e.target as Konva.Rect)}
+                onTransformEnd={(e) => commitBox(b.id, e.target as Konva.Rect)}
               />
             );
           })}
-          <Transformer ref={trRef} rotateEnabled={false} />
+          <Transformer ref={trRef} rotateEnabled={false} keepRatio={false} flipEnabled={false}
+            boundBoxFunc={(old, next) => next.width < 4 || next.height < 4 ? old : next} />
         </Layer>
       )}
     </Stage>
+    {showPred && selected && predBoxes.some((box) => box.id === selected) && (
+      <p className="mt-2 text-xs text-muted">Kéo nút ở cạnh hoặc góc để đổi kích thước box.</p>
+    )}
+    </div>
   );
+}
+
+function clampBox(x: number, y: number, width: number, height: number, maxW: number, maxH: number) {
+  const w = Math.min(maxW, Math.max(1, width));
+  const h = Math.min(maxH, Math.max(1, height));
+  return { x: Math.min(Math.max(0, x), maxW - w), y: Math.min(Math.max(0, y), maxH - h), width: w, height: h };
 }

@@ -18,27 +18,17 @@ import { Badge } from "../components/ui/Badge";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { Modal } from "../components/ui/Modal";
-import { ProgressBar } from "../components/ui/ProgressBar";
+import { UploadForm } from "../components/ui/UploadForm";
 import { useToast } from "../components/ui/Toast";
 import { Table, THead, TH, TR, TD } from "../components/ui/Table";
 import { fmtTime, shortSha, fmt, fmtInt } from "../lib/format";
 import { uploadFileUrl } from "../api/uploads";
+import { newEventId } from "../api/events";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { PageGuide } from "../components/ui/PageGuide";
 import { MetricLabel } from "../components/ui/MetricLabel"; // <-- Đã sửa đường dẫn import
 import { PageHeader } from "../components/ui/PageHeader";
 import { Icon } from "../components/ui/Icon";
-
-// Chỉ báo "đang tải lên" khi chưa có số % thật.
-function BusyIndicator({ progress }: { progress: number }) {
-  if (progress > 0) return <ProgressBar percent={progress} />;
-  return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-accent/20 bg-accent/[0.04] px-3 py-2.5 text-xs text-fg-dim animate-fade-in">
-      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
-      Đang tải lên và xử lý…
-    </div>
-  );
-}
 
 function SubHeading({
   children,
@@ -66,14 +56,11 @@ function UploadSection() {
   const [kind, setKind] = useState<"images" | "gt">("images");
   const [annFormat, setAnnFormat] = useState("yolo");
   const [linkedImagesId, setLinkedImagesId] = useState("");
-  const [pairImages, setPairImages] = useState<File | null>(null);
   const [geometry, setGeometry] = useState<Record<string, boolean>>({
     rectangle: true,
     polygon: false,
     line: false,
   });
-  const [progress, setProgress] = useState(0);
-  const [busy, setBusy] = useState(false);
   const [pathModal, setPathModal] = useState(false);
   const [path, setPath] = useState("");
   const pair = useUploadPair();
@@ -87,61 +74,6 @@ function UploadSection() {
         .join(","),
     [geometry],
   );
-
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    setBusy(true);
-    setProgress(0);
-    try {
-      const arr = Array.from(files);
-      if (kind === "gt" && !linkedImagesId) {
-        toast.push("Chọn bộ ảnh đã upload để liên kết GT", "error");
-        return;
-      }
-      const res = await single.mutateAsync({
-        kind,
-        files: arr,
-        linked_upload_id: kind === "gt" ? linkedImagesId : undefined,
-        ann_format: annFormat,
-        gt_geometry: geometryStr,
-      });
-      if (res.notice) toast.push(res.notice, "ok");
-      toast.push(`Upload OK · ${res.num_files} file`, "ok");
-      if (kind === "gt") setLinkedImagesId("");
-    } catch (e) {
-      toast.push((e as Error).message ?? "Lỗi upload", "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handlePair(imgs: File | null, gts: File | null) {
-    if (!imgs || !gts) return;
-    if (!imgs.name.toLowerCase().endsWith(".zip") || !gts.name.toLowerCase().endsWith(".zip")) {
-      toast.push("Chọn hai file ZIP cho images và GT", "error");
-      return;
-    }
-    setBusy(true);
-    setProgress(0);
-    try {
-      const res = await pair.mutateAsync({
-        images: [imgs],
-        gt: [gts],
-        ann_format: annFormat,
-        gt_geometry: geometryStr,
-      });
-      if (res.gt.notice) toast.push(res.gt.notice, "ok");
-      toast.push(
-        `Pair OK: images #${res.images.num_files}, gt #${res.gt.num_files}`,
-        "ok",
-      );
-      setPairImages(null);
-    } catch (e) {
-      toast.push((e as Error).message ?? "Lỗi pair upload", "error");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <Card
@@ -253,77 +185,28 @@ function UploadSection() {
             )}
         </div>
 
-        {/* Vùng chọn file */}
-        {withGt ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className={`dropzone ${pairImages ? "!border-ok/40 !bg-ok/[0.03]" : ""}`}>
-              <span className="flex items-center gap-2 text-[13px] font-medium text-fg-dim">
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-surface-3 font-mono text-[11px] text-fg">1</span>
-                Images ZIP
-                {pairImages && (
-                  <Badge tone="ok" dot>
-                    {pairImages.name}
-                  </Badge>
-                )}
-              </span>
-              <input
-                type="file"
-                accept=".zip"
-                onChange={(e) => {
-                  setPairImages(e.target.files?.[0] ?? null);
-                  e.target.value = "";
-                }}
-                disabled={busy}
-              />
-            </label>
-            <label className={`dropzone ${!pairImages ? "opacity-60" : ""}`}>
-              <span className="flex items-center gap-2 text-[13px] font-medium text-fg-dim">
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-surface-3 font-mono text-[11px] text-fg">2</span>
-                GT ZIP
-                <span className="text-[11px] font-normal text-muted">
-                  — tải lên ngay khi chọn
-                </span>
-              </span>
-              <input
-                type="file"
-                accept=".zip"
-                onChange={(e) => {
-                  if (busy) return;
-                  const gtFile = e.target.files?.[0] ?? null;
-                  e.target.value = "";
-                  if (pairImages) handlePair(pairImages, gtFile);
-                  else toast.push("Chọn ảnh trước", "error");
-                }}
-                disabled={busy}
-              />
-            </label>
-          </div>
-        ) : (
-          <label className="dropzone">
-            <span className="flex items-center gap-3">
-              <span className="grid h-9 w-9 place-items-center rounded-lg border border-border-strong bg-surface-3 text-accent">
-                <Icon name="archive" size={18} />
-              </span>
-              <span>
-                <span className="block text-[13px] font-medium text-fg">
-                  Chọn file/folder
-                </span>
-                <span className="block text-xs text-muted">
-                  Ưu tiên .zip · loại hiện tại:{" "}
-                  <span className="font-mono text-fg-dim">{kind}</span>
-                </span>
-              </span>
-            </span>
-            <input
-              type="file"
-              multiple
-              onChange={(e) => handleFiles(e.target.files)}
-              disabled={busy}
-            />
-          </label>
-        )}
-
-        {busy && <BusyIndicator progress={progress} />}
+        <UploadForm
+          key={withGt ? "pair" : kind}
+          pickers={withGt ? [
+            { label: "Ảnh ZIP", accept: ".zip", limit: 2 },
+            { label: "GT ZIP", accept: ".zip", limit: 2 },
+          ] : [{
+            label: kind === "images" ? "Ảnh" : "GT",
+            accept: kind === "images" ? ".zip,.jpg,.jpeg,.png,.bmp,.tif,.tiff,.webp" : ".zip,.json,.txt,.xml",
+            multiple: true, folders: true, limit: 2,
+          }]}
+          reason={!withGt && kind === "gt" && !linkedImagesId ? "Chọn bộ ảnh để liên kết GT." : undefined}
+          send={async ([files, gtFiles], transfer) => {
+            const options = { ann_format: annFormat, gt_geometry: geometryStr };
+            if (withGt) {
+              const result = await pair.mutateAsync({ images: files, gt: gtFiles, ...options, transfer });
+              return `Ảnh ${result.images.upload_id} · ${result.images.num_files} file. GT ${result.gt.upload_id} · ${result.gt.num_files} file. ${result.gt.notice ?? ""}`;
+            }
+            const result = await single.mutateAsync({ kind, files, ...options, transfer,
+              linked_upload_id: kind === "gt" ? linkedImagesId : undefined });
+            return `${result.upload_id} · ${result.num_files} file. ${result.notice ?? ""}`;
+          }}
+        />
 
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setPathModal(true)}>
@@ -479,17 +362,20 @@ function UploadSection() {
               variant="primary"
               disabled={fromPath.isPending}
               onClick={async () => {
+                if (kind === "gt" && !linkedImagesId) {
+                  toast.push("Chọn bộ ảnh đã upload để liên kết GT", "error");
+                  return;
+                }
+                const eventId = newEventId();
+                const id = `upload:${eventId}`;
+                toast.report(id, "Đang nhập dữ liệu từ đường dẫn.", "running");
                 try {
-                  if (kind === "gt" && !linkedImagesId) {
-                    toast.push("Chọn bộ ảnh đã upload để liên kết GT", "error");
-                    return;
-                  }
-                  await fromPath.mutateAsync({ kind, path, linked_upload_id: kind === "gt" ? linkedImagesId : undefined, ann_format: kind === "gt" ? annFormat : undefined, gt_geometry: kind === "gt" ? geometryStr : undefined });
-                  toast.push("Import OK", "ok");
+                  await fromPath.mutateAsync({ kind, path, eventId, linked_upload_id: kind === "gt" ? linkedImagesId : undefined, ann_format: kind === "gt" ? annFormat : undefined, gt_geometry: kind === "gt" ? geometryStr : undefined });
+                  toast.report(id, "Đã nhập dữ liệu.", "done");
                   if (kind === "gt") setLinkedImagesId("");
                   setPathModal(false);
                 } catch (e) {
-                  toast.push((e as Error).message ?? "Lỗi import", "error");
+                  toast.report(id, (e as Error).message ?? "Lỗi import", "failed");
                 }
               }}
             >
@@ -649,9 +535,7 @@ function ModelSection() {
   const models = useModels();
   const upload = useUploadModel();
   const del = useDeleteModel();
-  const [file, setFile] = useState<File | null>(null);
   const [displayName, setDisplayName] = useState("");
-  const [progress, setProgress] = useState(0);
 
   return (
     <Card
@@ -662,56 +546,16 @@ function ModelSection() {
       right={<Badge tone="muted">{models.data?.models?.length ?? 0} model</Badge>}
     >
       <div className="space-y-5">
-        <div className="grid items-end gap-3 rounded-lg border border-border bg-surface-2/30 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,240px)_auto]">
-          <label className="block">
-            <span className="form-label">File .pt</span>
-            <input
-              type="file"
-              accept=".pt"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="h-[34px] w-full"
-            />
-          </label>
-          <label className="block">
-            <span className="form-label">
-              <MetricLabel k="display_name" />
-            </span>
-            <input
-              className="w-full field"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-          </label>
-          <Button
-            variant="primary"
-            className="h-[34px]"
-            disabled={!file || upload.isPending}
-            onClick={async () => {
-              if (!file) return;
-              try {
-                await upload.mutateAsync({
-                  file,
-                  displayName: displayName || null,
-                  onProgress: setProgress,
-                });
-                setFile(null);
-                setDisplayName("");
-                setProgress(0);
-                toast.push("Upload model OK", "ok");
-              } catch (e) {
-                toast.push((e as Error).message, "error");
-              }
-            }}
-          >
-            <Icon name="upload" size={14} />
-            Upload
-          </Button>
-          <div className="flex items-center gap-1.5 text-[11.5px] text-warn md:col-span-3">
-            <Icon name="alert" size={13} />
-            File .pt là pickle — chỉ upload file tin cậy. Tối đa 1GB.
-          </div>
-        </div>
-        {upload.isPending && <ProgressBar percent={progress} label="Đang upload model" />}
+        <label className="block max-w-sm">
+          <span className="form-label"><MetricLabel k="display_name" /></span>
+          <input className="w-full field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        </label>
+        <UploadForm pickers={[{ label: "Model .pt", accept: ".pt", limit: 1 }]}
+          send={async ([[file]], transfer) => {
+            const result = await upload.mutateAsync({ file, displayName: displayName || null, transfer });
+            return `${result.name} · 1 file`;
+          }} />
+        <p className="text-xs text-warn">Chỉ tải file .pt từ nguồn tin cậy.</p>
 
         {models.error && <ErrorBanner error={models.error} />}
         {models.isLoading && <div className="skeleton h-24" />}

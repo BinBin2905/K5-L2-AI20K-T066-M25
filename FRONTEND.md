@@ -1,38 +1,51 @@
-# Frontend M25 — hiện trạng theo code
+# Frontend M25
 
-## Mục tiêu và công nghệ
+Giao diện React, TypeScript và Vite để quản lý ảnh, ground truth (GT) và model, chạy benchmark, xem lại nhãn và đối chiếu kết quả. TanStack Query tải dữ liệu từ API. Konva hiển thị canvas chỉnh nhãn, ECharts hiển thị biểu đồ.
 
-Ứng dụng React 19, TypeScript, Vite, TanStack Query, React Router, Konva và ECharts cho upload dữ liệu, chạy benchmark, xem ảnh và lịch sử. Nguồn: `frontend/package.json`, `frontend/src/App.tsx:1-43`.
+## Chạy ứng dụng
 
-## Chạy và cấu hình
+Từ gốc repo, chạy backend bằng `python -m uvicorn backend_api.main:app --host 127.0.0.1 --port 8000`. Trong `frontend/`, chạy `npm run dev` và mở `http://127.0.0.1:3000`. API mặc định là `http://127.0.0.1:8000`. Đặt `VITE_API_URL` trước khi chạy Vite để đổi địa chỉ, kể cả địa chỉ dùng để lấy ảnh và kết quả trong Workspace. Xem cấu hình CORS tại [BACKEND.md](BACKEND.md).
 
-Từ `frontend/`: `npm run dev` (port 3000 tại `127.0.0.1`, `frontend/vite.config.ts:6`), `npm run test`, `npm run lint`, `npm run build`. `VITE_API_URL` chọn backend; mặc định `http://127.0.0.1:8000` (`frontend/src/api/client.ts:4-6`). Backend cho CORS từ `localhost` và `127.0.0.1` port 3000 (`backend_api/main.py:36-46`). Không có Vite proxy; API gọi trực tiếp URL tuyệt đối, riêng `Workspace.tsx:29-38` hardcode URL backend và bỏ qua `VITE_API_URL` (F-11).
+## Library — tải dữ liệu
 
-Hiện `npm run build` bị TypeScript 5.6.2 chặn bởi `erasableSyntaxOnly` (F-06), `npm run test` thiếu `jsdom` (F-07), lint có 6 lỗi. `npx vite build --outDir ../audit/frontend_dist` riêng đã chạy được. Chưa có kiểm thử trình duyệt.
+- **Ảnh**: chọn ZIP, các file ảnh lẻ hoặc thư mục. **GT riêng**: chọn bộ ảnh đã tải lên để liên kết, rồi chọn ZIP, file JSON/TXT/XML hoặc thư mục. **Kèm GT**: chọn một ZIP ảnh và một ZIP GT rồi bấm **Tải lên**. Chọn file hiển thị tên, dung lượng và số lượng ngay trên form.
+- `ann_format` mặc định là `yolo`. Khi để mặc định, backend nhận diện định dạng GT đã tải lên. Nếu chọn định dạng khác, backend đọc theo lựa chọn đó. Sau khi chuyển đổi thành công, backend chỉ lưu nhãn chuẩn hóa trong `gt_yolo/`.
+- Bộ chọn file dùng chung cho ảnh, GT và model `.pt`, kể cả trong hộp thoại model ở Benchmark. Form kiểm tra đuôi, tối đa 5.000 file và 2 GiB mỗi bộ hoặc 1 GiB mỗi model. Khi gửi, form hiển thị phần trăm, dung lượng và tốc độ ước tính. Sau khi gửi hết, form báo server đang xử lý. Có thể hủy trong lúc gửi hoặc thử lại khi lỗi với các file đã chọn.
+- API được gọi từ [uploads.ts](frontend/src/api/uploads.ts) và [models.ts](frontend/src/api/models.ts). Giao diện tải file nằm trong [UploadForm.tsx](frontend/src/components/ui/UploadForm.tsx).
 
-## Cấu trúc và trang
+## Benchmark — cấu hình và theo dõi
 
-`src/api/` chứa client và hàm endpoint; `src/hooks/` bọc TanStack Query và polling; `src/pages/` có bốn trang; `src/components/` chứa giao diện, chart và canvas; `src/lib/` chứa xử lý YOLO/format; `src/content/glossary.ts` chứa chú thích thuật ngữ. Điều hướng ở `src/App.tsx:25-40`; hướng dẫn trên trang dùng `PageGuide`, chú thích chỉ số dùng `MetricLabel`.
+- Tab **Cấu hình và chạy** nhận một hoặc hai model. Khi chọn bộ ảnh, GT đã liên kết được điền theo bộ ảnh. Job chạy riêng có thể không có GT.
+- Khi API nhận job, trang chuyển sang tab **Tiến trình** và lưu `?group=<id>` trên URL. Tải lại trang sẽ tìm các job của nhóm đó. Mỗi job có tiến độ, trạng thái, số ảnh đã xử lý/lỗi/thiếu GT, log 200 dòng cuối và nút hủy khi còn hoạt động. Robot thông báo chung theo dõi trạng thái job kể cả khi chuyển sang trang khác trong ứng dụng.
+- Khi job xong, kết quả hiển thị ngay trong **Tiến trình**. Xem [Benchmark.tsx](frontend/src/pages/Benchmark.tsx) và [useJobPolling.ts](frontend/src/hooks/useJobPolling.ts).
+- Benchmark lưu nhóm gần nhất trong trình duyệt. Nếu trở về từ trang khác hoặc mở lại `/benchmark` mà URL chưa có nhóm, tab **Tiến trình** tải lại trạng thái từ API. Mở link `?group=` ưu tiên nhóm trong link.
 
-| Trang | Mục đích và API gọi | Trạng thái và giới hạn |
-| --- | --- | --- |
-| Library `/library` | Upload images/GT cùng hoặc riêng (`POST /uploads`, `/uploads/pair`, `/uploads/from-path`); xem/thay/xóa upload; upload/xóa model (`src/pages/Library.tsx`, `src/api/uploads.ts`, `models.ts`) | Dùng `ErrorBanner`, `EmptyState`, toast; tối đa 5.000 file và 2 GB ở UI, khác backend (F-10) |
-| Benchmark `/benchmark` | Chọn 1–2 model, images, GT tùy chọn; `POST /jobs`, poll detail 2 giây, lấy log, `GET /compare?group_id=` (`src/pages/Benchmark.tsx:163-257`, `src/hooks/useJobPolling.ts:9-23`) | Có nút hủy, trạng thái job và chart; không tạo series/slot; route detail/log/cancel backend thiếu (F-01/F-02/F-04) |
-| Workspace `/workspace` | Chọn job, lấy result và danh sách file upload; đọc GT và prelabel dạng YOLO, xem/chỉnh trên canvas, xuất `.txt` (`src/pages/Workspace.tsx:29-119`) | Ảnh từ `/uploads/{id}/files/{path}`; prelabel từ `/jobs/{id}/files/{stem}_prelabel/{relative_stem}.txt`; API job file/result thiếu (F-02); URL detail hardcode (F-11) |
-| Reports `/reports` | Danh sách series, job; detail, so sánh, CSV, sửa/xóa (`src/pages/Reports.tsx`, `src/api/series.ts`, `compare.ts`) | Series list đọc sai `id` (F-05); job list schema sai (F-03); không tạo series ở UI (F-04) |
+## Reports — kết quả và so sánh
 
-## Luồng dữ liệu Workspace
+Giao diện gọi tập lượt chạy dùng chung bộ dữ liệu và cấu hình là **Benchmark** (backend `series`). Mỗi **Series** trong giao diện là một lượt (backend `round`), có một `group_id` và một hoặc hai job theo slot. Chọn Series tự nạp kết quả. Khi chọn Series thứ hai trong cùng Benchmark, UI ghép A với A, B với B và hiển thị Δ từ API. Lượt có bộ slot khác bị vô hiệu hóa. API có thể trả `409 unfair_compare` kèm chi tiết. Xem [SeriesResults.tsx](frontend/src/components/SeriesResults.tsx).
 
-Ảnh và GT nằm trong upload backend; ảnh liệt kê qua `GET /uploads/{id}/files`. GT YOLO được đọc ở cùng stem ảnh với đuôi `.txt`; prelabel pipeline ghi 5 cột `class cx cy w h` theo đường dẫn tương đối (`script/pipeline.py:479-492`). `Workspace.tsx:78-90` ghép stem của ảnh với `<model_stem>_prelabel/<stem>.txt`; `script/pipeline.py:480-481` giữ thư mục con khi ghi prelabel. `per_image.file` cần đối chiếu bằng fixture thực trước khi chốt tương thích mọi dữ liệu.
+[MetricTabs.tsx](frontend/src/components/MetricTabs.tsx) dùng chung cho kết quả một job và so sánh. Có bảy nhóm: mAP; Precision/Recall/F1; sửa nhãn; lỗi và ma trận; độ trễ/FPS; theo lớp; thông tin chạy. Nhóm thiếu dữ liệu tự ẩn. Dùng phím mũi tên để đổi tab. Lịch sử job và xuất CSV vẫn có ở Reports.
 
-## Vấn đề đã biết
+## Workspace — preview và chỉnh nhãn
 
-Xem F-01 đến F-08, F-10, F-11 trong `audit/AUDIT_REPORT.md`. Tài liệu này mô tả code đang có; các luồng chưa chạy được không được coi là thiết kế mong muốn.
+Chọn job đã xong rồi chọn ảnh. Preview hiển thị ảnh do pipeline vẽ với tên class và score. Chế độ **Chỉnh nhãn** đọc GT từ `gt_yolo/<stem>.txt` trước, có fallback cho dữ liệu cũ, và đọc dự đoán từ `<model_stem>_prelabel/<stem>.txt`. Tuyến ảnh gốc, preview và nhãn đều dùng API. Nhãn YOLO xuất từ canvas có năm cột, còn điểm dự đoán xuất hiện trên ảnh preview. Xem [Workspace.tsx](frontend/src/pages/Workspace.tsx) và [tài liệu pipeline](PIPELINE_SCRIPTS_v2.md).
 
-## Changelog
+Các job cùng Series có cùng màu viền và cùng nhãn ID Series. Trong **Chỉnh nhãn**, bấm bên trong khung dự đoán để chọn, kéo cạnh hoặc góc để đổi chiều rộng và chiều cao. Khung GT chỉ dùng để đối chiếu. Bấm **Tải YOLO .txt** để xuất thay đổi đang chỉnh.
 
-- 2026-12-10: Tạo từ code hiện tại để định vị trang, endpoint, dữ liệu Workspace và giới hạn đã xác minh trong đợt kiểm toán.
+## Điều hướng
 
-## Cập nhật sau sửa 2026-12-10
+Sidebar đặt được bên trái, phải, trên hoặc dưới. Chế độ thu gọn chỉ hiện icon điều hướng. Trình duyệt lưu vị trí và trạng thái thu gọn. Biểu đồ và canvas điều chỉnh kích thước theo vùng nội dung.
 
-Các nhận định F-01–F-05, F-11 và F-12 phía trên là ảnh chụp trạng thái trước sửa. Benchmark hiện tạo được series, chạy một hoặc hai model theo slot A/B; Workspace mở được ảnh/prelabel; Reports đọc đúng danh sách job/series và so sánh các lượt theo baseline `first` hoặc `previous`. Đã kiểm tra trên giao diện với ảnh thử một file, `npm run test` (10 pass), lint và build production.
+## Thông báo
+
+Robot dùng màu giao diện hiện tại. Có thể kéo robot hoặc dùng phím mũi tên khi robot được focus. Nút chuông ở thanh trên mở phần cài đặt kích thước, đặt lại vị trí và chuyển sang toast truyền thống. Trình duyệt lưu các tùy chọn.
+
+Robot và toast dùng cùng luồng `GET /events` để nhận thông báo upload và job. Một thao tác cập nhật đúng thông báo theo ID. Khi có % hoặc ETA, thông báo hiển thị số liệu thay cho spinner. Spinner dùng khi thao tác đang chạy nhưng chưa đo được tiến độ. Card Benchmark vẫn đọc chi tiết job từ API; upload giữ phản hồi HTTP làm dự phòng nếu SSE mất kết nối.
+
+## Nhật ký
+
+Mở **Nhật ký** ở thanh điều hướng (`/logs`). Chọn `api.log` hoặc bản xoay vòng, lọc theo mức và module nguồn rồi nhập từ khóa và nhấn **Tìm log**. Kết quả mới nhất nằm trên đầu và được phân trang. Bấm **Làm mới** để đọc các dòng mới. Backend chỉ phục vụ tra cứu qua kết nối cục bộ.
+
+## Kiểm tra gần nhất
+
+Ngày 2026-12-11, `npm run build`, `npm run lint` và `npm test` đạt, với 15 test frontend. Đã kiểm tra trên trình duyệt luồng tải hai ZIP, chuyển tab sau khi chạy job, mở lại nhóm, so sánh hai lượt A/B và bố cục ở 1280, 1024, 768 và 600 px. Xem [bảng nghiệm thu](audit/CHANGES.md) để biết các nhánh chưa kiểm thử. API vẫn còn [đề xuất đang chờ duyệt](audit/API_PROPOSALS.md) về `class_map` và Δ cho các chỉ số còn thiếu.

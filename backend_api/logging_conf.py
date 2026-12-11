@@ -9,12 +9,17 @@ from pathlib import Path
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
+LOG_MAX_BYTES = 5 * 1024 * 1024
+LOG_BACKUPS = 5
 
-def setup_logging(workspace: Path) -> logging.Logger:
+
+def setup_logging(workspace: Path) -> None:
     log_path = workspace / "api.log"
-    logger = logging.getLogger("prelabel_api")
+    logger = logging.getLogger("backend_api")
     logger.setLevel(logging.INFO)
-    logger.handlers.clear()
+    for handler in logger.handlers[:]:
+        logger.removeHandler(handler)
+        handler.close()
     fmt = logging.Formatter(
         "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
@@ -22,29 +27,30 @@ def setup_logging(workspace: Path) -> logging.Logger:
     stream = logging.StreamHandler()
     stream.setFormatter(fmt)
     file_handler = RotatingFileHandler(
-        log_path, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"
+        log_path, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8"
     )
     file_handler.setFormatter(fmt)
     logger.addHandler(stream)
     logger.addHandler(file_handler)
     logger.propagate = False
-    return logger
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, logger: logging.Logger) -> None:
-        super().__init__(app)
-        self.logger = logger
-
     async def dispatch(self, request: Request, call_next):
         start = time.perf_counter()
+        request.state.started_at = start
         response = await call_next(request)
         elapsed_ms = (time.perf_counter() - start) * 1000
-        self.logger.info(
+        module = getattr(request.scope.get("endpoint"), "__module__", __name__)
+        logger = logging.getLogger(module if module.startswith("backend_api.") else __name__)
+        status = response.status_code
+        level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+        logger.log(
+            level,
             "%s %s → %s (%.1f ms)",
             request.method,
             request.url.path,
-            response.status_code,
+            status,
             elapsed_ms,
         )
         return response

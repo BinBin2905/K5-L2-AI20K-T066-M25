@@ -2131,10 +2131,11 @@ export interface SeriesCompareResponse {
   baseline: "first" | "previous";
   rounds: {
     round: number;
+    group_id: string;
     status: string;
     slots: Record<string, {
       job_id: string;
-      model: string;
+      model: string | { name: string };
       job_status: string;
       mAP?: number | null;
       correction_rate?: number | null;

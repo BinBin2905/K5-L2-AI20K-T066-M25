@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import asyncio
 import json
 import logging
 import shutil
@@ -10,10 +9,10 @@ import threading
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Callable, Optional
+from time import perf_counter
+from typing import BinaryIO, Callable, Optional
 
 from fastapi import UploadFile
-from starlette.concurrency import run_in_threadpool
 
 from backend_api.core import (
     ApiError, Settings, check_id, now_iso, paginate, read_json,
@@ -21,7 +20,7 @@ from backend_api.core import (
 )
 from script.convert import convert_to_yolo
 
-log = logging.getLogger("prelabel_api")
+log = logging.getLogger(__name__)
 
 ANN_FORMATS = {"yolo", "coco", "voc", "supervisely", "datasetninja"}
 GEOMETRIES = {"rectangle", "polygon", "line"}
@@ -52,8 +51,9 @@ class UploadService:
         if kind is not None and kind not in ("images", "gt"):
             raise ApiError(400, "invalid_kind", "kind phải là 'images' hoặc 'gt'")
         rows = []
-        for path in self.meta_root.glob("*.json"):
-            meta = read_json(path)
+        with self._lock:
+            metadata = [read_json(path) for path in self.meta_root.glob("*.json")]
+        for meta in metadata:
             if not isinstance(meta, dict):
                 continue
             if kind is not None and meta.get("kind") != kind:
@@ -130,17 +130,21 @@ class UploadService:
                 self._validate_link_locked(kind, linked_upload_id)
         upload_id = uuid.uuid4().hex[:12]
         staging = self.uploads_root / f".{upload_id}.in"
+        start = perf_counter()
         try:
             num, skipped, _sample, total_mb = self._fill(staging, files, kind)
+            filled = perf_counter()
             if num == 0:
                 raise ApiError(400, "no_valid_files", "Không có file hợp lệ sau khi lọc")
             final, gt_fields, num, total_mb = self._finish_dir(
                 staging, upload_id, kind, ann, geom, linked_upload_id, num, total_mb
             )
+            converted = perf_counter()
             if final != self.uploads_root / upload_id:
                 final.rename(self.uploads_root / upload_id)
             meta = self._new_meta(upload_id, kind, name, num, total_mb, gt_fields)
             meta["content_hash"] = _content_hash(self.uploads_root / upload_id)
+            hashed = perf_counter()
             meta["revision"] = 1
             with self._lock:
                 if linked_upload_id:
@@ -159,10 +163,17 @@ class UploadService:
             self._meta_path(upload_id).unlink(missing_ok=True)
             raise
 
-        log.info("Upload %s id=%s files=%d skipped=%d", kind, upload_id, num, skipped)
+        end = perf_counter()
+        stages = (filled - start, converted - filled, hashed - converted, end - hashed)
+        log.log(logging.WARNING if max(stages) >= 5 else logging.INFO,
+                "upload id=%s kind=%s files=%d size=%.2fMiB skipped=%d %s=%.3fs "
+                "convert=%.3fs hash=%.3fs meta=%.3fs total_service=%.3fs",
+                upload_id, kind, num, total_mb, skipped,
+                "unzip" if len(files) == 1 and (files[0].filename or "").lower().endswith(".zip") else "write",
+                *stages, end - start)
         return self._created(meta, skipped)
 
-    async def save_pair(
+    def save_pair(
         self,
         images: list[UploadFile],
         gt_files: list[UploadFile],
@@ -171,57 +182,48 @@ class UploadService:
         gt_geometry: Optional[str],
     ) -> dict:
         ann, geom = self._parse_gt_options("gt", ann_format, gt_geometry)
-        results = await asyncio.gather(
-            run_in_threadpool(self.save, "images", images, name, None, None, None),
-            run_in_threadpool(self._save_raw_gt, gt_files, name),
-            return_exceptions=True,
-        )
-        saved_ids = []
-        error = None
-        for item in results:
-            if isinstance(item, Exception):
-                if error is None:
-                    error = item
-            else:
-                saved_ids.append(item["upload_id"])
-        if error is not None:
-            for upload_id in saved_ids:
-                self.purge(upload_id)
-            raise error
-        images_meta, gt_meta = results[0], results[1]
+        images_id, gt_id = (uuid.uuid4().hex[:12] for _ in range(2))
+        images_dir = self.uploads_root / images_id
+        gt_dir = self.uploads_root / gt_id
+        staging = self.uploads_root / f".{gt_id}.in"
+        converted = self.uploads_root / f".{gt_id}.yolo"
+        start = perf_counter()
         try:
-            gt_meta = await run_in_threadpool(
-                self._convert_stored_gt,
-                gt_meta["upload_id"],
-                ann,
-                geom,
-                images_meta["upload_id"],
-                gt_meta.get("skipped", 0),
+            image_count, image_skip, _, image_size = self._fill(images_dir, images, "images")
+            gt_count, gt_skip, _, gt_size = self._fill(staging, gt_files, "gt")
+            filled = perf_counter()
+            if not image_count or not gt_count:
+                raise ApiError(400, "no_valid_files", "Không có file hợp lệ sau khi lọc")
+            yolo, fields, gt_count, gt_size = self._finish_dir(
+                staging, gt_id, "gt", ann, geom, images_id, gt_count, gt_size
             )
-            self.link_pair(images_meta["upload_id"], gt_meta["upload_id"])
+            yolo.rename(gt_dir)
+            normalized = perf_counter()
+            image_meta = self._new_meta(images_id, "images", name, image_count, image_size, {})
+            gt_meta = self._new_meta(gt_id, "gt", name, gt_count, gt_size, fields)
+            for meta, path, peer in ((image_meta, images_dir, gt_id), (gt_meta, gt_dir, images_id)):
+                meta.update(linked_upload_id=peer, content_hash=_content_hash(path), revision=1)
+            hashed = perf_counter()
+            image_response = self._created(image_meta, image_skip)
+            gt_response = self._created(gt_meta, gt_skip)
+            with self._lock:
+                try:
+                    write_json(self._meta_path(gt_id), gt_meta)
+                    write_json(self._meta_path(images_id), image_meta)
+                except Exception:
+                    self._meta_path(gt_id).unlink(missing_ok=True)
+                    self._meta_path(images_id).unlink(missing_ok=True)
+                    raise
         except Exception:
-            self.purge(images_meta["upload_id"])
-            self.purge(gt_meta["upload_id"])
+            for path in (images_dir, gt_dir, staging, converted):
+                shutil.rmtree(path, ignore_errors=True)
             raise
-        images_meta = self._created(self.get(images_meta["upload_id"]), images_meta.get("skipped", 0))
-        images_meta["linked_upload_id"] = gt_meta["upload_id"]
-        gt_meta["linked_upload_id"] = images_meta["upload_id"]
-        return {"images": images_meta, "gt": gt_meta}
-
-    def link_pair(self, images_id: str, gt_id: str) -> None:
-        with self._lock:
-            images = self._read(images_id)
-            gt = self._read(gt_id)
-            if images is None or gt is None:
-                raise ApiError(404, "not_found", "Upload của pair không còn tồn tại")
-            if images.get("kind") != "images" or gt.get("kind") != "gt":
-                raise ApiError(400, "invalid_kind", "Pair phải là một images và một gt")
-            if images.get("linked_upload_id") or gt.get("linked_upload_id"):
-                raise ApiError(409, "already_linked", "Upload đã được liên kết với upload khác")
-            images["linked_upload_id"] = gt_id
-            gt["linked_upload_id"] = images_id
-            write_json(self._meta_path(images_id), images)
-            write_json(self._meta_path(gt_id), gt)
+        end = perf_counter()
+        log.info("Upload pair images=%s gt=%s images_files=%d gt_files=%d "
+                 "fill=%.3fs convert=%.3fs hash=%.3fs response_meta=%.3fs total_service=%.3fs",
+                 images_id, gt_id, image_count, gt_count,
+                 filled - start, normalized - filled, hashed - normalized, end - hashed, end - start)
+        return {"images": image_response, "gt": gt_response}
 
     def replace(
         self,
@@ -314,19 +316,6 @@ class UploadService:
             with self._lock:
                 self._inflight.difference_update(targets)
 
-    
-
-    def purge(self, upload_id: str) -> None:
-        with self._lock:
-            meta = self._read(upload_id)
-            if meta and meta.get("linked_upload_id"):
-                peer = self._read(meta["linked_upload_id"])
-                if peer and peer.get("linked_upload_id") == upload_id:
-                    peer["linked_upload_id"] = None
-                    write_json(self._meta_path(meta["linked_upload_id"]), peer)
-            shutil.rmtree(self.uploads_root / upload_id, ignore_errors=True)
-            self._meta_path(upload_id).unlink(missing_ok=True)
-
     def import_from_path(
         self,
         kind: str,
@@ -414,62 +403,6 @@ class UploadService:
             num += 1
         return num, skipped, round(written / (1024 * 1024), 2)
 
-    def _save_raw_gt(self, files: list[UploadFile], name: Optional[str]) -> dict:
-        """Lưu GT gốc chưa convert. Pair sẽ convert sau khi đã có thư mục ảnh."""
-        upload_id = uuid.uuid4().hex[:12]
-        dest = self.uploads_root / upload_id
-        try:
-            num, skipped, sample, total_mb = self._fill(dest, files, "gt")
-            if num == 0:
-                raise ApiError(400, "no_valid_files", "Không có file hợp lệ sau khi lọc")
-            meta = self._new_meta(
-                upload_id,
-                "gt",
-                name,
-                num,
-                total_mb,
-                {"ann_format": "yolo", "converted": False, "classes": None, "notice": None},
-            )
-            write_json(self._meta_path(upload_id), meta)
-        except Exception:
-            shutil.rmtree(dest, ignore_errors=True)
-            self._meta_path(upload_id).unlink(missing_ok=True)
-            raise
-        created = self._created(meta, skipped)
-        created["sample_files"] = sample
-        return created
-
-    def _convert_stored_gt(
-        self, upload_id: str, ann: str, geom: list[str], images_id: str, skipped: int = 0
-    ) -> dict:
-        live = self.uploads_root / upload_id
-        meta = self.get(upload_id)
-        staging = self.uploads_root / f".{upload_id}.src"
-        if staging.exists():
-            shutil.rmtree(staging)
-        live.rename(staging)
-        try:
-            final, fields, num, total_mb = self._finish_dir(
-                staging, upload_id, "gt", ann, geom, images_id, meta["num_files"], meta["total_mb"]
-            )
-            if final.resolve() != live.resolve():
-                if live.exists():
-                    shutil.rmtree(live)
-                final.rename(live)
-            meta.update(fields)
-            meta["num_files"] = num
-            meta["total_mb"] = total_mb
-            meta["content_hash"] = _content_hash(live)
-            meta["revision"] = 1
-            write_json(self._meta_path(upload_id), meta)
-        except Exception:
-            if not live.exists() and staging.exists():
-                staging.rename(live)
-            shutil.rmtree(staging, ignore_errors=True)
-            shutil.rmtree(self.uploads_root / f".{upload_id}.yolo", ignore_errors=True)
-            raise
-        return self._created(meta, skipped)
-
     def _finish_dir(
         self,
         src: Path,
@@ -513,10 +446,7 @@ class UploadService:
             shutil.rmtree(out, ignore_errors=True)
             log.exception("Convert GT thất bại id=%s", upload_id)
             raise ApiError(400, "convert_failed", str(exc)) from exc
-        if ann == "yolo":
-            shutil.rmtree(src)
-        else:
-            src.rename(out / f"gt_{source_format}")
+        shutil.rmtree(src)
         classes = _read_classes(yolo)
         num_files, size_mb = _measure(out)
         notice = f"GT {source_format} đã được chuyển sang YOLO."
@@ -583,19 +513,18 @@ class UploadService:
         return self._fill_loose(dest, files, allowed)
 
     def _fill_zip(self, dest: Path, upload: UploadFile, allowed: set[str]) -> tuple[int, int, list[str], float]:
-        zip_path = dest.parent / f".{dest.name}.zip"
-        try:
-            stream_to_disk(upload, zip_path, self.settings.max_upload_bytes)
-            return self._extract_zip(zip_path, dest, allowed)
-        finally:
-            zip_path.unlink(missing_ok=True)
+        size = upload.file.seek(0, 2)
+        upload.file.seek(0)
+        if size > self.settings.max_upload_bytes:
+            raise ApiError(400, "too_large", "Dung lượng vượt giới hạn")
+        return self._extract_zip(upload.file, dest, allowed)
 
-    def _extract_zip(self, zip_path: Path, dest: Path, allowed: set[str]) -> tuple[int, int, list[str], float]:
+    def _extract_zip(self, source: Path | BinaryIO, dest: Path, allowed: set[str]) -> tuple[int, int, list[str], float]:
         skipped = 0
         valid: list[tuple[zipfile.ZipInfo, Path]] = []
         declared = 0
         try:
-            archive = zipfile.ZipFile(zip_path)
+            archive = zipfile.ZipFile(source)
         except zipfile.BadZipFile as exc:
             raise ApiError(400, "invalid_archive", "File zip không hợp lệ") from exc
         with archive:

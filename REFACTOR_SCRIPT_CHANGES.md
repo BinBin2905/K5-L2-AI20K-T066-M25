@@ -1,8 +1,6 @@
 # Refactor Changes Log — Pre-label Pipeline
 
-# Refactor Changes Log — Pre-label Pipeline
-
-Tổng hợp toàn bộ thay đổi từ thời điểm refactor (metrics rewrite) đến bản class-filter hiện tại.
+Lịch sử thay đổi pipeline metrics, bộ lọc class và tích hợp Benchmark. Xem phần cập nhật gần nhất ở cuối file.
 
 ---
 
@@ -16,7 +14,7 @@ Refactor gồm **3 đợt**:
 | **Đợt 2 — Class filter**                | `config.py`, `main.py`, `pipeline.py`    | Lọc class prelabel + GT + metric theo `--classes`; xuất `class_resolution.json`              |
 | **Đợt 3 — Benchmark Workflow**          | `config.py`, `metrics.py`, `pipeline.py` | Hỗ trợ Series (nhiều lượt), Snapshot, AP50/75, bật lại Confusion Matrix, bắt cờ Cancelled.   |
 
-Backend FastAPI **tương thích 100%**: chỉ thêm field có default, giữ nguyên API `PreLabelPipeline(cfg).prepare()/.run()`, giữ tên 3 file JSON.
+Giao diện Python chính giữ `PreLabelPipeline(cfg).prepare()/.run()` và tên ba file báo cáo JSON. Vị trí artifact hiện hành nằm trong [PIPELINE_SCRIPTS_v2.md](PIPELINE_SCRIPTS_v2.md).
 
 ---
 
@@ -260,3 +258,20 @@ _(Các phần từ mục 3 trở đi giữ nguyên)_
   "missing_in_model": ["pedestrian"]
 }
 ```
+
+## 5. Tích hợp API và giao diện — 2026-12-10 đến 2026-12-11
+
+| Phạm vi | Thay đổi | Kiểm chứng |
+| --- | --- | --- |
+| GT và pipeline | GT phải liên kết bộ ảnh. Mặc định tự nhận diện định dạng nguồn và chuẩn hóa vào `gt_yolo/`, chỉ giữ đầu ra sau khi convert. Job đọc đường dẫn thư mục GT; `classes.txt` cung cấp tên lớp. `per_image.file` dùng đường dẫn tương đối và ảnh preview giữ tên lớp cùng điểm dự đoán. | Bốn test upload và chín test metrics đạt. Workspace hiển thị được preview và canvas. |
+| Upload | Route multipart dùng giới hạn 5.000 file mỗi bộ theo thiết lập mặc định. ZIP được mở từ file tạm của parser. Log có thời gian nhận/parse và các pha xử lý được đo. UI dùng chung thành phần chọn file, gửi, xử lý, hủy và thử lại. | Uvicorn localhost nhận 2.000 file lẻ với HTTP 200. Trình duyệt tải được cặp ZIP. Xem [số liệu trước/sau](audit/UPLOAD_DIAGNOSIS.md). |
+| Benchmark và Reports | Backend `series` là Benchmark trong UI; mỗi `round` có một `group_id` và một hoặc hai job theo slot. UI tự tải kết quả lượt chạy, dùng chung MetricTabs và đối chiếu hai lượt theo slot. | Hai lượt A+B chạy xong; UI hiển thị bốn kết quả và Δ do API trả. |
+| Theo dõi và điều hướng | Benchmark chuyển sang Tiến trình sau khi gửi, khôi phục nhóm bằng `?group=` và hiển thị trạng thái robot. Sidebar có bốn vị trí, lưu trạng thái thu gọn. Charts và canvas phản hồi theo vùng nội dung. | Job CPU chạy từ UI, tải lại khôi phục nhóm; kiểm tra bố cục ở 1280, 1024, 768 và 600 px. |
+
+Tài liệu sử dụng nằm ở [FRONTEND.md](FRONTEND.md), [BACKEND.md](BACKEND.md) và [PIPELINE_SCRIPTS_v2.md](PIPELINE_SCRIPTS_v2.md). [Bảng nghiệm thu](audit/CHANGES.md) tách các mục đã chạy và chưa chạy. [Đề xuất API](audit/API_PROPOSALS.md) ghi các phần đang chờ duyệt về `class_map` và Δ bổ sung.
+
+## 6. Workspace, khôi phục tiến độ và event
+
+- Workspace tô theo ID Series, dùng một hàm cập nhật tọa độ chung cho kéo và resize khung dự đoán. Hộp thay đổi được giới hạn theo ảnh và xuất cùng định dạng YOLO hiện có.
+- Benchmark lưu `group_id` gần nhất để mở lại job. Cổng SSE dùng chung thay polling riêng của robot. Polling chi tiết trong tab Tiến trình vẫn đọc trạng thái job để khôi phục màn hình.
+- Thông báo upload và job cập nhật theo ID. Backend ghi lúc đổi trạng thái, UI dùng số liệu đã đo khi có và dùng spinner trong pha chưa biết tiến độ.

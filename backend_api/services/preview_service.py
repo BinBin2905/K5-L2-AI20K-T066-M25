@@ -8,7 +8,7 @@ import sys
 from backend_api.core import ApiError, Settings, kill_process_tree, write_json
 from backend_api.services.job_service import IMAGE_EXTS, JobService
 
-log = logging.getLogger("prelabel_api")
+log = logging.getLogger(__name__)
 
 
 class PreviewService:

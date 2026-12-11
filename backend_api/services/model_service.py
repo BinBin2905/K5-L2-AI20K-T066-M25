@@ -5,6 +5,7 @@ import logging
 import os
 import threading
 from pathlib import Path
+from time import perf_counter
 from typing import Callable, Optional
 import hashlib
 import time
@@ -17,7 +18,7 @@ from backend_api.core import (
     stream_to_disk,now_iso, read_json, write_json
 )
 
-log = logging.getLogger("prelabel_api")
+log = logging.getLogger(__name__)
 
 _SIZES = ("n", "s", "m", "l", "x")
 KNOWN_ULTRALYTICS = (
@@ -87,6 +88,7 @@ class ModelService:
                            "reason": "tên phải khớp ^[\\w.\\-]+\\.pt$"}])
         dest = self.models_dir / name
         tmp = self.models_dir / f".{name}.uploading"
+        start = perf_counter()
         with self._lock:
             if dest.exists():
                 raise ApiError(409, "model_exists",
@@ -94,6 +96,7 @@ class ModelService:
             try:
                 stream_to_disk(upload, tmp, self.settings.max_model_bytes)
                 os.replace(tmp, dest)
+                written = perf_counter()
             except Exception:
                 tmp.unlink(missing_ok=True)
                 raise
@@ -104,8 +107,13 @@ class ModelService:
                 "uploaded_at": now_iso(),
                 "display_name": (display_name or Path(name).stem).strip() or Path(name).stem,
             }
+            hashed = perf_counter()
             write_json(self._sidecar_path(name), side)
-        log.info("Model uploaded name=%s sha=%s", name, side["sha256"])
+        end = perf_counter()
+        stages = (written - start, hashed - written, end - hashed)
+        log.log(logging.WARNING if max(stages) >= 5 else logging.INFO,
+                "upload kind=model name=%s bytes=%s write=%.3fs hash=%.3fs meta=%.3fs total_service=%.3fs",
+                name, side["size"], *stages, end - start)
         return {
             "name": name, "size_mb": round(side["size"] / (1024 * 1024), 2),
             "type": side["type"], "sha256": side["sha256"], "size": side["size"],

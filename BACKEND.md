@@ -2,43 +2,42 @@
 
 Bọc FastAPI quanh script refactor (`script/`). Không thêm dependency, không DB, không Celery, không endpoint gộp upload+chạy+so sánh.
 
-`sys.path` trỏ `script/` đúng một lần trong `api/core.py`. Script được import ở đầu service, không import lười.
+`sys.path` trỏ `script/` đúng một lần trong `backend_api/core.py`. Script được import ở đầu service, không import lười.
 
 ## Đã làm
 
-- Tách `api/` thành router (chỉ nhận request) và service (nghiệp vụ).
+- Tách `backend_api/` thành router (chỉ nhận request) và service (nghiệp vụ).
 - GT chuyển sang YOLO ngay khi upload (`convert_to_yolo`). Job luôn nhận GT YOLO, không gửi `ann_format` / `gt_geometry`.
 - Lọc class trên job: `classes` (tên hoặc id) và `class_map`.
 - Upload / xóa file `.pt` (`POST` / `DELETE /models`).
 - Một request tạo 1 hoặc 2 job, cùng `group_id`, một worker GPU chạy lần lượt.
 - So sánh fairness: lệch dataset hoặc ngưỡng thì `409`, không so bừa.
-- Schema theo từng router. Doc endpoint nằm ở các file cùng thư mục.
+- Schema theo từng router. Xem hợp đồng đang chạy qua `/docs` hoặc `/openapi.json`.
 - Gộp helper trùng: id, json, path, stream, phân trang, NaN.
 
 ## Cây
 
 ```
-api/
+backend_api/
   main.py            app, CORS, handler lỗi, khởi tạo service
   core.py            Settings, ApiError, helper dùng chung
   logging_conf.py    console + workspace/api.log, log mỗi request
   schemas/           pydantic theo router
   routers/           HTTP, không nghiệp vụ
-  services/          upload, model, job, compare, preview
-script/              pipeline thật (không sửa hành vi)
-api_docs/            mô tả cho frontend
-workspace/           uploads, uploads_meta, jobs, models, api.log
+  services/          upload, model, job, compare, preview, series
+script/              pipeline suy luận, chuyển đổi GT và đo chất lượng
+workspace/           uploads, uploads_meta, jobs, models, series, api.log
 ```
 
 ## Luồng
 
-1. `POST /uploads` hoặc `POST /uploads/pair` — GT không phải YOLO thì convert trước khi trả response.
+1. `POST /uploads` hoặc `POST /uploads/pair` — GT phải liên kết với ảnh. Server chuyển đổi và kiểm tra nhãn khớp với bộ ảnh trước khi trả response.
 2. Tuỳ chọn `POST /models` nếu chạy file `.pt` của mình.
-3. `POST /jobs` — 1 hoặc 2 model. Không gửi `gt_upload_id` thì chạy không GT, kể cả khi ảnh đang được link.
+3. `POST /jobs` — 1 hoặc 2 model. Với job chạy riêng không kế thừa cấu hình, bỏ `gt_upload_id` sẽ chạy không GT. Với lượt thuộc backend series, job lấy bộ dữ liệu từ cấu hình của series.
 4. Poll `GET /jobs/{id}` đến `done`.
 5. `GET /compare?job_ids=` khi mọi job `done` và cùng cấu hình.
 
-Link ảnh ↔ GT chỉ để frontend quản lý. Tạo job không tự điền GT theo link.
+Frontend dùng link ảnh ↔ GT để điền lựa chọn. Khi có `gt_upload_id`, backend kiểm tra GT thuộc bộ ảnh của job. Sai liên kết trả `409 dataset_mismatch`.
 
 - **Tình huống A**: Hai job đã `done` thì gọi `/compare` ngay.
 - **Tình huống B**: Gửi lại `config` của job cũ (đổi `model` thành mảng `models`) để tạo job mới, đợi `done`, rồi so.
@@ -50,7 +49,7 @@ Link ảnh ↔ GT chỉ để frontend quản lý. Tạo job không tự điền
 - Body sai kiểu → `422 invalid_params`: `missing`, `invalid[{field,reason}]`, `message`.
 - `HTTPException` detail là dict thì trải ra gốc; detail là chuỗi thì `{error:http_error,message}`.
 - Exception khác → `500 {error:internal_error,message:"Lỗi server"}`. Riêng preview lỗi subprocess là `500 preview_failed` (đoạn stderr), không dùng câu này.
-- Thứ tự router: health, models, uploads, jobs, compare.
+- Các router: health, models, uploads, jobs, compare, series.
 
 ## `core.py`
 
@@ -102,12 +101,12 @@ Quản lý upload ảnh và GT. `POST /uploads/pair` khai báo trước `/{uploa
 | Endpoint                         | Tham số / Ghi chú                                                                       | Chi tiết / Trả về                                                                       |
 | -------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `POST /uploads`                  | multipart: `kind`, `files`, `name?`, `linked_upload_id?`, `ann_format?`, `gt_geometry?` | Tạo upload mới, trả về meta (gồm `content_hash`, `revision`)                            |
-| `POST /uploads/pair`             | multipart: `images`, `gt`, `name?`, `ann_format?`, `gt_geometry?`                       | Tạo cặp upload ảnh + GT song song và link với nhau                                      |
+| `POST /uploads/pair`             | multipart: `images`, `gt`, `name?`, `ann_format?`, `gt_geometry?`                       | Trả về cặp ảnh + GT đã chuyển đổi và liên kết                                      |
 | `POST /uploads/from-path`        | đường dẫn local (giới hạn bởi `ALLOWED_IMPORT_ROOTS`)                                   | Import trực tiếp từ ổ đĩa local, tự động copy và tính hash                              |
 | `GET /uploads`                   | query: `kind?`, `unlinked?`                                                             | Danh sách uploads                                                                       |
 | `GET /uploads/{id}`              | —                                                                                       | Meta (gồm `content_hash`, `revision`) + `classes` + `sample_files`                      |
 | `GET /uploads/{id}/files`        | query: `offset`, `limit` (tối đa 500)                                                   | Danh sách file trong upload (phân trang)                                                |
-| `GET /uploads/{id}/files/{path}` | —                                                                                       | File gốc, chặn thoát thư mục                                                            |
+| `GET /uploads/{id}/files/{path}` | —                                                                                       | File đã lưu trong upload, chặn thoát thư mục                                                            |
 | `PUT /uploads/{id}`              | multipart                                                                               | Thay nội dung, giữ `id` / `kind` / link; tự động tăng `revision` lên 1 và tính lại hash |
 | `DELETE /uploads/{id}`           | query: `cascade` (mặc định `true`)                                                      | Xóa upload (xóa cả phía link nếu `cascade=true`)                                        |
 
@@ -156,16 +155,15 @@ Quản lý "Series" — một tập hợp các lượt chạy (rounds) có chung
 ### `UploadService`
 
 - Ảnh: `jpg jpeg png bmp tif tiff webp`. GT: `json txt xml`.
-- Một file `.zip` thì giải nén bằng stream, không `extractall`. Nhiều file thì giữ nguyên, tên có `/` được coi là đường dẫn tương đối.
+- ZIP được giải nén theo luồng trực tiếp từ file tạm của multipart, bỏ lượt ghi một ZIP nữa vào workspace. Với file lẻ, tên có `/` được coi là đường dẫn tương đối. Multipart dùng giới hạn số file từ thiết lập (mặc định 5.000 mỗi bộ ảnh hoặc GT).
 - Bỏ file ẩn, `__MACOSX`, `..`, đường tuyệt đối. Trùng tên thêm `_1`. Đếm vào `skipped`.
 - Meta nằm ngoài data: `workspace/uploads_meta/<id>.json`.
 - Link 1-1, khác kind, đích chưa link. Validate trước khi ghi. Ghi hai meta trong lock.
 - `kind=gt`:
-  - `ann_format` mặc định `yolo`: không convert. Notice nói rõ là coi như YOLO. Thiếu `classes.txt` thì notice nói thêm.
-  - `coco`: đúng 1 file `.json`, không cần ảnh.
-  - `voc` / `supervisely` / `datasetninja`: bắt buộc đã link ảnh, nếu không `400 images_required`.
-  - Convert xong thì đổi thư mục atomically, xóa bản gốc. `converted=true`, `classes` đọc từ `classes.txt`.
-- `save_pair`: lưu ảnh và GT song song, convert GT bằng thư mục ảnh vừa lưu, rồi link. Lỗi thì xóa cả hai.
+  - Mọi GT phải có `linked_upload_id` của bộ ảnh, hoặc gửi cùng ảnh qua `POST /uploads/pair`. Thiếu liên kết ở luồng riêng trả `400 images_required`.
+  - `ann_format=yolo` (mặc định) nhận diện định dạng đầu vào từ tập tin. Nếu chọn `coco`, `voc`, `supervisely` hoặc `datasetninja`, converter đọc theo định dạng đó. COCO yêu cầu đúng một file JSON.
+  - Sau khi thành công, upload chỉ giữ `workspace/uploads/<gt_id>/gt_yolo/`, gồm nhãn TXT và `classes.txt`. Staging nguồn bị xóa. `ann_format` trong metadata vẫn là lựa chọn đầu vào, `converted=true` và `notice` ghi định dạng đã đọc.
+- `save_pair`: giải nén ảnh và GT, chuẩn hóa GT theo thư mục ảnh, rồi ghi metadata của cả cặp với liên kết hai chiều. Danh sách upload chỉ thấy cặp đã hoàn tất. Nếu lỗi trước khi hoàn tất, service dọn dữ liệu tạm của cả cặp.
 - `replace`: giữ id. Thiếu `ann_format` thì dùng giá trị trong meta. Lỗi thì dữ liệu cũ còn.
 - Xóa: job `queued`/`running` đang trỏ upload → `409 upload_in_use`. `cascade=true` xóa cả phía link; `false` chỉ gỡ link.
 
@@ -185,6 +183,7 @@ Quản lý "Series" — một tập hợp các lượt chạy (rounds) có chung
 - Restart: job `queued`/`running` → `failed`, message đúng `Server khởi động lại làm gián đoạn job`.
 - `PipelineConfig` chỉ truyền: `model_path`, `input_path`, `output_dir` (thư mục job), `gt_path`, `gt_skip_missing`, `class_map` (dict), `classes`, `framework`, `ann_format="yolo"`, `correction_iou`, `conf_threshold`, `eval_conf`, `iou_threshold`, `device`.
 - Không truyền `gt_geometry`, `categories`, `map_backend`, `batch_size` — dataclass giữ default.
+- `gt_path` ưu tiên thư mục `gt_yolo/` của upload, sau đó mới dùng thư mục upload cũ. `classes.txt` dùng để tra tên class trong thư mục GT.
 - Sau khi tạo pipeline, lưu path thật: `prelabel`, `preview`, `output_subdir` (`<stem>_output`), `log`, `report_dir`.
 - `prepare()` rồi `run(progress_cb, cancel_event)`. Counter copy từ `pipe.counters`.
 - Xin `cuda*` mà `pipe.device=="cpu"` → warning `cuda_unavailable_fallback_cpu`.
@@ -198,12 +197,12 @@ Quản lý "Series" — một tập hợp các lượt chạy (rounds) có chung
 
 ### `CompareService`
 
-- So các job `done`. Phải giống: `images_upload_id`, `gt_upload_id`, `classes` (set, không hoa thường, không thứ tự; `null` và `[]` như nhau), `class_map` (`{}` khác `null`), `skip_missing_gt`, `conf_threshold`, `eval_conf`, `iou_threshold`, `correction_iou`. Lệch → `409 unfair_compare`.
+- Với `job_ids` hoặc `group_id`, các job phải `done`. API đối chiếu ID/hash ảnh và GT, `classes`, `skip_missing_gt` và bốn ngưỡng `conf_threshold`, `eval_conf`, `iou_threshold`, `correction_iou`. Lệch thì trả `409 unfair_compare` kèm `diff`. API hiện chưa đối chiếu `class_map`.
 - `precision` / `recall` / `f1` từ `summary.detection_counts`.
 - `fps` từ `summary.latency.fps`, không tự tính.
 - `correction_ops` từ `summary.correction.ops`.
 - `per_class`: union, sort tên, class thiếu là `null`.
-- `delta` = job sau trừ job đầu. Vế `null` thì delta `null`. Chỉ delta đi qua `finite_or_none`.
+- `delta` = giá trị job trừ giá trị mốc (`first` hoặc `previous`). Vế thiếu dữ liệu thì Δ là `null`. API trả Δ cho mAP, mAP50, mAP75, precision, recall, F1, latency, FPS và correction rate. So hai lượt ở giao diện dùng một lời gọi `job_ids` cho mỗi cặp cùng slot.
 - Warning không chặn: `device_mismatch`, `class_set_mismatch`.
 - Duyệt timeline của series, tính delta so với round trước, xuất CSV.
 
@@ -272,37 +271,34 @@ Quản lý "Series" — một tập hợp các lượt chạy (rounds) có chung
 
 ## Doc endpoint
 
-`api_docs/README.md`, `health.md`, `models.md`, `uploads.md`, `jobs.md`, `compare.md`.
+FastAPI phục vụ Swagger UI ở `/docs` và schema ở `/openapi.json`. Nguồn hợp đồng nằm trong `backend_api/routers/` và `backend_api/schemas/`.
+
+### Nhật ký API
+
+- Backend ghi vào console và `workspace/api.log`, với nguồn là tên module, ví dụ `backend_api.routers.uploads` hoặc `backend_api.services.upload_service`. Log request dùng module của router nhận request, mức `WARNING` cho 4xx và `ERROR` cho 5xx. Dòng log cũ vẫn giữ nguồn `prelabel_api`.
+- `GET /logs/files` liệt kê `api.log` và các file xoay vòng hiện có từ `api.log.1` đến `api.log.5`. `GET /logs` nhận `file`, `level`, `source`, `q`, `offset` và `limit` (tối đa 200). Kết quả trả từ mới đến cũ, giữ nội dung nhiều dòng và hỗ trợ tìm từ khóa không phân biệt hoa thường.
+- Hai endpoint đọc log chỉ nhận kết nối loopback và chỉ mở các tên file trên. Giữ chúng ở mạng nội bộ khi triển khai qua reverse proxy. Với file lớn hơn 5 MiB, API chỉ tìm trong 5 MiB cuối.
+
+### Event thông báo
+
+`GET /events` mở một luồng SSE cho dashboard. Trường SSE `id:` là con trỏ kết nối lại. JSON của từng sự kiện có `id` ổn định cho thao tác, `kind`, `state`, `label` và có thể kèm `group_id`, `progress` (0–100), `eta_seconds`. Mỗi lần cập nhật ghi tiếp vào cùng thông báo theo ID trong giao diện.
+
+| Luồng | ID | Trạng thái |
+| --- | --- | --- |
+| Upload ảnh, GT, model, thay upload và nhập từ đường dẫn | `upload:<id>`. Frontend gửi `X-Event-Id` gồm 32 ký tự hex; backend tạo ID nếu client không gửi ID hợp lệ. | `uploading` → `processing` → `done` / `failed`; `cancelled` nếu ngắt kết nối trong lúc nhận file. |
+| Job Benchmark | `job:<job_id>` | `queued` → `running` → `done` / `failed` / `cancelled`. Job đang chờ có thể hủy trực tiếp. |
+
+Middleware đo byte của multipart khi có Content-Length. Job tính % theo số ảnh và ước tính thời gian còn lại từ tốc độ trung bình đo được. Trạng thái mới ghi vào `api.log` với nguồn `backend_api.events`. Kho replay trong RAM giới hạn 256 bản cập nhật và 128 thao tác kết thúc, dành cho một Uvicorn worker. Khởi động lại sẽ mất lịch sử thông báo trong RAM; tình trạng job vẫn đọc từ `job.json`. Hủy request sau khi server đã bắt đầu convert không bảo đảm hoàn tác dữ liệu.
 
 Collection Bruno: `artifacts/prelabel-eval-api-bruno.zip`.
 
-## Cần xác nhận
+## Giới hạn đã biết
 
-1. `summary` / `report` / `error_report` được script ghi vào `cfg.output_dir` (thư mục job). `class_resolution.json` ghi vào `<stem>_output`. API đọc chỗ chính rồi fallback.
-2. Mọi class trong `classes` đều vắng mặt trong model → job `failed`, không chạy tiếp.
-3. Ảnh preview là `{stem}_compare{đuôi gốc}`, không luôn `.jpg`.
-4. `confusion_matrix` đang bị comment trong summary. `AP50` / `AP75` từng class trong metrics đang là `null`.
-5. `convert_to_yolo` bắt `images_dir` cả với COCO. COCO không link ảnh thì API truyền `Path(".")`.
-6. Không truyền `gt_geometry` vào pipeline, nên `summary.gt_geometry` là default `["rectangle"]` dù lúc upload đã lọc polygon/line.
-7. `map_backend` và `batch_size` còn trên dataclass, API cố ý không truyền.
-8. `preview_failed` dùng stderr, không dùng câu `Lỗi server` của 500 chung.
+- Bộ lọc `gt_geometry` áp dụng lúc convert upload. Job chạy trên GT đã chuẩn hóa thành box YOLO, vì vậy `summary.gt_geometry` dùng thiết lập pipeline và không phản ánh lựa chọn lọc ban đầu.
+- Đối chiếu `class_map` và bổ sung Δ cho các chỉ số còn thiếu đang chờ quyết định. Xem [API_PROPOSALS.md](audit/API_PROPOSALS.md).
 
-## Kiểm toán hiện trạng 2026-12-10
+## Kiểm thử và lịch sử
 
-Tên thư mục thực là `backend_api/`. OpenAPI xuất ở `audit/openapi.json` cho thấy `POST /jobs` hiện nhận `models: string[]`, `images_upload_id` bắt buộc và các ngưỡng, `device`, `framework`; schema không có `series_id`, `from_job_id`, `round_label`, `note`, hoặc `models[]` object. Vì `JobService.create` đọc `body.series_id`, ngay cả payload string đúng schema cũng không chạy được (F-01). Vì thế request/response hứa hẹn ở phần trên chưa phải hợp đồng hoạt động. `POST /jobs` khai báo 202 và service dự định trả 200 khi toàn reuse, nhưng nhánh reuse không thể tới qua schema hiện tại. `POST /series` nhận `name`, `description`, `images_upload_id`, `gt_upload_id` bắt buộc, `classes`, `skip_missing_gt`, bốn ngưỡng và `device`; route khai báo 201, không phải 200/202. `GET /series` trả `total/items` với mỗi item có `id`; `GET /series/{id}` trả `id`, `config`, `dataset`, `rounds`.
-
-`series_id` là ID series lưu tại `workspace/series/<id>.json`; `SeriesService.begin_round` tăng `last_round`, sau đó `commit_round` thêm bản ghi lượt (`backend_api/services/series_service.py:143-170`). `slot` mặc định A/B, còn `class_map` theo từng model được service định xử lý (`backend_api/services/job_service.py:128-205`). `from_job_id` được service định dùng kế thừa config, `{job_id}` trong `models[]` định tái sử dụng job đã done; hiện schema chặn cả hai (F-01). `/compare` nhận đúng một trong `job_ids`, `group_id`, `series_id`; `format=csv` hoặc JSON. So sánh theo `job_ids`/`group_id` kiểm tra fairness trong `CompareService`, còn `baseline` truyền qua route nhưng bị bỏ khi vào nhánh series (F-13). Các định nghĩa delta/round phía trên cần xem cùng finding này.
-
-**Workflow W1–W4:** W1 có route upload. W2/W4 hiện bị F-01/F-02 chặn; W3 còn bị thiếu giao diện tạo series (F-04) và baseline series (F-13). Các trang Reports/Workspace bị F-03 và F-05. Không coi đây là quy trình đã triển khai xong.
-
-## Vấn đề đã biết
-
-Xem F-01 đến F-05, F-13 trong `audit/AUDIT_REPORT.md`. `api_docs/` được nhắc ở trên nhưng không tồn tại; tài liệu này và OpenAPI là nguồn tham chiếu trong lần kiểm toán này.
-
-## Changelog
-
-- 2026-12-10: Thêm phần hiện trạng request/response, series/round/slot, compare và workflow để tách các cam kết cũ khỏi hợp đồng runtime đã xuất.
-
-## Cập nhật sau sửa 2026-12-10
-
-Các nhận định F-01, F-02 và F-13 phía trên mô tả trạng thái trước sửa. Schema và router job hiện hỗ trợ request series/reuse, detail/result/logs/images/files/cancel; compare theo group và series trả 200 với baseline `first`/`previous`. Kiểm thử ASGI cô lập đã chạy một job không GT, hai lượt A/B với hai model thật và xác nhận model sai không làm tăng `last_round`.
+- 2026-12-10: Khôi phục schema job cho lượt chạy, slot, reuse và route job detail/result/logs/preview. Kiểm thử ASGI đã xác nhận một job không GT và hai lượt A/B chạy nối tiếp.
+- 2026-12-11: Cập nhật multipart, bỏ bản ZIP trung gian và chỉ giữ GT chuẩn hóa sau chuyển đổi. `api.log` ghi thời gian nhận và phân tích multipart (gồm cả việc ghi file tạm), ghi/giải nén, chuyển GT, tính hash và ghi metadata ở các luồng đã đo.
+- Kiểm thử lần gần nhất: 2.000 file lẻ được chấp nhận, bốn ca kiểm thử upload GT/ZIP và chín ca metrics đạt. Xem [chẩn đoán upload](audit/UPLOAD_DIAGNOSIS.md), [bảng nghiệm thu](audit/CHANGES.md) và [đề xuất API](audit/API_PROPOSALS.md). Báo cáo cũ trong `audit/AUDIT_REPORT.md` mô tả trạng thái trước các bản sửa.

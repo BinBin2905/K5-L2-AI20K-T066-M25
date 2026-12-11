@@ -401,3 +401,6 @@ html.theme-switching *::after {
     transition-duration: 0.01ms !important;
   }
 }
+.app-layout[data-nav-position="right"] { flex-direction: row-reverse; }
+.app-layout[data-nav-position="top"] { flex-direction: column; }
+.app-layout[data-nav-position="bottom"] { flex-direction: column-reverse; }

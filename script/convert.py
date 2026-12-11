@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from os.path import normcase
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -130,13 +131,18 @@ def load_yolo(gt_dir, images_dir, classes_file, categories):
     coco["categories"] = _cats(categories)
     next_img = next_ann = 1
     skipped = defaultdict(int)
+    labels_by_name = None
     for ip in sorted(p for p in images_dir.rglob("*") if p.suffix.lower() in IMG_EXTS):
         try: rel = ip.relative_to(images_dir)
         except ValueError: rel = Path(ip.name)
         lp = (gt_dir / rel).with_suffix(".txt")
         if not lp.exists(): lp = gt_dir / (ip.stem + ".txt")
         if not lp.exists():
-            matches = list(gt_dir.rglob(ip.stem + ".txt"))
+            if labels_by_name is None:
+                labels_by_name = defaultdict(list)
+                for label in gt_dir.rglob("*.txt"):
+                    labels_by_name[normcase(label.name)].append(label)
+            matches = labels_by_name[normcase(ip.with_suffix(".txt").name)]
             if len(matches) == 1: lp = matches[0]
         try: w, h = _read_image_size(ip)
         except ValueError:

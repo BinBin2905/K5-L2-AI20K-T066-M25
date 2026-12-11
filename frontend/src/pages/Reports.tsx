@@ -1,3 +1,5 @@
+import { SeriesResults } from "../components/SeriesResults";
+import { labels } from "../content/labels";
 // Reports: tab Series + tab Jobs.
 import { useState, type ReactNode } from "react";
 import {
@@ -92,11 +94,11 @@ function SeriesTab() {
   return (
     <div className="space-y-5">
       <Card
-        title="Series"
+        title={labels.benchmark}
         icon="layers"
         tone="accent-2"
-        subtitle="Mỗi series gom nhiều lượt chạy trên cùng dữ liệu"
-        right={<Badge tone="muted">{items.length} series</Badge>}
+        subtitle="Mỗi Benchmark gom các Series trên cùng bộ dữ liệu"
+        right={<Badge tone="muted">{items.length} {labels.benchmark}</Badge>}
       >
         {list.error && <div className="mb-4"><ErrorBanner error={list.error} /></div>}
         {list.isLoading && <div className="skeleton h-24" />}
@@ -154,7 +156,7 @@ function SeriesTab() {
           key={id}
           title={
             <span className="flex items-center gap-2">
-              Series
+              {labels.benchmark}
               <span className="font-mono text-[12px] font-normal text-muted">
                 {id}
               </span>
@@ -255,6 +257,7 @@ function SeriesTab() {
               </div>
             </div>
           )}
+          {id && <SeriesResults key={id} benchmarkId={id} />}
           {compare.error && <ErrorBanner error={compare.error} />}
           {compare.isLoading && <div className="skeleton h-32" />}
           {compare.data && (
@@ -268,7 +271,7 @@ function SeriesTab() {
                       <TR key={`${round.round}-${slot}`}>
                         <TD className="font-mono">#{round.round}</TD>
                         <TD><Badge tone="muted">{slot}</Badge></TD>
-                        <TD className="font-mono !text-fg">{job.model}</TD>
+                        <TD className="font-mono !text-fg">{typeof job.model === "string" ? job.model : job.model.name}</TD>
                         <TD><Badge tone={statusTone(job.job_status)} dot>{job.job_status}</Badge></TD>
                         <TD className="text-right font-mono !text-fg">{fmt(job.mAP, 4)}</TD>
                         <TD className={`text-right font-mono ${deltaClassFor("mAP", d)}`}>
@@ -480,7 +483,7 @@ function JobsTab() {
 export default function ReportsPage() {
   const [tab, setTab] = useState<"series" | "jobs">("series");
   const tabs = [
-    { id: "series" as const, label: "Series", icon: "layers" as const },
+    { id: "series" as const, label: labels.benchmark, icon: "layers" as const },
     { id: "jobs" as const, label: "Jobs", icon: "terminal" as const },
   ];
   return (
