@@ -778,7 +778,6 @@ export default function LibraryPage() {
     <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         step="Bước 01 · Dữ liệu"
-        icon="library"
         title="Library"
         description="Quản lý bộ ảnh, nhãn ground-truth và trọng số model — nguồn dữ liệu cho mọi lượt benchmark."
       />

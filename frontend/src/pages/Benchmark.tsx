@@ -356,7 +356,6 @@ export default function BenchmarkPage() {
     <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         step="Bước 02 · Đánh giá"
-        icon="benchmark"
         title="Benchmark"
         description="Chạy 1–2 model trên cùng một bộ dữ liệu, theo dõi tiến trình theo thời gian thực và so sánh kết quả cạnh nhau."
       />
@@ -615,7 +614,7 @@ export default function BenchmarkPage() {
               </div>
 
               {/* Thanh hành động */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-surface-2/40 px-5 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-[22px] border-t border-border/70 bg-surface-2/40 px-5 py-3.5">
                 <div className="min-w-0 text-xs">
                   {!canRun ? (
                     <HintText tone="warn">

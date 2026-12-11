@@ -468,7 +468,6 @@ export default function WorkspacePage() {
     <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         step="Bước 03 · Đánh giá"
-        icon="workspace"
         title="Workspace"
         description="Duyệt nhãn dự đoán trên từng ảnh: so với GT, chấp nhận hoặc loại box, chỉnh khung và xuất file YOLO."
       />

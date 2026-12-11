@@ -2,6 +2,8 @@
 import { useSyncExternalStore } from "react";
 
 export type ThemeId =
+  | "noir"
+  | "frost"
   | "graphite"
   | "midnight"
   | "aubergine"
@@ -21,6 +23,13 @@ export const THEMES: {
   hint: string;
   swatch: { bg: string; surface: string; a1: string; a2: string; a3: string };
 }[] = [
+  {
+    id: "noir",
+    mode: "dark",
+    name: "Noir",
+    hint: "Đen tuyền · đơn sắc",
+    swatch: { bg: "#050506", surface: "#151518", a1: "#f4f4f2", a2: "#96b8dc", a3: "#d6ba96" },
+  },
   {
     id: "graphite",
     mode: "dark",
@@ -55,6 +64,13 @@ export const THEMES: {
     name: "Hổ phách",
     hint: "Ấm · cà phê",
     swatch: { bg: "#100c0a", surface: "#1f1915", a1: "#fbbf70", a2: "#7dd3c0", a3: "#f48f78" },
+  },
+  {
+    id: "frost",
+    mode: "light",
+    name: "Frost",
+    hint: "Trắng sương · đơn sắc",
+    swatch: { bg: "#f3f3f1", surface: "#ffffff", a1: "#121214", a2: "#2e62a0", a3: "#96622c" },
   },
   {
     id: "paper",
@@ -93,7 +109,9 @@ export const THEMES: {
   },
 ];
 
-const KEY = "ui:theme";
+// v2: đổi key khi ra giao diện Noir để mọi người thấy theme mặc định mới một lần.
+const KEY = "ui:theme:v2";
+const DEFAULT_THEME: ThemeId = "noir";
 const listeners = new Set<() => void>();
 
 function read(): ThemeId {
@@ -103,10 +121,10 @@ function read(): ThemeId {
   } catch {
     /* noop */
   }
-  return "graphite";
+  return DEFAULT_THEME;
 }
 
-let current: ThemeId = typeof window === "undefined" ? "graphite" : read();
+let current: ThemeId = typeof window === "undefined" ? DEFAULT_THEME : read();
 
 /** Gọi 1 lần trước khi render để không bị nháy màu. */
 export function initTheme() {

@@ -13,7 +13,7 @@ export function ProgressBar({
   return (
     <div>
       <div
-        className="h-1.5 overflow-hidden rounded-full bg-surface-3"
+        className="h-1.5 overflow-hidden rounded-full bg-fg/[0.08]"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -26,7 +26,7 @@ export function ProgressBar({
           style={{
             width: `${clamped}%`,
             backgroundImage: active
-              ? "linear-gradient(135deg, rgb(255 255 255 / 0.22) 25%, transparent 25%, transparent 50%, rgb(255 255 255 / 0.22) 50%, rgb(255 255 255 / 0.22) 75%, transparent 75%)"
+              ? "linear-gradient(135deg, rgb(var(--accent-fg) / 0.16) 25%, transparent 25%, transparent 50%, rgb(var(--accent-fg) / 0.16) 50%, rgb(var(--accent-fg) / 0.16) 75%, transparent 75%)"
               : undefined,
             backgroundSize: active ? "16px 16px" : undefined,
           }}

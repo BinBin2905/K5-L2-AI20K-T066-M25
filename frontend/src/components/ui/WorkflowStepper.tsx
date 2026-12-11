@@ -27,8 +27,8 @@ export function WorkflowStepper() {
   ).length;
 
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-card">
-      <div className="flex items-center justify-between border-b border-border px-5 py-2.5">
+    <div className="overflow-hidden rounded-[22px] border border-border/80 bg-surface/[0.88] shadow-card">
+      <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
         <span className="eyebrow">Tiến độ quy trình</span>
         <span className="font-mono text-[11px] text-muted">
           <span className="text-fg-dim">{doneCount}</span>/{WORKFLOW_STEPS.length} hoàn tất
@@ -59,7 +59,7 @@ export function WorkflowStepper() {
             <div
               className={`relative h-full px-5 py-4 transition-colors ${
                 isCurrent ? "bg-accent/[0.04]" : ""
-              } ${s.link ? "group-hover:bg-surface-2/60" : ""}`}
+              } ${s.link ? "group-hover:bg-fg/[0.03]" : ""}`}
             >
               {isCurrent && (
                 <span className="absolute inset-x-0 top-0 h-[2px] bg-accent" />
@@ -102,7 +102,7 @@ export function WorkflowStepper() {
           return (
             <li
               key={i}
-              className={`border-border ${!isLast ? "border-b md:border-b-0 md:border-r" : ""}`}
+              className={`border-border/70 ${!isLast ? "border-b md:border-b-0 md:border-r" : ""}`}
             >
               {s.link ? (
                 <Link to={s.link} className="group block h-full">

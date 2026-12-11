@@ -26,9 +26,9 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="relative overflow-hidden rounded-lg border border-danger/25 bg-danger/[0.06] py-3 pl-4 pr-3 text-[13px] animate-fade-in"
+      className="relative overflow-hidden rounded-2xl border border-danger/25 bg-danger/[0.06] py-3.5 pl-5 pr-3.5 text-[13px] animate-fade-in"
     >
-      <span className="absolute inset-y-0 left-0 w-[3px] bg-danger/80" />
+      <span className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-danger/80" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 gap-2.5">
           <Icon name="alert" size={16} className="mt-0.5 text-danger" />
@@ -72,7 +72,7 @@ export function ErrorBanner({
         </ul>
       )}
       {diffRows.length > 0 && (
-        <div className="ml-[26px] mt-3 overflow-auto rounded-md border border-danger/20">
+        <div className="ml-[26px] mt-3 overflow-auto rounded-xl border border-danger/20">
           <table className="w-full text-xs">
             <thead className="bg-danger/[0.08] text-fg-dim">
               <tr>

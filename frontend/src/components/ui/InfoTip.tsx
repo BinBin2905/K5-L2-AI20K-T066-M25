@@ -52,8 +52,8 @@ export function InfoTip({
         aria-label={label}
         className={`inline-flex h-[15px] w-[15px] items-center justify-center rounded-full border font-mono text-[9px] font-semibold leading-none transition-colors ${
           visible
-            ? "border-accent/60 bg-accent/10 text-accent"
-            : "border-border-strong text-muted hover:border-accent/50 hover:text-accent"
+            ? "border-fg/50 bg-fg/10 text-fg"
+            : "border-border-strong text-muted hover:border-fg/40 hover:text-fg"
         }`}
         onFocus={() => setHovered(true)}
         onBlur={() => setHovered(false)}
@@ -69,7 +69,7 @@ export function InfoTip({
         <div
           id={id}
           role="tooltip"
-          className="absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 animate-fade-in rounded-lg border border-border-strong bg-surface-2 p-3 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-fg shadow-pop"
+          className="absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 animate-fade-in rounded-2xl border border-fg/[0.12] bg-surface-2 p-3.5 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-fg shadow-pop"
         >
           <span className="absolute -top-[5px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-l border-t border-border-strong bg-surface-2" />
           <dl className="relative space-y-1.5">

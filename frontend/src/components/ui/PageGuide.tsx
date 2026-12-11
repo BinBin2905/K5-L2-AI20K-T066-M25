@@ -27,12 +27,12 @@ export function PageGuide({ pageId }: { pageId: keyof typeof PAGE_GUIDES }) {
   const g = PAGE_GUIDES[pageId];
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface/60">
+    <div className="overflow-hidden rounded-[22px] border border-border/80 bg-surface/80">
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="group flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2/60"
+        className="group flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors duration-300 hover:bg-fg/[0.03]"
       >
         <span className="flex items-center gap-2 text-[13px] font-medium text-fg-dim">
           <Icon name="info" size={15} className="text-accent-2" />
@@ -56,11 +56,11 @@ export function PageGuide({ pageId }: { pageId: keyof typeof PAGE_GUIDES }) {
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="border-t border-border px-4 pb-4 pt-3">
+          <div className="border-t border-border/70 px-5 pb-5 pt-4">
             <ol className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
               {g.steps.map((s, i) => (
                 <li key={i} className="flex gap-2.5 text-[13px] leading-snug">
-                  <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-md border border-border-strong bg-surface-2 font-mono text-[10.5px] text-fg-dim">
+                  <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full border border-fg/15 bg-fg/[0.04] font-mono text-[10.5px] text-fg-dim">
                     {i + 1}
                   </span>
                   <span className="text-fg-dim">{s}</span>

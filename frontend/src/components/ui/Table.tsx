@@ -10,7 +10,7 @@ export function Table({
 }) {
   return (
     <div
-      className={`overflow-auto rounded-lg border border-border bg-surface-2/20 ${className}`}
+      className={`overflow-auto rounded-2xl border border-border/80 bg-surface-2/20 ${className}`}
     >
       <table className="w-full border-collapse text-[12.5px]">{children}</table>
     </div>
@@ -18,7 +18,7 @@ export function Table({
 }
 export function THead({ children }: { children: React.ReactNode }) {
   return (
-    <thead className="sticky top-0 z-[1] bg-surface-2 text-[11px] uppercase tracking-[0.06em] text-muted [&_tr]:border-b [&_tr]:border-border">
+    <thead className="sticky top-0 z-[1] bg-surface-2 text-[10.5px] uppercase tracking-[0.1em] text-muted [&_tr]:border-b [&_tr]:border-border">
       {children}
     </thead>
   );
@@ -32,7 +32,7 @@ export function TR({
 }) {
   return (
     <tr
-      className={`border-b border-border/70 transition-colors last:border-b-0 [tbody_&]:hover:bg-surface-3/40 ${className}`}
+      className={`border-b border-border/70 transition-colors last:border-b-0 [tbody_&]:hover:bg-fg/[0.03] ${className}`}
     >
       {children}
     </tr>
@@ -47,7 +47,7 @@ export function TH({
 }) {
   return (
     <th
-      className={`whitespace-nowrap px-3 py-2 text-left font-medium ${className}`}
+      className={`whitespace-nowrap px-3.5 py-2.5 text-left font-medium ${className}`}
     >
       {children}
     </th>
@@ -61,7 +61,7 @@ export function TD({
   className?: string;
 }) {
   return (
-    <td className={`px-3 py-2 align-middle text-fg-dim ${className}`}>
+    <td className={`px-3.5 py-2.5 align-middle text-fg-dim ${className}`}>
       {children}
     </td>
   );

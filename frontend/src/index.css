@@ -1,4 +1,6 @@
-/* Global theme — "lab console": than chì ấm, một màu nhấn xanh chanh, số liệu dạng mono. */
+/* Global theme — "Noir": đen đơn sắc, khói mờ chuyển động chậm, chữ mảnh; số liệu dạng mono.
+   Lấy cảm hứng từ phong cách portfolio tối giản: nền đen, ánh sáng trắng mềm, bo góc lớn. */
+@import "@fontsource/be-vietnam-pro/300.css";
 @import "@fontsource/be-vietnam-pro/400.css";
 @import "@fontsource/be-vietnam-pro/500.css";
 @import "@fontsource/be-vietnam-pro/600.css";
@@ -10,9 +12,54 @@
 @tailwind utilities;
 
 /* Token màu ở dạng kênh RGB để Tailwind ghép được alpha.
-   5 bộ giao diện — mỗi bộ: nền + 3 màu nhấn phối hợp (accent, accent-2, accent-3).
+   Mỗi bộ: nền + 3 màu nhấn phối hợp (accent, accent-2, accent-3).
    Đổi bằng thuộc tính data-theme trên <html> (xem src/lib/theme.ts). */
+
+/* ===== Hiệu ứng nền tảng (mặc định cho theme TỐI) ===== */
+:root {
+  --grid-dot: 255 255 255 / 0.035;
+  --field-inset: inset 0 1px 0 rgb(0 0 0 / 0.25);
+  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.045) inset, 0 24px 48px -28px rgb(0 0 0 / 0.9);
+  --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 32px 64px -20px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(var(--border));
+  /* Màu khói nền: theo màu chữ của theme → trắng trên nền tối, đen nhạt trên nền sáng */
+  --smoke: var(--fg);
+  --smoke-alpha: 1;
+  --grain-opacity: 0.06;
+  color-scheme: dark;
+}
+
+/* ===== Noir (mặc định) — đen tuyền · trắng, đơn sắc ===== */
 :root,
+[data-theme="noir"] {
+  --bg: 5 5 6;
+  --surface: 14 14 16;
+  --surface-2: 21 21 24;
+  --surface-3: 31 31 35;
+  --border: 38 38 43;
+  --border-strong: 58 58 64;
+  --muted: 140 140 148;
+  --fg: 244 244 242;
+  --fg-dim: 196 196 200;
+  --accent: 244 244 242;
+  --accent-fg: 8 8 9;
+  --accent-2: 150 184 220;
+  --accent-3: 214 186 150;
+  --danger: 248 113 113;
+  --warn: 236 186 92;
+  --ok: 112 214 160;
+}
+
+/* Màu trạng thái gốc của 5 theme tối có màu */
+[data-theme="graphite"],
+[data-theme="midnight"],
+[data-theme="aubergine"],
+[data-theme="forest"],
+[data-theme="ember"] {
+  --danger: 255 99 99;
+  --warn: 242 177 58;
+  --ok: 61 214 140;
+}
+
 [data-theme="graphite"] {
   /* Than chì · chanh — trung tính, kỹ thuật */
   --bg: 11 12 14;
@@ -28,17 +75,6 @@
   --accent-fg: 14 17 6;
   --accent-2: 92 200 224;
   --accent-3: 167 139 250;
-  --danger: 255 99 99;
-  --warn: 242 177 58;
-  --ok: 61 214 140;
-
-  /* hiệu ứng phụ thuộc nền tối/sáng */
-  --grid-dot: 255 255 255 / 0.035;
-  --field-inset: inset 0 1px 0 rgb(0 0 0 / 0.25);
-  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px 0 rgb(0 0 0 / 0.35);
-  --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(var(--border));
-
-  color-scheme: dark;
 }
 
 [data-theme="midnight"] {
@@ -109,7 +145,8 @@
   --accent-3: 244 143 120;
 }
 
-/* ===== 5 giao diện SÁNG — nền trắng/kem, cam làm chủ đạo ===== */
+/* ===== Giao diện SÁNG ===== */
+[data-theme="frost"],
 [data-theme="paper"],
 [data-theme="cream"],
 [data-theme="porcelain"],
@@ -123,10 +160,29 @@
 
   --grid-dot: 30 20 10 / 0.06;
   --field-inset: inset 0 1px 1px rgb(30 20 10 / 0.04);
-  --shadow-card: 0 1px 2px 0 rgb(40 25 10 / 0.05), 0 1px 1px 0 rgb(40 25 10 / 0.03);
-  --shadow-pop: 0 20px 40px -12px rgb(40 25 10 / 0.18), 0 4px 10px -4px rgb(40 25 10 / 0.08), 0 0 0 1px rgb(var(--border));
+  --shadow-card: 0 1px 2px 0 rgb(20 20 20 / 0.04), 0 18px 40px -28px rgb(20 20 20 / 0.25);
+  --shadow-pop: 0 24px 48px -16px rgb(20 20 20 / 0.2), 0 4px 10px -4px rgb(20 20 20 / 0.08), 0 0 0 1px rgb(var(--border));
+  --smoke-alpha: 0.5;
+  --grain-opacity: 0.045;
 
   color-scheme: light;
+}
+
+[data-theme="frost"] {
+  /* Trắng sương · đen — đơn sắc sáng */
+  --bg: 243 243 241;
+  --surface: 255 255 255;
+  --surface-2: 247 247 245;
+  --surface-3: 236 236 233;
+  --border: 226 226 222;
+  --border-strong: 205 205 200;
+  --muted: 110 110 116;
+  --fg: 18 18 20;
+  --fg-dim: 62 62 68;
+  --accent: 18 18 20;
+  --accent-fg: 250 250 248;
+  --accent-2: 46 98 160;
+  --accent-3: 150 98 44;
 }
 
 [data-theme="paper"] {
@@ -225,7 +281,10 @@ html.theme-switching *::after {
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
+  }
+  html {
+    scroll-padding-top: 96px;
   }
   body {
     @apply bg-bg font-sans text-[13px] text-fg antialiased;
@@ -250,9 +309,9 @@ html.theme-switching *::after {
   }
 
   :focus-visible {
-    outline: 2px solid rgb(var(--accent) / 0.7);
+    outline: 2px solid rgb(var(--accent) / 0.6);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 
   input[type="checkbox"],
@@ -268,11 +327,11 @@ html.theme-switching *::after {
     @apply text-xs text-muted;
   }
   input[type="file"]::file-selector-button {
-    @apply mr-3 cursor-pointer rounded-md border border-border-strong bg-surface-3 px-3 py-1.5 text-xs font-medium text-fg transition-colors;
+    @apply mr-3 cursor-pointer rounded-full border border-border-strong bg-surface-3 px-3.5 py-1.5 text-xs font-medium text-fg transition-colors duration-200;
     font-family: inherit;
   }
   input[type="file"]::file-selector-button:hover {
-    @apply border-accent/50 bg-surface-2;
+    @apply border-fg/30 bg-surface-2;
   }
   input[type="file"]:disabled::file-selector-button {
     @apply cursor-not-allowed opacity-50;
@@ -312,14 +371,14 @@ html.theme-switching *::after {
   /* Ô nhập/select/textarea dùng chung */
   .field {
     box-shadow: var(--field-inset);
-    @apply rounded-md border border-border-strong/80 bg-surface-2 px-2.5 py-1.5 text-[13px] text-fg outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70;
+    @apply rounded-xl border border-border-strong/70 bg-surface-2/70 px-3 py-1.5 text-[13px] text-fg outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:text-muted/70;
   }
   .field:hover:not(:disabled) {
-    @apply border-muted/60;
+    @apply border-muted/50;
   }
   .field:focus,
   .field:focus-visible {
-    @apply border-accent/60 bg-surface-3/40 shadow-glow;
+    @apply border-fg/35 bg-surface-2 shadow-glow;
     outline: none;
   }
   .field:disabled {
@@ -327,9 +386,9 @@ html.theme-switching *::after {
   }
   select.field {
     @apply cursor-pointer appearance-none pr-8;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23868c96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238c8c94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.6rem center;
+    background-position: right 0.7rem center;
   }
   select.field option {
     @apply bg-surface-2 text-fg;
@@ -337,7 +396,7 @@ html.theme-switching *::after {
 
   /* Nhãn nhỏ viết hoa — dùng cho tiêu đề nhóm */
   .eyebrow {
-    @apply font-sans text-[10.5px] font-semibold uppercase leading-4 tracking-[0.12em] text-muted;
+    @apply font-sans text-[10.5px] font-semibold uppercase leading-4 tracking-[0.14em] text-muted;
   }
 
   /* Nhãn ô form */
@@ -346,7 +405,7 @@ html.theme-switching *::after {
   }
 
   .skeleton {
-    @apply rounded-lg animate-shimmer;
+    @apply rounded-2xl animate-shimmer;
     background-image: linear-gradient(
       90deg,
       rgb(var(--surface-2)) 0%,
@@ -358,19 +417,78 @@ html.theme-switching *::after {
 
   /* Vùng thả file */
   .dropzone {
-    @apply relative flex flex-col gap-2 rounded-lg border border-dashed border-border-strong bg-surface-2/40 p-4 transition-colors duration-200;
+    @apply relative flex flex-col gap-2 rounded-2xl border border-dashed border-border-strong bg-surface-2/40 p-4 transition-colors duration-300;
   }
   .dropzone:hover {
-    @apply border-accent/50 bg-accent/[0.03];
+    @apply border-fg/30 bg-fg/[0.025];
   }
 
   .link {
     @apply font-medium text-accent underline decoration-accent/30 underline-offset-[3px] transition-colors hover:decoration-accent;
   }
+
+  /* Viên "pill" nhỏ kiểu nhãn hero: chấm sáng + chữ */
+  .pill {
+    @apply inline-flex h-8 items-center gap-2 rounded-full border border-fg/[0.12] bg-surface/50 px-3.5 text-xs font-medium text-fg-dim backdrop-blur-md;
+    box-shadow: inset 0 1px 0 rgb(var(--fg) / 0.06);
+  }
+
+  /* Vệt sáng lướt qua nút khi hover */
+  .btn-sheen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 30%,
+      rgb(var(--fg) / 0.16) 48%,
+      rgb(var(--fg) / 0.04) 56%,
+      transparent 70%
+    );
+    transform: translateX(-110%);
+    transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .btn-sheen:hover::after {
+    transform: translateX(110%);
+  }
+
+  /* Đốm sáng theo con trỏ trên card (biến --mx/--my do JS đặt) */
+  .spotlight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      520px circle at var(--mx, 50%) var(--my, 0%),
+      rgb(var(--fg) / 0.045),
+      transparent 45%
+    );
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  .spotlight:hover::before {
+    opacity: 1;
+  }
+
+  /* Hiện dần khi cuộn tới (Card gắn class bằng IntersectionObserver) */
+  .reveal {
+    opacity: 0;
+    transform: translateY(22px);
+    transition:
+      opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .reveal.reveal-in {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @layer utilities {
-  /* Lưới chấm rất nhạt cho nền vùng nội dung */
+  /* Lưới chấm rất nhạt (giữ lại cho chỗ nào cần) */
   .bg-grid {
     background-image: radial-gradient(
       rgb(var(--grid-dot)) 1px,
@@ -381,15 +499,27 @@ html.theme-switching *::after {
   .text-balance {
     text-wrap: balance;
   }
+  /* Chữ tiêu đề lớn: trắng chuyển nhẹ xuống xám */
+  .text-sheen {
+    background-image: linear-gradient(180deg, rgb(var(--fg)) 30%, rgb(var(--fg) / 0.55) 120%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  /* Hạt nhiễu phủ toàn màn để nền khói bớt "phẳng" */
+  .bg-grain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+  }
   /* Cascade xuất hiện cho các khối con trực tiếp */
   .stagger > * {
     @apply animate-fade-up;
   }
-  .stagger > *:nth-child(2) { animation-delay: 40ms; }
-  .stagger > *:nth-child(3) { animation-delay: 80ms; }
-  .stagger > *:nth-child(4) { animation-delay: 120ms; }
-  .stagger > *:nth-child(5) { animation-delay: 160ms; }
-  .stagger > *:nth-child(n + 6) { animation-delay: 200ms; }
+  .stagger > *:nth-child(2) { animation-delay: 60ms; }
+  .stagger > *:nth-child(3) { animation-delay: 120ms; }
+  .stagger > *:nth-child(4) { animation-delay: 180ms; }
+  .stagger > *:nth-child(5) { animation-delay: 240ms; }
+  .stagger > *:nth-child(n + 6) { animation-delay: 300ms; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -399,5 +529,9 @@ html.theme-switching *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
   }
 }

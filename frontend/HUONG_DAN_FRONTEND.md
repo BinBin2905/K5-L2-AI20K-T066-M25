@@ -93,7 +93,7 @@ Thanh trên cùng hiển thị **đúng những gì backend trả về** ở `/h
 
 Theme đang chọn được lưu trong trình duyệt. Bấm nút **Giao diện** ở góc trên bên phải để đổi lại, hoặc mở DevTools → Console:
 ```js
-localStorage.removeItem("ui:theme"); location.reload();
+localStorage.removeItem("ui:theme:v2"); location.reload();
 ```
 
 ### 4.7. Git báo sửa cả file dù chỉ đổi vài dòng
@@ -113,11 +113,16 @@ npm run gen:types
 
 **Không đổi:** route, logic gọi API (`src/api/`), hooks (`src/hooks/`), dữ liệu gửi lên backend. → Backend không cần sửa gì.
 
-**Đổi giao diện:**
-- Hệ màu & font mới (Be Vietnam Pro cho chữ, JetBrains Mono cho số liệu) — tự host qua npm, **không cần mạng** khi chạy.
-- **Nút "Giao diện"** (góc trên phải): 10 bộ màu — 5 tối, 5 sáng (trắng/kem + cam). Tự lưu lựa chọn.
-- Card có màu nhấn, icon SVG, hiệu ứng chuyển trang/modal mượt (tự tắt nếu máy bật "giảm chuyển động").
+**Đổi giao diện (bản "Noir" — tối giản đen/trắng, nền khói động):**
+- Theme mặc định mới **Noir** (đen đơn sắc) và bản sáng **Frost**; 10 bộ màu cũ vẫn còn trong nút **Giao diện**. Tự lưu lựa chọn (key `ui:theme:v2`, nên lần đầu mở bản mới sẽ thấy Noir).
+- Sidebar trái được thay bằng **thanh điều hướng nổi** ở trên, xếp theo thứ tự quy trình: Library → Benchmark → Workspace → Reports. Màn hẹp (< 1024px) có thêm một hàng menu bên dưới.
+- Nền **khói động**: khối sáng mờ trôi chậm, dải sáng cong có đốm sáng chạy dọc, nghiêng nhẹ theo chuột, phủ hạt nhiễu (`SmokeBackdrop.tsx`).
+- Đầu mỗi trang là **hero**: nhãn bước, tiêu đề lớn hiện dần, dòng "Cuộn xuống" (bấm biểu tượng chuột để cuộn tới nội dung).
+- Nút bo tròn: nút chính có chữ cuộn lên + quầng sáng khi hover, nút phụ có vệt sáng lướt qua, nhấn thì co nhẹ.
+- Card bo góc lớn, có đốm sáng theo con trỏ và hiện dần khi cuộn tới. Mọi hiệu ứng tự tắt nếu máy bật "giảm chuyển động".
+- Endpoint API chuyển xuống chân trang.
 - Biểu đồ đổi màu theo theme; model **A luôn xanh dương, B luôn cam** để dễ so sánh.
+- Sửa lỗi: modal (vd. "Upload model") có lúc hiện lệch khỏi màn hình do hiệu ứng xuất hiện giữ `transform` — nay modal render qua portal và hiệu ứng dùng fill `backwards`.
 - Sửa lỗi hiển thị nhỏ: bảng lệch cột (Library, Reports), cảnh báo `.pt` bị lặp, thanh upload đứng 0%, chú thích biểu đồ đè trục X.
 
 **File mới đáng chú ý:**
@@ -127,8 +132,11 @@ npm run gen:types
 | `src/lib/theme.ts` | Danh sách theme, lưu/đổi theme, hook `useTheme()` |
 | `src/components/ui/ThemePicker.tsx` | Nút & bảng chọn giao diện |
 | `src/components/ui/Icon.tsx` | Bộ icon SVG dùng chung |
-| `src/components/ui/PageHeader.tsx` | Tiêu đề đầu mỗi trang |
-| `src/index.css` | Biến màu của 10 theme + style dùng chung (`.field`, `.eyebrow`, …) |
+| `src/components/ui/PageHeader.tsx` | Hero đầu mỗi trang (nhãn bước, tiêu đề, gợi ý cuộn) |
+| `src/components/ui/Topbar.tsx` | Thanh điều hướng nổi + trạng thái backend + nút Hướng dẫn |
+| `src/components/ui/SmokeBackdrop.tsx` | Nền khói động phía sau toàn app |
+| `src/components/ui/Footer.tsx`, `BrandMark.tsx` | Chân trang (endpoint API) và logo |
+| `src/index.css` | Biến màu của 12 theme + style dùng chung (`.field`, `.eyebrow`, `.pill`, `.btn-sheen`, …) |
 
 ---
 

@@ -487,18 +487,17 @@ export default function ReportsPage() {
     <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
         step="Bước 04 · Báo cáo"
-        icon="reports"
         title="Reports"
         description="Theo dõi các series qua từng lượt, xem lịch sử job, so sánh và xuất CSV để báo cáo."
         right={
           <div
             role="tablist"
             aria-label="Chọn loại báo cáo"
-            className="relative inline-flex rounded-lg border border-border bg-surface p-1 shadow-card"
+            className="relative inline-flex rounded-full border border-fg/10 bg-surface/60 p-1 shadow-card backdrop-blur-md"
           >
             {/* nền trượt dưới tab đang chọn */}
             <span
-              className="absolute bottom-1 top-1 w-[calc(50%-4px)] rounded-md bg-surface-3 shadow-[inset_0_0_0_1px_rgb(var(--border-strong)),0_1px_2px_rgb(0_0_0/0.4)] transition-transform duration-300 ease-out-expo"
+              className="absolute bottom-1 top-1 w-[calc(50%-4px)] rounded-full bg-fg/[0.08] shadow-[inset_0_0_0_1px_rgb(var(--fg)/0.12),inset_0_1px_0_rgb(var(--fg)/0.08)] transition-transform duration-500 ease-out-expo"
               style={{ transform: tab === "jobs" ? "translateX(100%)" : "none" }}
             />
             {tabs.map((t) => (
@@ -508,7 +507,7 @@ export default function ReportsPage() {
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={`relative z-[1] inline-flex h-8 w-28 items-center justify-center gap-1.5 rounded-md text-[13px] font-medium transition-colors ${
+                className={`relative z-[1] inline-flex h-9 w-28 items-center justify-center gap-1.5 rounded-full text-[13px] font-medium transition-colors duration-300 ${
                   tab === t.id ? "text-fg" : "text-muted hover:text-fg-dim"
                 }`}
               >

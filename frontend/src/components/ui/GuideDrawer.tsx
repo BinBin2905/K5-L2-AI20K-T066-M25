@@ -29,25 +29,25 @@ export function GuideDrawer({
   return (
     <div className="fixed inset-0 z-50 flex">
       <div
-        className="flex-1 bg-black/55 backdrop-blur-[2px] animate-fade-in"
+        className="flex-1 bg-black/55 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Hướng dẫn"
-        className="h-full w-full max-w-md overflow-auto border-l border-border-strong bg-surface shadow-pop animate-slide-in-right"
+        className="m-2 h-[calc(100%-1rem)] w-full max-w-md overflow-auto rounded-[24px] border border-fg/[0.12] bg-surface/95 shadow-pop backdrop-blur-xl animate-slide-in-right"
       >
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface/90 px-5 py-4 backdrop-blur">
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border/70 bg-surface/85 px-5 py-4 backdrop-blur-xl">
           <div>
             <div className="eyebrow">Tài liệu</div>
-            <h3 className="mt-0.5 text-[15px] font-semibold">Hướng dẫn</h3>
+            <h3 className="mt-0.5 text-[20px] font-light tracking-[-0.03em]">Hướng dẫn</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng hướng dẫn"
-            className="grid h-8 w-8 place-items-center rounded-md text-muted transition-colors hover:bg-surface-3 hover:text-fg"
+            className="grid h-8 w-8 place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-300 hover:rotate-90 hover:bg-fg/[0.08] hover:text-fg"
           >
             <Icon name="x" size={16} />
           </button>
@@ -83,7 +83,7 @@ export function GuideDrawer({
               return (
                 <div
                   key={k}
-                  className="rounded-lg border border-border bg-surface-2/50 p-3 text-xs leading-relaxed transition-colors hover:border-border-strong"
+                  className="rounded-2xl border border-border/80 bg-surface-2/50 p-3.5 text-xs leading-relaxed transition-colors duration-300 hover:border-border-strong"
                 >
                   <dt className="mb-1.5 font-mono text-[12px] font-medium text-accent">
                     {METRIC_LABELS[k]}

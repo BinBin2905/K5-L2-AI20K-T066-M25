@@ -1,7 +1,7 @@
-// Palette cố định — A=blue, B=orange; class theo hash tên.
+// Palette cố định — A=xanh dương, B=cam (tông dịu cho nền tối đơn sắc); class theo hash tên.
 const CLASS_HUES = [200, 340, 50, 130, 280, 20, 160, 320, 80, 240];
 
-export const SLOT_COLORS = ["#4ea1ff", "#f59e0b"] as const;
+export const SLOT_COLORS = ["#6ea8ff", "#f3a953"] as const;
 
 export function slotColor(index: number): string {
   return SLOT_COLORS[index % SLOT_COLORS.length];

@@ -66,14 +66,14 @@ function KPI({
 }) {
   const s = job.summary;
   return (
-    <div className="relative rounded-xl border border-border bg-surface-2/40 shadow-card">
+    <div className="relative rounded-[20px] border border-border/80 bg-surface-2/40 shadow-card transition-colors duration-500 hover:border-border-strong">
       <span
-        className="absolute inset-x-0 top-0 h-[2px] rounded-t-xl"
-        style={{ background: color }}
+        className="absolute inset-x-6 -top-px h-px"
+        style={{ background: `linear-gradient(90deg, transparent, ${color}, transparent)` }}
       />
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
         <span
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-[12px] font-semibold text-bg"
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-full font-mono text-[12px] font-semibold text-bg"
           style={{ background: color }}
         >
           {job.slot ?? "•"}

@@ -1,4 +1,4 @@
-// Nút chọn giao diện: 5 bộ màu nền, mỗi bộ có xem trước nhỏ.
+// Nút chọn giao diện: các bộ màu tối/sáng, mỗi bộ có xem trước nhỏ.
 import { useEffect, useRef, useState } from "react";
 import { THEMES, setTheme, useTheme } from "../../lib/theme";
 import { Icon } from "./Icon";
@@ -34,20 +34,20 @@ export function ThemePicker() {
         aria-haspopup="menu"
         aria-expanded={open}
         title="Đổi giao diện"
-        className={`inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+        className={`inline-flex h-9 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-[border-color,background-color,color,transform] duration-300 active:scale-[0.97] ${
           open
-            ? "border-accent/40 bg-accent/10 text-fg"
-            : "border-border bg-surface text-fg-dim hover:border-border-strong hover:bg-surface-2 hover:text-fg"
+            ? "border-fg/30 bg-fg/[0.08] text-fg"
+            : "border-fg/10 bg-fg/[0.04] text-fg-dim hover:-translate-y-px hover:border-fg/25 hover:text-fg"
         }`}
       >
-        <Icon name="palette" size={15} className="text-accent" />
-        <span className="hidden sm:inline">Giao diện</span>
+        <Icon name="palette" size={15} />
+        <span className="hidden xl:inline">Giao diện</span>
         {/* 3 chấm màu của bộ đang dùng */}
         <span className="flex -space-x-1">
           {[active.swatch.a1, active.swatch.a2, active.swatch.a3].map((c) => (
             <span
               key={c}
-              className="h-3 w-3 rounded-full ring-2 ring-surface"
+              className="h-3 w-3 rounded-full ring-2 ring-bg"
               style={{ background: c }}
             />
           ))}
@@ -58,7 +58,7 @@ export function ThemePicker() {
         <div
           role="menu"
           aria-label="Chọn giao diện"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(600px,calc(100vw-2rem))] rounded-xl border border-border-strong bg-surface p-2 shadow-pop animate-scale-in"
+          className="absolute right-0 top-full z-50 mt-3 w-[min(600px,calc(100vw-2rem))] rounded-[24px] border border-fg/[0.12] bg-surface/95 p-2.5 shadow-pop backdrop-blur-xl animate-scale-in"
         >
           <div className="flex items-center justify-between px-2 pb-2 pt-1">
             <span className="eyebrow">Giao diện</span>
@@ -68,7 +68,7 @@ export function ThemePicker() {
             {(["dark", "light"] as const).map((mode) => (
               <div
                 key={mode}
-                className="rounded-lg border border-border bg-surface-2/40 p-1"
+                className="rounded-[18px] border border-border/70 bg-surface-2/40 p-1"
               >
                 <div className="flex items-center gap-1.5 px-2 pb-1.5 pt-1 text-[11px] font-medium text-fg-dim">
                   <span
@@ -86,15 +86,15 @@ export function ThemePicker() {
                         role="menuitemradio"
                         aria-checked={isActive}
                         onClick={() => setTheme(t.id)}
-                        className={`group flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-all duration-150 ${
+                        className={`group flex w-full items-center gap-3 rounded-[14px] border p-2 text-left transition-all duration-300 ${
                           isActive
-                            ? "border-accent/50 bg-accent/[0.07]"
+                            ? "border-fg/25 bg-fg/[0.06]"
                             : "border-transparent hover:border-border-strong hover:bg-surface-2"
                         }`}
                       >
                         {/* xem trước thu nhỏ: nền + thanh + 3 màu nhấn */}
                         <span
-                          className="relative h-11 w-16 shrink-0 overflow-hidden rounded-md ring-1 ring-fg/10"
+                          className="relative h-11 w-16 shrink-0 overflow-hidden rounded-[10px] ring-1 ring-fg/10"
                           style={{ background: t.swatch.bg }}
                         >
                           <span
@@ -131,7 +131,7 @@ export function ThemePicker() {
                         <span
                           className={`grid h-5 w-5 shrink-0 place-items-center rounded-full transition-all ${
                             isActive
-                              ? "bg-accent text-accent-fg"
+                              ? "bg-fg text-bg"
                               : "border border-border-strong text-transparent group-hover:border-muted"
                           }`}
                         >

@@ -45,7 +45,7 @@ function ensureTheme(id: ThemeId): string {
       padding: [8, 10],
       textStyle: { color: cssColor("fg"), fontSize: 12, fontFamily: FONT },
       extraCssText:
-        "border-radius:8px;box-shadow:0 12px 32px -8px rgba(0,0,0,.6);backdrop-filter:blur(6px);",
+        "border-radius:12px;box-shadow:0 16px 36px -10px rgba(0,0,0,.6);backdrop-filter:blur(8px);",
       axisPointer: {
         lineStyle: { color: cssColor("muted", 0.6), type: "dashed" },
         crossStyle: { color: cssColor("muted", 0.6) },
@@ -65,8 +65,8 @@ function ensureTheme(id: ThemeId): string {
       splitLine: { show: true, lineStyle: { color: grid, type: "dashed" } },
       nameTextStyle: { color: text, fontSize: 11 },
     },
-    bar: { itemStyle: { borderRadius: [3, 3, 0, 0] }, barMaxWidth: 36 },
-    line: { symbol: "circle", symbolSize: 5, lineStyle: { width: 2 } },
+    bar: { itemStyle: { borderRadius: [6, 6, 0, 0] }, barMaxWidth: 36 },
+    line: { symbol: "circle", symbolSize: 6, lineStyle: { width: 2 } },
     visualMap: { color: [cssColor("accent"), cssColor("surface-2")] },
   });
   return name;
@@ -80,7 +80,7 @@ function withDefaults(option: echarts.EChartsOption): echarts.EChartsOption {
       ? { type: "scroll", top: hasTitle ? 28 : 0, left: "center", ...option.legend }
       : option.legend;
   return {
-    animationDuration: 700,
+    animationDuration: 900,
     animationEasing: "cubicOut",
     grid: {
       left: 8,
