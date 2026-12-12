@@ -12,9 +12,10 @@ from typing import Any, Callable, Optional
 import numpy as np
 import torch
 
+from runners import RunnerError, detect, load_runner
 from config import PipelineConfig
 from convert import convert_to_yolo
-from gt_loader import YoloGtLoader, map_classes_to_model
+from gt_loader import YoloGtLoader, resolve_gt_mapping
 from metrics import (
     aggregate_matches, compute_map, confusion_matrix_block,
     correction_block, detection_counts, environment_block,
@@ -44,7 +45,10 @@ class PreLabelPipeline:
         self.log = Logger(self.log_path)
         self.errors: list[dict[str, Any]] = []
         self.counters = {"processed": 0, "failed": 0, "missing_gt": 0}
-        self.device = cfg.device
+        self.requested_device = self.device = cfg.device
+        self.cache = None
+        self.cache_hit = False
+        self.fallback = None
         self._cancelled = False
         self.model = None
         self.image_paths: list[Path] = []
@@ -78,8 +82,13 @@ class PreLabelPipeline:
         if not self.image_paths:
             raise RuntimeError("Không có ảnh")
 
+        started = time.perf_counter()
         self._load_model()
-        self._resolve_target_classes()      # ← NEW
+        if self.cfg.framework == "predictions":
+            self.model.validate_images(p.relative_to(image_root).as_posix() for p in self.image_paths)
+        self.runner_load_ms = round((time.perf_counter() - started) * 1000, 2)
+        if self.cfg.gt_path is None:
+            self._resolve_target_classes()
         self._load_or_convert_gt()
         self._scan_gt_classes()             # ← NEW
 
@@ -102,23 +111,32 @@ class PreLabelPipeline:
 
     def _resolve_device(self) -> str:
         req = self.cfg.device
-        if req.startswith("cuda") and not torch.cuda.is_available():
-            self.log.warning(
-                f"Yêu cầu '{req}' nhưng CUDA không khả dụng — fallback CPU.")
+        if req == "mps" and self.cfg.framework == "onnx":
+            self.fallback = f"{self.cfg.framework} CPU profile"
+        elif req.startswith("cuda") and (not torch.cuda.is_available() or
+                (torch.device(req).index or 0) >= torch.cuda.device_count()):
+            self.fallback = "CUDA unavailable"
+        elif req == "mps" and not torch.backends.mps.is_available():
+            self.fallback = "MPS unavailable"
+        if self.fallback:
+            self.log.warning(f"{self.fallback}: {req} -> cpu")
             return "cpu"
         return req
 
     def _load_model(self) -> None:
-        self.log.info(f"Loading model: {self.cfg.model_path}")
-        self.device = self._resolve_device()
-        self.cfg.device = self.device
-        from ultralytics import RTDETR, YOLO
-        if "rtdetr" in Path(self.cfg.model_path).name.lower():
-            self.model = RTDETR(self.cfg.model_path)
+        self.device = {"external": "remote", "predictions": "import"}.get(self.cfg.framework)
+        if not self.device:
+            self.device = self._resolve_device()
+        args = self.cfg.framework, self.cfg.model_path, self.device
+        if self.cache is None or self.cfg.framework == "external":
+            self.model = load_runner(*args)
         else:
-            self.model = YOLO(self.cfg.model_path)
-        self.model.to(self.device)
-        self.log.ok(f"Model loaded trên {self.device}")
+            self.model, self.cache_hit = self.cache.get(*args)
+        if getattr(self.model, "device", self.device) != self.device:
+            self.fallback = getattr(self.model, "fallback", f"{self.cfg.framework}: CUDA unavailable in runner")
+            self.log.warning(f"{self.fallback}: {self.device} -> cpu")
+            self.device = self.model.device
+        self.log.ok(f"Runner {self.cfg.framework} {self.cfg.model_path} {self.device} cache_hit={self.cache_hit}")
 
     def _model_names_as_dict(self) -> Optional[dict[int, str]]:
         names = getattr(self.model, "names", None)
@@ -220,13 +238,10 @@ class PreLabelPipeline:
             return
         if self.cfg.ann_format != "yolo":
             gt_yolo_dir = self.cfg.output_dir / "gt_yolo"
-            # Nếu user chỉ định --classes mà không --categories,
-            # dùng --classes làm bộ lọc luôn cho convert
-            cats = self.cfg.categories or self.cfg.classes
             self.log.info(f"Convert {self.cfg.ann_format} → YOLO: {gt_yolo_dir}")
             self._convert_stats = convert_to_yolo(
                 self.cfg.gt_path, self.cfg.ann_format, self.image_root,
-                gt_yolo_dir, categories=cats,
+                gt_yolo_dir, categories=self.cfg.categories,
                 geometry_filter=self.cfg.gt_geometry,
             )
             self.cfg.gt_path = gt_yolo_dir
@@ -239,21 +254,19 @@ class PreLabelPipeline:
         if not gt_names:
             raise ValueError(f"Missing GT class list: {gt_classes_txt}")
         model_names = self._model_names_as_dict() or {}
-        self._gt_class_remap = map_classes_to_model(
-            gt_names, model_names, self.cfg.class_map)
+        self._gt_class_remap = resolve_gt_mapping(
+            gt_names, model_names, self.cfg.classes, self.cfg.class_map)
+        scope = set(self._gt_class_remap)
         self.model_to_gt = {mid: gid for gid, mid in self._gt_class_remap.items()}
-        missing = [name for gid, name in enumerate(gt_names)
-                   if gid not in self._gt_class_remap and
-                   (not self.cfg.classes or name.casefold() in
-                    {item.casefold() for item in self.cfg.classes})]
-        if missing:
-            raise ValueError(f"Map GT classes or select a narrower class scope: {missing}")
-        self._target_class_ids = {gid for gid, mid in self._gt_class_remap.items()
-                                  if mid in self._target_class_ids}
-        if not self._target_class_ids:
-            raise ValueError("No mapped GT classes in the selected scope")
+        self._target_class_ids = scope
         self.output_names = dict(enumerate(gt_names))
         self.class_resolution.update(
+            mode="selected" if self.cfg.classes else "all",
+            model_classes=model_names, declared_classes=self.cfg.classes or [],
+            resolved_by_name={gt_names[i]: mid for i, mid in self._gt_class_remap.items()},
+            resolved_by_id={mid: gt_names[i] for mid, i in self.model_to_gt.items()},
+            missing_in_model=[],
+            excluded_gt=[name for i, name in enumerate(gt_names) if i not in scope],
             output_classes=self.output_names, model_to_gt=self.model_to_gt,
             target_class_ids=sorted(self._target_class_ids),
             target_class_names=[gt_names[i] for i in sorted(self._target_class_ids)],
@@ -330,21 +343,21 @@ class PreLabelPipeline:
                     ignored_total += r["ignored"]
                     filtered_user_total += r["filtered_by_user"]
 
+                    if self.counters["processed"] > WARMUP_IMAGES and self.cfg.framework not in ("predictions", "external"):
+                        latency_samples.append(r["speed"])
                     if r["missing_gt_file"]:
                         self.counters["missing_gt"] += 1
                         self.missing_gt_count += 1
+                    if r["missing_gt_file"] and (self.gt_loader is None or self.cfg.gt_skip_missing):
                         per_image.append({
                             "file": img_path.relative_to(self.image_root).as_posix(), "status": "missing_gt",
                             "num_gt": 0,
-                            "num_pred": len(r["preds_conf"]["boxes"]),
+                            "num_pred": r["num_pred"],
                             "tp": 0, "misclassified": 0, "mislocalized": 0,
                             "fp": 0, "fn": 0, "correction_ops": 0,
-                            "latency_ms": r["latency_ms"],
+                            "latency_ms": r["latency_ms"], "request_ms": r["request_ms"],
                         })
-                        if self.cfg.gt_skip_missing:
-                            if progress_cb is not None:
-                                progress_cb(idx, self.total_images)
-                            continue
+                        continue
 
                     preds_all.append(r["preds_all"])
                     preds_conf.append(r["preds_conf"])
@@ -357,17 +370,17 @@ class PreLabelPipeline:
                     per_image.append({
                         "file": img_path.relative_to(self.image_root).as_posix(), "status": "ok",
                         "num_gt": len(r["target"]["boxes"]),
-                        "num_pred": len(r["preds_conf"]["boxes"]),
+                        "num_pred": r["num_pred"],
                         "tp": len(m["tp"]),
                         "misclassified": len(m["misclassified"]),
                         "mislocalized": len(m["mislocalized"]),
                         "fp": len(m["fp"]), "fn": len(m["fn"]),
                         "correction_ops": ops,
-                        "latency_ms": r["latency_ms"],
+                        "latency_ms": r["latency_ms"], "request_ms": r["request_ms"],
                     })
-                    if idx > WARMUP_IMAGES and r["speed"]:
-                        latency_samples.append(r["speed"])
 
+                except RunnerError:
+                    raise
                 except Exception as exc:
                     self.counters["failed"] += 1
                     self._record_error(img_path, exc)
@@ -378,10 +391,9 @@ class PreLabelPipeline:
                         "fp": 0, "fn": 0, "correction_ops": 0,
                         "latency_ms": None,
                     })
-                    continue
-
-                if progress_cb is not None:
-                    progress_cb(idx, self.total_images)
+                finally:
+                    if progress_cb is not None and len(per_image) == idx:
+                        progress_cb(idx, self.total_images)
                 if idx % max(1, self.total_images // 20) == 0 \
                         or idx == self.total_images:
                     self.log.progress(f"{idx}/{self.total_images}")
@@ -407,26 +419,15 @@ class PreLabelPipeline:
         if img is None:
             raise ValueError(f"Không đọc được ảnh: {img_path}")
 
-        if torch.cuda.is_available() and str(self.device).startswith("cuda"):
-            torch.cuda.synchronize()
+        if str(self.device).startswith("cuda"):
+            torch.cuda.synchronize(self.device)
         t_pred = time.perf_counter()
-        results = self.model.predict(
-            img, conf=self.cfg.eval_conf, iou=self.cfg.iou_threshold,
-            device=self.device, verbose=False, save=False,
-            project=str(Path(tempfile.gettempdir()) / "prelabel_infer"),
-            name="predict", exist_ok=True,
-        )
-        if torch.cuda.is_available() and str(self.device).startswith("cuda"):
-            torch.cuda.synchronize()
+        all_preds, speed = detect(self.model, img, self.cfg.eval_conf, self.cfg.iou_threshold,
+                                  img_path.relative_to(self.image_root).as_posix())
+        if str(self.device).startswith("cuda"):
+            torch.cuda.synchronize(self.device)
         predict_ms = (time.perf_counter() - t_pred) * 1000.0
 
-        r = results[0]
-        speed = getattr(r, "speed", None)
-        if not isinstance(speed, dict):
-            speed = {"preprocess": 0.0, "inference": predict_ms,
-                     "postprocess": 0.0}
-
-        all_preds = _to_dict(r)
         if self.model_to_gt:
             ids = all_preds["labels"]
             all_preds["labels"] = ids.new_tensor(
@@ -463,8 +464,10 @@ class PreLabelPipeline:
             "missing_gt_file": missing,
             "ignored": ignored,
             "filtered_by_user": filtered_by_user,
-            "speed": speed,
-            "latency_ms": round(predict_ms, 2),
+            "num_pred": len(preds_prelabel["boxes"]),
+            "speed": {**(speed or {}), "predict_ms": predict_ms},
+            "latency_ms": None if self.cfg.framework in ("predictions", "external") else round(predict_ms, 2),
+            "request_ms": round(predict_ms, 2) if self.cfg.framework == "external" else None,
         }
 
     def _load_ground_truth(self, img_path: Path) -> tuple[dict, bool]:
@@ -482,8 +485,7 @@ class PreLabelPipeline:
         new_boxes, new_labels = [], []
         for box, lbl in zip(raw["boxes"], raw["labels"]):
             gi = int(lbl.item())
-            mid = self._gt_class_remap.get(gi)
-            if mid is None:
+            if gi not in self.output_names:
                 self.gt_loader.stats["unknown_class"] += 1
                 continue
             if gi not in self._target_class_ids:
@@ -550,7 +552,10 @@ class PreLabelPipeline:
         num_gt = sum(len(t["boxes"]) for t in targets)
         num_pred = sum(len(p["boxes"]) for p in preds_conf)
 
+        exported = sum(row["num_pred"] for row in per_image)
         dcount = detection_counts(agg, num_gt, num_pred)
+        if not self.gt_loader:
+            dcount["num_pred"] = exported
         per_image_ops = [d["correction_ops"] for d in per_image
                         if d["status"] == "ok"]
         num_images_ok = sum(1 for d in per_image if d["status"] == "ok")
@@ -608,7 +613,7 @@ class PreLabelPipeline:
 
         ilvl = image_level_block(preds_conf, targets)
         sweep, best_conf = threshold_sweep_block(
-            preds_conf, targets, matches, num_gt)
+            preds_conf, targets, matches, num_gt) if targets else ([], None)
         lat = latency_stats(latency_samples, WARMUP_IMAGES, self.cfg.eval_conf)
         env = environment_block()
 
@@ -621,7 +626,14 @@ class PreLabelPipeline:
         return {
             "model": self.cfg.model_path,
             "framework": self.cfg.framework,
+            "runner": type(self.model).__name__,
+            "requested_device": self.requested_device,
+            "actual_device": self.device,
+            "fallback": self.fallback,
+            "cache_hit": self.cache_hit,
+            "runner_load_ms": self.runner_load_ms,
             "total_images": self.total_images,
+            "exported_predictions": exported,
             "processed_images": self.counters["processed"],
             "failed_images": self.counters["failed"],
             "evaluated_images": len(targets),
@@ -677,16 +689,6 @@ def _has(mod: str) -> bool:
         __import__(mod); return True
     except ImportError:
         return False
-
-
-def _to_dict(r) -> dict:
-    b = r.boxes
-    if b is None or len(b) == 0:
-        return {"boxes": torch.empty((0, 4)),
-                "scores": torch.empty(0),
-                "labels": torch.empty(0, dtype=torch.long)}
-    return {"boxes": b.xyxy.cpu(), "scores": b.conf.cpu(),
-            "labels": b.cls.long().cpu()}
 
 
 def _slice(d: dict, mask: torch.Tensor) -> dict:

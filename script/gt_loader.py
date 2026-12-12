@@ -225,10 +225,18 @@ def build_gt_loader(gt_path: Path, ann_format: str,
     raise ValueError(f"Format GT không hỗ trợ: {ann_format}")
 
 
+def model_candidates(model_names):
+    candidates: dict[str, list[int]] = {}
+    for mid, name in model_names.items():
+        candidates.setdefault(name.strip().casefold(), []).append(mid)
+    return candidates
+
+
 def map_classes_to_model(
     gt_class_names: list[str],
     model_names: dict[int, str],
     explicit_map: Optional[dict[str, int]] = None,
+    scope: Optional[set[int]] = None,
 ) -> dict[int, int]:
     """Hàm DUY NHẤT map gt_idx → model_id.
     Ưu tiên explicit_map; sau đó match không phân biệt hoa thường với model_names.
@@ -237,12 +245,12 @@ def map_classes_to_model(
     invalid = set(overrides) - set(gt_class_names)
     if invalid:
         raise ValueError(f"Unknown GT classes in mapping: {sorted(invalid)}")
-    candidates: dict[str, list[int]] = {}
-    for mid, name in model_names.items():
-        candidates.setdefault(name.strip().casefold(), []).append(mid)
+    candidates = model_candidates(model_names)
     mapping: dict[int, int] = {}
     used: set[int] = set()
     for gid, name in enumerate(gt_class_names):
+        if scope is not None and gid not in scope:
+            continue
         ids = candidates.get(name.strip().casefold(), [])
         if name in overrides:
             mid = overrides[name]
@@ -252,8 +260,36 @@ def map_classes_to_model(
             raise ValueError(f"Ambiguous model class for {name}: {ids}")
         else:
             continue
-        if mid not in model_names or mid in used:
+        if type(mid) is not int or mid not in model_names or mid in used:
             raise ValueError(f"Invalid or duplicated model ID {mid} for {name}")
         mapping[gid] = mid
         used.add(mid)
+    return mapping
+
+
+def gt_scope(gt_names, classes):
+    lookup = {name.strip().casefold(): i for i, name in enumerate(gt_names)}
+    if len(lookup) != len(gt_names):
+        raise ValueError("Duplicate GT class names")
+    scope = set()
+    for item in classes or gt_names:
+        if type(item) not in (str, int):
+            raise ValueError("GT class must be a name or integer ID")
+        key = str(item).strip().casefold()
+        if key in lookup:
+            scope.add(lookup[key])
+        elif key.isdecimal() and int(key) < len(gt_names):
+            scope.add(int(key))
+        else:
+            raise ValueError(f"Unknown GT class: {item}")
+    return scope
+
+
+def resolve_gt_mapping(gt_names, model_names, classes, class_map):
+    scope = gt_scope(gt_names, classes)
+    mapping = map_classes_to_model(
+        gt_names, model_names, class_map, scope)
+    missing = [gt_names[i] for i in sorted(scope - mapping.keys())]
+    if missing or not scope:
+        raise ValueError(f"Map GT classes or select a narrower class scope: {missing}")
     return mapping

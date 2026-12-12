@@ -24,6 +24,8 @@ Cách dùng:
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 import argparse
 import json
 import re
@@ -40,10 +42,17 @@ CUDA_BUILDS: list[tuple[str, int]] = [
     ("cu118", 520),
 ]
 
-OFFICIAL_URL_TEMPLATE = "https://download.pytorch.org/whl/{index}"
-MIRROR_URL_TEMPLATE = (
-    "https://sonatype-nexus-community.github.io/pytorch-pypi/whl/{index}/simple"
-)
+# This bootstrap command runs before the project's dependencies are installed.
+for filename in (".env", ".env.example"):
+    path = Path(__file__).resolve().parents[1] / filename
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() in ("TORCH_INDEX_BASE", "TORCH_MIRROR_BASE"):
+                os.environ.setdefault(key.strip(), value.strip().strip(chr(34) + chr(39)))
+
+OFFICIAL_URL_TEMPLATE = os.environ["TORCH_INDEX_BASE"].rstrip("/") + "/{index}"
+MIRROR_URL_TEMPLATE = os.environ["TORCH_MIRROR_BASE"].rstrip("/") + "/{index}/simple"
 
 DRIVER_RE = re.compile(r"Driver Version:\s*(\d+)\.(\d+)")
 
@@ -296,7 +305,7 @@ def main() -> int:
         if expected_cuda:
             print(
                 "\n[GỢI Ý KHẮC PHỤC]\n"
-                f"  1) Tải thủ công .whl từ https://download.pytorch.org/whl/{index}"
+                f"  1) Tải thủ công .whl từ {official_url}"
                 " rồi:\n"
                 "     pip install <torch.whl> <torchvision.whl> "
                 "<torchaudio.whl> --force-reinstall\n"

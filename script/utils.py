@@ -21,14 +21,18 @@ class Logger:
     def __init__(self, log_path: Path) -> None:
         self.log_path = log_path
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self._logger = logging.getLogger("prelabel")
+        self._logger = logging.Logger("prelabel")
         self._logger.setLevel(logging.DEBUG)
-        self._logger.handlers.clear()
         fmt = logging.Formatter("%(asctime)s | %(levelname)-7s | %(message)s",
                                 datefmt="%Y-%m-%d %H:%M:%S")
         ch = logging.StreamHandler(sys.stdout); ch.setFormatter(fmt)
         fh = logging.FileHandler(self.log_path, encoding="utf-8"); fh.setFormatter(fmt)
         self._logger.addHandler(ch); self._logger.addHandler(fh)
+
+    def close(self) -> None:
+        for handler in self._logger.handlers[:]:
+            self._logger.removeHandler(handler)
+            handler.close()
 
     def info(self, m: str) -> None: self._logger.info(f"[INFO] {m}")
     def ok(self, m: str) -> None: self._logger.info(f"[OK] {m}")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import platform
 import statistics
+import math
 import sys
 from typing import Optional
 
@@ -352,16 +353,15 @@ def latency_stats(samples: list[dict], warmup: int, eval_conf: float) -> dict:
                 "min_ms": None, "max_ms": None, "fps": None,
                 "stages_ms": None, "num_samples": 0,
                 "warmup_images": warmup, "eval_conf": eval_conf}
-    total = [s.get("preprocess", 0) + s.get("inference", 0)
-             + s.get("postprocess", 0) for s in samples]
+    total = [s["predict_ms"] if "predict_ms" in s else sum(s.values()) for s in samples]
     total.sort()
     n = len(total)
     mean = sum(total) / n
-    p95 = total[max(0, int(0.95 * n) - 1)]
+    p95 = total[math.ceil(0.95 * n) - 1]
     stages = {}
     for k in ("preprocess", "inference", "postprocess"):
-        v = [s.get(k, 0) for s in samples]
-        stages[k] = sum(v) / len(v)
+        v = [s[k] for s in samples if k in s]
+        stages[k] = round(statistics.mean(v), 2) if v else None
     return {
         "mean_ms": round(mean, 2),
         "median_ms": round(statistics.median(total), 2),
@@ -369,7 +369,7 @@ def latency_stats(samples: list[dict], warmup: int, eval_conf: float) -> dict:
         "min_ms": round(min(total), 2),
         "max_ms": round(max(total), 2),
         "fps": round(1000 / mean, 2) if mean > 0 else None,
-        "stages_ms": {k: round(v, 2) for k, v in stages.items()},
+        "stages_ms": stages,
         "num_samples": n,
         "warmup_images": warmup,
         "eval_conf": eval_conf,

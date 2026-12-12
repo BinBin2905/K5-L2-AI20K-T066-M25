@@ -7,6 +7,11 @@ from pathlib import Path
 from typing import Optional
 
 
+def validate_thresholds(eval_conf, conf_threshold):
+    if not 0 <= eval_conf <= conf_threshold <= 1:
+        raise ValueError("Require 0 <= eval_conf <= conf_threshold <= 1")
+
+
 @dataclass
 class PipelineConfig:
     """Toàn bộ tham số có thể override qua CLI."""
@@ -41,6 +46,9 @@ class PipelineConfig:
 
     temp_dir: Optional[Path] = None
     error_log: list = field(default_factory=list)
+
+    def __post_init__(self):
+        validate_thresholds(self.eval_conf, self.conf_threshold)
 
     def model_name(self) -> str:
         return Path(self.model_path).stem

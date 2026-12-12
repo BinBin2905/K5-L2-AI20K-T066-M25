@@ -10,11 +10,21 @@
 script/test/*
 !script/test/test_metrics.py
 *test*
-# !/TEST_PIPELINE.md
-docker
+# !/docs/TEST_PIPELINE.md
+*.onnx
+!script/test/
+!script/test/test_metrics.py
+!script/test/test_runners.py
+!script/test/test_workflow.py
+!script/test/test_sources.py
+!/docs/TEST_PIPELINE.md
+!script/test/test_gt_output.py
 !backend_api/test_upload_flow.py
 !backend_api/test_logs.py
 !backend_api/test_events.py
+!/conftest.py
+!/pytest.ini
+!backend_api/test_sandbox.py
 
 
 # =========================
@@ -30,6 +40,8 @@ audit/*
 !audit/API_PROPOSALS.md
 !audit/EXTRA_FINDINGS.md
 !audit/upload_probe.py
+!audit/sandbox_smoke.py
+!audit/sources_smoke.py
 
 
 # =========================
@@ -47,6 +59,10 @@ __pycache__/
 *.py[cod]
 
 .venv/
+.env
+.env.*
+!.env.example
+/landing/config.js
 venv/
 
 *.pt

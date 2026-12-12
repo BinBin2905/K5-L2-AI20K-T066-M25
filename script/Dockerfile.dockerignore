@@ -1,0 +1,6 @@
+**
+!requirements.txt
+!script/
+!script/**
+script/**/__pycache__/
+script/test/

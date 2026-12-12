@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from config import PipelineConfig
+from runners import RUNNERS
 from pipeline import PreLabelPipeline
 
 
@@ -18,7 +19,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--input", required=True, type=Path)
     p.add_argument("--output", required=True, type=Path)
     p.add_argument("--framework", default="ultralytics",
-                   choices=["ultralytics", "torchvision", "custom"])
+                   choices=tuple(RUNNERS))
     p.add_argument("--ann-format", default="yolo",
                    choices=["yolo", "coco", "voc", "supervisely", "datasetninja"])
     p.add_argument("--map-backend", default="torchmetrics",
@@ -42,7 +43,7 @@ def parse_args() -> argparse.Namespace:
                    help="Thứ tự / danh sách class cho convert (không bắt buộc)")
     p.add_argument("--classes", nargs="+", default=None,
                    help="Chỉ prelabel + đánh giá các class này (vd: car truck person). "
-                        "Mặc định: tất cả class của model. "
+                        "Có GT dùng tên hoặc ID GT. Không GT dùng lớp của model. "
                         "Class khai báo không có trong model sẽ log + ghi JSON.")
     return p.parse_args()
 
