@@ -1,7 +1,8 @@
 from __future__ import annotations
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, model_validator
+from backend_api.schemas.jobs import validate_thresholds
 from backend_api.core import get_services, require_id
 
 router = APIRouter(prefix="/series", tags=["series"])
@@ -18,6 +19,12 @@ class SeriesCreateRequest(BaseModel):
     iou_threshold: float = 0.7
     correction_iou: float = 0.5
     device: str = "cuda"
+
+    @model_validator(mode="after")
+    def thresholds(self):
+        validate_thresholds(self.eval_conf, self.conf_threshold)
+        return self
+
 
 class SeriesPatchRequest(BaseModel):
     name: Optional[str] = None

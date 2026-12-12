@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Optional, Union
+from typing import Literal, Any, Optional, Union
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import model_validator, BaseModel, Field, StrictInt, field_validator
 
 from backend_api.core import MAX_CLASSES, SLOT_RE
 from backend_api.schemas.common import ImagePage, Warning
@@ -12,11 +12,22 @@ from backend_api.schemas.common import ImagePage, Warning
 _DEVICE_RE = re.compile(r"^(cuda(:\d+)?|cpu|mps)$")
 
 
+Framework = Literal["ultralytics", "onnx", "torchvision", "custom", "external", "predictions"]
+
+
+def validate_thresholds(eval_conf, conf_threshold):
+    if not 0 <= eval_conf <= conf_threshold <= 1:
+        raise ValueError("Require 0 <= eval_conf <= conf_threshold <= 1")
+
+
 class ModelSpec(BaseModel):
+    framework: Optional[Framework] = None
+    allow_external: bool = False
+    expected_sha256: Optional[str] = None
     model: Optional[str] = None
     job_id: Optional[str] = None
     slot: Optional[str] = None
-    class_map: Optional[dict[str, int]] = None
+    class_map: Optional[dict[str, StrictInt]] = None
     label: Optional[str] = None
 
     @field_validator("slot")
@@ -30,20 +41,28 @@ class ModelSpec(BaseModel):
 class JobCreateRequest(BaseModel):
     models: list[Union[str, ModelSpec]] = Field(..., min_length=1, max_length=2)
     images_upload_id: Optional[str] = None
+    images_revision: Optional[int] = None
+    gt_revision: Optional[int] = None
     gt_upload_id: Optional[str] = None
     classes: Optional[list] = None
-    class_map: Optional[dict[str, int]] = None
+    class_map: Optional[dict[str, StrictInt]] = None
     skip_missing_gt: bool = True
     conf_threshold: float = 0.25
     eval_conf: float = 0.001
     iou_threshold: float = 0.7
     correction_iou: float = 0.5
     device: str = "cuda"
-    framework: str = "ultralytics"
+    framework: Framework = "ultralytics"
     series_id: Optional[str] = None
     round_label: Optional[str] = None
     note: Optional[str] = None
     from_job_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def thresholds(self):
+        if not self.series_id and not self.from_job_id:
+            validate_thresholds(self.eval_conf, self.conf_threshold)
+        return self
 
     @field_validator("models")
     @classmethod
@@ -110,20 +129,13 @@ class JobCreateRequest(BaseModel):
             raise ValueError("device phải là cuda, cuda:N, cpu hoặc mps")
         return value
 
-    @field_validator("framework")
-    @classmethod
-    def _framework(cls, value: str) -> str:
-        if value != "ultralytics":
-            raise ValueError("framework chỉ hỗ trợ ultralytics")
-        return value
-
 
 class JobConfig(BaseModel):
     model: str
     images_upload_id: str
     gt_upload_id: Optional[str] = None
     classes: Optional[list[str]] = None
-    class_map: Optional[dict[str, int]] = None
+    class_map: Optional[dict[str, StrictInt]] = None
     skip_missing_gt: bool
     conf_threshold: float
     eval_conf: float
@@ -162,6 +174,8 @@ class JobListItem(BaseModel):
     status: str
     created_at: str
     images_upload_id: Optional[str] = None
+    images_revision: Optional[int] = None
+    gt_revision: Optional[int] = None
     gt_upload_id: Optional[str] = None
     classes: Optional[list[str]] = None
     metrics_brief: Optional[MetricsBrief] = None
@@ -178,6 +192,7 @@ class JobListResponse(BaseModel):
 
 
 class JobProgress(BaseModel):
+    stage: Optional[Literal["prepare", "predict", "report"]] = None
     done: int
     total: int
     percent: float

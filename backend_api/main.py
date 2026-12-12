@@ -28,11 +28,12 @@ class Services:
     def __init__(self) -> None:
         self.uploads = UploadService(settings)
         self.models = ModelService(settings)
-        self.jobs = JobService(settings, self.uploads.require_kind, self.models.resolve)
+        self.jobs = JobService(settings, self.uploads.require_kind, self.models.resolve,
+                               models_meta=self.models.get_meta)
         self.series = SeriesService(settings, self.uploads.require_kind, self.jobs)
         self.jobs.bind_series(self.series)
         self.uploads.bind_jobs(self.jobs.reserve_uploads, self.jobs.release_uploads)
-        self.models.bind_jobs(self.jobs.jobs_using_model)
+        self.models.bind_jobs(self.jobs.jobs_using_model, self.jobs._lock)
         self.compare = CompareService(self.jobs, self.series)
         self.preview = PreviewService(settings, self.jobs)
 
@@ -42,12 +43,7 @@ set_services(Services())
 app = FastAPI(title="PreLabel Eval API", version=settings.version)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8501",
-        "http://127.0.0.1:8501",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -78,7 +78,7 @@ class CompareService:
             rows.append((job, self.jobs.result(jid)["summary"]))
 
         items = [self._job_metrics(job, summary) for job, summary in rows]
-        warnings = self._collect_warnings(items)
+        warnings = self._collect_warnings(items) + mapping_warnings([job for job, _ in rows])
         delta = self._delta(items, baseline)
         for item in items:
             item["delta"] = delta.get(item["job_id"])
@@ -204,6 +204,7 @@ class CompareService:
         if s is None:
             raise ApiError(404, "not_found", f"Series {series_id} không tồn tại")
         out_rounds = []
+        completed = []
         by_slot_history: dict[str, list[dict]] = {}
         for r in s["rounds"]:
             jobs = [job for jid in r.get("job_ids") or [] if (job := self.jobs.load(jid))]
@@ -211,6 +212,7 @@ class CompareService:
             for j in jobs:
                 slot = j.get("slot") or "A"
                 if j["status"] == "done":
+                    completed.append(j)
                     sm = self.jobs.result(j["job_id"])["summary"]
                     slots[slot] = self._job_metrics(j, sm)
                     slots[slot]["job_status"] = "done"
@@ -220,17 +222,7 @@ class CompareService:
                                    "round": r["round"], "label": r.get("label"),
                                    "job_status": j["status"],
                                    "model": {"name": j["model"]}}
-            statuses = [j["status"] for j in jobs]
-            if not statuses:
-                round_status = "queued"
-            elif any(x in ("queued", "running") for x in statuses):
-                round_status = "running"
-            elif all(x == "done" for x in statuses):
-                round_status = "done"
-            elif any(x == "cancelled" for x in statuses):
-                round_status = "cancelled"
-            else:
-                round_status = statuses[0]
+            round_status = self.series.round_status(r)
             ab = None
             if (round_status == "done" and "A" in slots and "B" in slots
                     and slots["A"].get("job_status") == "done"
@@ -250,7 +242,7 @@ class CompareService:
             "baseline": baseline,
             "rounds": out_rounds,
             "trend": self._trend(by_slot_history),
-            "warnings": [],
+            "warnings": mapping_warnings(completed),
             "metric_meta": _METRIC_META,
         }
 
@@ -337,6 +329,20 @@ class CompareService:
             "evaluated_images": m.get("evaluated_images"),
             "failed_images": m.get("failed_images"),
         }
+
+
+def mapping_warnings(jobs):
+    seen = {}
+    warnings = []
+    for job in jobs:
+        if not job["config"].get("gt_upload_id"):
+            continue
+        key = (job.get("model_meta") or {}).get("sha256") or job["model"]
+        mapping = job["config"].get("class_map")
+        if key in seen and mapping != seen[key]:
+            warnings.append(warning("class_map_mismatch", f"{job['model']} dùng mapping khác giữa các job"))
+        seen[key] = mapping
+    return warnings
 
 
 def _same(key: str, left: Any, right: Any) -> bool:

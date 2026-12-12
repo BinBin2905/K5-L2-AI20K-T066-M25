@@ -1,4 +1,3 @@
-# JobService + 1 worker GPU. Import PipelineConfig và PreLabelPipeline ở đầu file.
 from __future__ import annotations
 
 import logging
@@ -13,9 +12,9 @@ from typing import Any, Callable, Optional
 
 from backend_api.core import ApiError, Settings, SLOT_RE, check_id, now_iso, paginate, read_json, safe_join, warning, write_json
 from backend_api.events import publish_job
-from backend_api.schemas.jobs import JobCreateRequest, JobPatchRequest, ModelSpec
-from script.config import PipelineConfig
-from script.pipeline import PreLabelPipeline
+from backend_api.schemas.jobs import JobCreateRequest, JobPatchRequest, ModelSpec, validate_thresholds
+from backend_api.services.sandbox_client import sandbox
+from backend_api.services.model_service import file_version
 
 log = logging.getLogger(__name__)
 
@@ -35,22 +34,23 @@ class JobService:
         self,
         settings: Settings,
         require_upload: Callable[[str, str], dict],
-        resolve_model: Callable[[str], str], series=None
+        resolve_model: Callable[[str], str], series=None, models_meta=None
     ) -> None:
         self.settings = settings
         self.require_upload = require_upload
         self.resolve_model = resolve_model
+        self.models_meta = models_meta
         self.jobs_root = settings.jobs_root
         self.uploads_root = settings.uploads_root
         self.jobs_root.mkdir(parents=True, exist_ok=True)
         self._jobs: dict[str, dict] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._queue: queue.Queue[str] = queue.Queue()
         self._cancel: dict[str, threading.Event] = {}
         self._last_disk: dict[str, float] = {}
         self._reserved: set[str] = set()
         self._restore()
-        self._worker = threading.Thread(target=self._loop, daemon=True, name="gpu-worker")
+        self._worker = threading.Thread(target=self._loop, daemon=True, name="job-dispatcher")
         self._worker.start()
         self.series = series
 
@@ -87,7 +87,7 @@ class JobService:
             if isinstance(raw, str):
                 spec = ModelSpec(model=raw)
             else:
-                spec = raw
+                spec = raw.model_copy()
             kind = "reuse" if spec.job_id else "new"
             specs.append((spec, kind))
 
@@ -118,6 +118,15 @@ class JobService:
         images_id = cfg_defaults.get("images_upload_id")
         gt_id = cfg_defaults.get("gt_upload_id")
         
+        try:
+            validate_thresholds(cfg_defaults.get("eval_conf", .001), cfg_defaults.get("conf_threshold", .25))
+        except ValueError as exc:
+            raise ApiError(422, "invalid_params", str(exc)) from exc
+
+        for field in ("images_revision", "gt_revision"):
+            expected = getattr(body, field)
+            if expected is not None and expected != dataset.get(field):
+                raise ApiError(409, "dataset_changed", "Dataset đã đổi, vui lòng chọn lại")
         # Validate uploads
         check_id(images_id, "images_upload_id")
         self.require_upload(images_id, "images")
@@ -126,6 +135,9 @@ class JobService:
             gt_meta = self.require_upload(gt_id, "gt")
             if gt_meta.get("linked_upload_id") != images_id:
                 raise ApiError(409, "dataset_mismatch", "GT không liên kết với images upload đã chọn")
+
+            if not gt_meta.get("classes"):
+                raise ApiError(422, "invalid_params", "GT thiếu danh sách lớp. Kiểm tra classes.txt.")
 
         # 4. Xử lý Slot (A, B...)
         resolved = []
@@ -154,19 +166,47 @@ class JobService:
                         diff=self._dataset_diff(old, dataset))
                 reused_jobs.append((old, slot))
 
+        suffixes = {}
+        if any(kind == "new" for _, kind, _ in resolved):
+            suffixes = {p["id"]: p["suffix"] for p in sandbox.profiles()}
         model_paths = {}
+        versions = {}
+        metadata = {}
         for spec, kind, _ in resolved:
             if kind == "new":
                 if not spec.model:
                     raise ApiError(422, "invalid_params", "model bắt buộc khi không dùng job_id")
+                framework = spec.framework or cfg_defaults.get("framework", "ultralytics")
+                if Path(spec.model).suffix != suffixes.get(framework):
+                    raise ApiError(422, "invalid_params", f"Runner {framework} không hỗ trợ {spec.model}")
+                if framework == "external" and not (spec.allow_external and spec.expected_sha256):
+                    raise ApiError(422, "external_consent", "Cần xác nhận gửi ảnh đến API đã chọn và kèm SHA-256")
                 model_paths[spec.model] = self.resolve_model(spec.model)
+                if framework != "ultralytics" and not Path(model_paths[spec.model]).is_absolute():
+                    raise ApiError(422, "invalid_params", "Upload the checkpoint before using this runner")
+
+                versions[spec.model] = file_version(model_paths[spec.model])
+                metadata[spec.model] = self.models_meta(spec.model) if self.models_meta else {}
+                if spec.expected_sha256 and metadata[spec.model].get("sha256") != spec.expected_sha256:
+                    raise ApiError(409, "model_changed", f"{spec.model} đã đổi, vui lòng chọn lại")
+                if gt_id or framework in ("predictions", "external"):
+                    names = sandbox.names(framework, model_paths[spec.model])
+                if gt_id:
+                    # A whitelisted model may have been downloaded on the first lookup.
+                    if versions[spec.model] is None and not Path(model_paths[spec.model]).is_absolute():
+                        versions[spec.model] = file_version(model_paths[spec.model])
+                        if self.models_meta:
+                            metadata[spec.model] = self.models_meta(spec.model)
+                    overrides = spec.class_map if spec.class_map is not None else cfg_defaults.get("class_map")
+                    mapping = sandbox.mapping(gt_meta["classes"], names, cfg_defaults.get("classes"),
+                                              resolve=True, overrides=overrides)
+                    spec.class_map = {gt_meta["classes"][int(gid)]: mid for gid, mid in mapping.items()}
 
         # 6. Cấp phát Group ID và Round Number
         group_id = uuid.uuid4().hex[:12]
         round_no = None
 
         created = []
-        has_new_jobs = False
 
         # 7. Tạo mới / Gắn job (Trong Lock)
         with self._lock:
@@ -175,11 +215,18 @@ class JobService:
             if any(item in self._reserved for item in upload_ids):
                 raise ApiError(409, "upload_in_use", "Upload đang được sửa hoặc xóa")
 
+            current = self._snapshot_dataset(images_id, gt_id)
+            if any(current.get(k) != dataset.get(k) for k in current if k.endswith(("_revision", "_hash"))):
+                raise ApiError(409, "dataset_changed", "Dataset đã đổi trong lúc kiểm tra")
+            for name, path in model_paths.items():
+                if versions[name] != file_version(path) or path != self.resolve_model(name):
+                    raise ApiError(409, "model_changed", f"{name} đã đổi trong lúc kiểm tra")
             if series:
-                round_no = self.series.begin_round(series["id"], group_id)
-                self.series.commit_round(series["id"], round_no, group_id,
-                                         label=body.round_label, note=body.note)
+                round_no = self.series.get(series["id"])["last_round"] + 1
+                if any(self._jobs.get(old["job_id"]) is not old or old.get("series_id") for old, _ in reused_jobs):
+                    raise ApiError(409, "job_changed", "Job đã thay đổi")
 
+            pending = []
             # 7.1. Tạo Job mới
             for spec, kind, slot in resolved:
                 if kind == "reuse":
@@ -187,12 +234,9 @@ class JobService:
                 
                 name = spec.model
                 model_path = model_paths[name]
-                model_meta = self.models_meta(name) if hasattr(self, "models_meta") else {}
+                model_meta = metadata[name]
                 
                 job_id = uuid.uuid4().hex[:12]
-                job_dir = self.jobs_root / job_id
-                job_dir.mkdir(parents=True, exist_ok=True)
-                
                 # Ghi đè class_map per-model (A5)
                 class_map = spec.class_map if spec.class_map is not None else cfg_defaults.get("class_map")
                 config = {
@@ -201,16 +245,16 @@ class JobService:
                     "gt_upload_id": gt_id,
                     "classes": cfg_defaults.get("classes"),
                     "class_map": class_map,
+                    "mapping_resolved": bool(gt_id),
                     "skip_missing_gt": cfg_defaults.get("skip_missing_gt", True),
                     "conf_threshold": cfg_defaults.get("conf_threshold", 0.25),
                     "eval_conf": cfg_defaults.get("eval_conf", 0.001),
                     "iou_threshold": cfg_defaults.get("iou_threshold", 0.7),
                     "correction_iou": cfg_defaults.get("correction_iou", 0.5),
                     "device": cfg_defaults.get("device", "cuda"),
-                    "framework": cfg_defaults.get("framework", "ultralytics"),
+                    "framework": spec.framework or cfg_defaults.get("framework", "ultralytics"),
                 }
-                if class_map is not None:
-                    write_json(job_dir / "class_map.json", class_map)
+
 
                 job = {
                     "job_id": job_id, 
@@ -238,40 +282,45 @@ class JobService:
                     "metrics_brief": None,
                 }
                 
-                self._jobs[job_id] = job
-                self._cancel[job_id] = threading.Event()
-                self._write_job(job)
-                self._queue.put(job_id)
-                
-                # Đăng ký job vào series (nếu có)
-                if series:
-                    self.series.register_job(series["id"], round_no, job_id)
-                
-                created.append({
-                    "job_id": job_id, 
-                    "model": name,
-                    "status": "queued", 
-                    "slot": slot
-                })
-                has_new_jobs = True
-                log.info("Job queued id=%s model=%s group=%s slot=%s", job_id, name, group_id, slot)
+                pending.append(job)
 
-            # 7.2. Gắn các job đã có vào series/group
-            if series:
-                for old, slot in reused_jobs:
-                    old["series_id"] = series["id"]
-                    old["round"] = round_no
-                    old["slot"] = slot
-                    old["group_id"] = group_id
-                    old["label"] = old.get("label")  # Giữ nguyên label cũ
-                    self._write_job(old)
-                    self.series.register_job(series["id"], round_no, old["job_id"])
-                    created.append({
-                        "job_id": old["job_id"], 
-                        "model": old["model"],
-                        "status": old["status"], 
-                        "slot": slot
-                    })
+            has_new_jobs = bool(pending)
+            updated = [dict(old, series_id=series["id"], round=round_no, slot=slot, group_id=group_id)
+                       for old, slot in reused_jobs]
+            batch = pending + updated
+            written = []
+            changed = []
+            try:
+                for job in pending:
+                    directory = self.jobs_root / job["job_id"]
+                    directory.mkdir()
+                    written.append(directory)
+                    if job["config"]["class_map"] is not None:
+                        write_json(directory / "class_map.json", job["config"]["class_map"])
+                    write_json(directory / "job.json", job)
+                for (old, _), job in zip(reused_jobs, updated):
+                    write_json(self.jobs_root / job["job_id"] / "job.json", job)
+                    changed.append(old)
+                if series:
+                    self.series.commit_round(series["id"], round_no, group_id,
+                                             body.round_label, body.note, [j["job_id"] for j in batch])
+            except Exception:
+                for directory in written:
+                    shutil.rmtree(directory)
+                for old in changed:
+                    write_json(self.jobs_root / old["job_id"] / "job.json", old)
+                raise
+
+            for job in batch:
+                self._jobs[job["job_id"]] = job
+                created.append({key: job[key] for key in ("job_id", "model", "status", "slot")})
+            for job in pending:
+                job_id = job["job_id"]
+                self._cancel[job_id] = threading.Event()
+                self._queue.put(job_id)
+                log.info("Job queued id=%s model=%s group=%s", job_id, job["model"], group_id)
+            for job in batch:
+                publish_job(job)
 
         status_code = 202 if has_new_jobs else 200
         
@@ -430,7 +479,7 @@ class JobService:
             "images_hash": ds.get("images_hash"),
             "gt_upload_id": ds.get("gt_upload_id") or cfg.get("gt_upload_id"),
             "gt_hash": ds.get("gt_hash"),
-            "classes": cfg.get("classes"),
+            "classes": sorted(cfg["class_map"]) if cfg.get("gt_upload_id") and cfg.get("class_map") and cfg.get("mapping_resolved") else cfg.get("classes"),
             "skip_missing_gt": cfg.get("skip_missing_gt"),
             "conf_threshold": cfg.get("conf_threshold"),
             "eval_conf": cfg.get("eval_conf"),
@@ -510,8 +559,8 @@ class JobService:
             ds = job.get("dataset") or {}
             # GT geometry hiện chưa lưu vào dataset — fallback rectangle theo prompt
             summary["gt_geometry"] = ds.get("gt_geometry") or ["rectangle"]
-        report = _dict(read_json(root / "report.json")) or _dict(read_json(sub / "report.json"))
-        err = _dict(read_json(root / "error_report.json")) or _dict(read_json(sub / "error_report.json"))
+        report = _dict(read_json(root / "report.json")) or _dict(read_json(sub / "report.json")) or {}
+        err = _dict(read_json(root / "error_report.json")) or _dict(read_json(sub / "error_report.json")) or {}
         per_image = report.get("per_image") if isinstance(report.get("per_image"), list) else []
         errors = err.get("errors") if isinstance(err.get("errors"), list) else []
         class_resolution = _dict(read_json(sub / "class_resolution.json")) or _dict(
@@ -542,7 +591,12 @@ class JobService:
                 continue
             data.setdefault("group_id", "")
             data.setdefault("model_stem", Path(str(data.get("model") or "model")).stem)
-            data.setdefault("paths", {})
+            # A workspace can be mounted under a different absolute root after deployment.
+            paths = data.get("paths") or {}
+            data["paths"] = {key: str(directory / str(value).replace("\\", "/").split("/")[-1])
+                             for key, value in paths.items() if value and key != "report_dir"}
+            if paths:
+                data["paths"]["report_dir"] = str(directory)
             data.setdefault("warnings", [])
             data.setdefault("metrics_brief", None)
             data.setdefault("counters", {"processed": 0, "failed": 0, "missing_gt": 0})
@@ -576,86 +630,51 @@ class JobService:
             if job is None or job["status"] == "cancelled":
                 return
             job["status"] = "running"
+            job["progress"]["stage"] = "prepare"
             job["started_at"] = now_iso()
             self._write_job(job)
             log.info("Job running id=%s", job_id)
-            config = dict(job["config"])
             model_path = job["model_path"]
         cancel_event = self._cancel[job_id]
         job_dir = self.jobs_root / job_id
-        try:
-            images_dir = self.uploads_root / config["images_upload_id"]
-            if not images_dir.is_dir():
-                raise ApiError(409, "upload_missing", "Thư mục ảnh không còn")
-            gt_path = None
-            if config.get("gt_upload_id"):
-                gt_path = self.uploads_root / config["gt_upload_id"]
-                if not gt_path.is_dir():
-                    raise ApiError(409, "upload_missing", "Thư mục GT không còn")
-                if (gt_path / "gt_yolo").is_dir():
-                    gt_path /= "gt_yolo"
-            pipeline_config = PipelineConfig(
-                model_path=model_path,
-                input_path=images_dir,
-                output_dir=job_dir,
-                gt_path=gt_path,
-                gt_skip_missing=config["skip_missing_gt"],
-                class_map=config.get("class_map"),
-                classes=config.get("classes"),
-                framework=config["framework"],
-                ann_format="yolo",
-                correction_iou=config["correction_iou"],
-                conf_threshold=config["conf_threshold"],
-                eval_conf=config["eval_conf"],
-                iou_threshold=config["iou_threshold"],
-                device=config["device"],
-            )
-            pipe = PreLabelPipeline(pipeline_config)
+
+        def started(paths):
             with self._lock:
-                current = self._jobs[job_id]
-                current["model_stem"] = pipe.model_name
-                current["paths"] = {
-                    "prelabel": str(pipe.prelabel_dir),
-                    "preview": str(pipe.preview_dir),
-                    "output_subdir": str(pipe.output_dir),
-                    "log": str(pipe.log_path),
-                    "report_dir": str(pipeline_config.output_dir),
+                if any(Path(name).name != name or name in ("", ".", "..") for name in paths.values()):
+                    raise ValueError("Invalid artifact name from sandbox")
+                job["paths"] = {key: str(job_dir / name) for key, name in paths.items()}
+                job["paths"]["report_dir"] = str(job_dir)
+                self._write_job(job)
+
+        def progress_cb(done, total, counters, fallback):
+            with self._lock:
+                if fallback:
+                    _add_warning(job, "cuda_unavailable_fallback_cpu" if fallback == "CUDA unavailable"
+                                 else "runner_fallback_cpu", f"{fallback}. Pipeline chạy trên CPU.")
+                job["progress"] = {
+                    "stage": "report" if done == total else "predict",
+                    "done": done, "total": total,
+                    "percent": round(100.0 * done / total, 1) if total else 0.0,
                 }
-                self._write_job(current)
+                job["counters"] = _counters(counters)
+                now = time.monotonic()
+                if done in (0, total) or now - self._last_disk.get(job_id, 0.0) >= 1.0:
+                    self._write_job(job)
+                    self._last_disk[job_id] = now
 
-            pipe.prepare()
+        try:
+            state = sandbox.run(job_id, cancel_event, started, progress_cb)
+            summary = read_json(job_dir / "summary.json")
+            if not isinstance(summary, dict):
+                raise RuntimeError("Sandbox did not publish summary.json in the shared workspace")
+            if self.models_meta and not job.get("model_meta", {}).get("sha256") and Path(model_path).is_file():
+                job["model_meta"] = self.models_meta(job["model"])
             with self._lock:
                 current = self._jobs[job_id]
-                if str(config.get("device", "")).startswith("cuda") and pipe.device == "cpu":
-                    _add_warning(
-                        current,
-                        "cuda_unavailable_fallback_cpu",
-                        "Yêu cầu CUDA nhưng GPU không dùng được, pipeline chạy trên CPU.",
-                    )
-                    self._write_job(current)
-
-            def progress_cb(done: int, total: int) -> None:
-                with self._lock:
-                    current = self._jobs[job_id]
-                    current["progress"] = {
-                        "done": done,
-                        "total": total,
-                        "percent": round(100.0 * done / total, 1) if total else 0.0,
-                    }
-                    current["counters"] = _counters(pipe.counters)
-                    now = time.monotonic()
-                    if now - self._last_disk.get(job_id, 0.0) >= 1.0 or done == total:
-                        self._write_job(current)
-                        self._last_disk[job_id] = now
-
-            summary = pipe.run(progress_cb=progress_cb, cancel_event=cancel_event)
-            with self._lock:
-                current = self._jobs[job_id]
-                current["status"] = "cancelled" if cancel_event.is_set() else "done"
+                current["status"] = "cancelled" if cancel_event.is_set() else state
                 current["finished_at"] = now_iso()
                 if current["status"] == "done":
                     current["progress"]["percent"] = 100.0
-                current["counters"] = _counters(pipe.counters)
                 current["metrics_brief"] = {key: summary.get(key) for key in METRIC_KEYS}
                 missing = summary.get("missing_classes_in_model") or []
                 if missing:

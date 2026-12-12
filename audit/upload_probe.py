@@ -15,7 +15,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent
 TEMP = ROOT / "tmp"
 TEMP.mkdir(exist_ok=True)
-PORT = 8765
+sys.path.append(str(ROOT.parent))
+from backend_api.m25_env import origin
+
+PROBE = origin("UPLOAD_PROBE_URL")
+if PROBE.hostname not in {"localhost", "127.0.0.1"} or PROBE.port == origin("VITE_API_URL").port:
+    raise ValueError("Use a separate loopback port for UPLOAD_PROBE_URL")
 
 
 def fixtures():
@@ -47,10 +52,10 @@ async def probe(label):
     env = dict(os.environ, WORKSPACE=str(TEMP / label), PYTHONASYNCIODEBUG="1")
     with (TEMP / f"{label}.log").open("w", encoding="utf-8") as log:
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend_api.main:app",
-                                   "--host", "127.0.0.1", "--port", str(PORT)],
+                                   "--host", PROBE.hostname, "--port", str(PROBE.port)],
                                   cwd=ROOT.parent, env=env, stdout=log, stderr=log)
         try:
-            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{PORT}", timeout=120) as c:
+            async with httpx.AsyncClient(base_url=PROBE.geturl(), timeout=120) as c:
                 for _ in range(150):
                     try:
                         if (await c.get("/health")).is_success:

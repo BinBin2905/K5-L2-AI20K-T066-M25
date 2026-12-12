@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class ModelItem(BaseModel):
     name: str
     size_mb: float
-    type: Literal["rtdetr", "yolo"]
+    type: Literal["rtdetr", "yolo", "onnx", "predictions", "external"]
     sha256: Optional[str] = None
     size: Optional[int] = None
     uploaded_at: Optional[str] = None

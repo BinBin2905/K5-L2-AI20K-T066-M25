@@ -18,7 +18,7 @@ from backend_api.core import (
     ApiError, Settings, check_id, now_iso, read_json,
     safe_join, stream_to_disk, swap_dir, write_json,
 )
-from script.convert import convert_to_yolo
+from backend_api.services.sandbox_client import sandbox
 
 log = logging.getLogger(__name__)
 
@@ -427,17 +427,9 @@ class UploadService:
         yolo = out / "gt_yolo"
         gt_path = _coco_json(src) if source_format == "coco" else src
         classes_file = next(src.rglob("classes.txt"), None) if source_format == "yolo" else None
-        images_arg = images_dir if images_dir is not None else Path(".")
         try:
-            stats = convert_to_yolo(
-                gt_path,
-                source_format,
-                images_arg,
-                yolo,
-                categories=None,
-                geometry_filter=tuple(geom),
-                classes_file=classes_file,
-            )
+            stats = sandbox.convert(uploads=self.uploads_root, source=gt_path, format=source_format,
+                                    images=images_dir, uid=upload_id, geometry=geom, classes_file=classes_file)
             if not any(p.name != "classes.txt" for p in yolo.rglob("*.txt")):
                 raise ApiError(400, "invalid_gt", "Không tìm thấy nhãn GT khớp với bộ ảnh đã liên kết")
         except ApiError:

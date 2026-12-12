@@ -1,0 +1,7 @@
+**
+!requirements.txt
+!.env.example
+!backend_api/
+!backend_api/**
+**/__pycache__/
+**/test*.py

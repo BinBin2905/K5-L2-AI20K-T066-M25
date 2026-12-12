@@ -1,21 +1,21 @@
-# Settings, ApiError, sys.path một lần, helper dùng chung (json, path, stream, swap, phân trang).
+# Settings, ApiError, helper dùng chung (json, path, stream, swap, phân trang).
 from __future__ import annotations
 
 import json
 import os
 import re
 import shutil
-import subprocess
-import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from backend_api.m25_env import cors_origins
 from fastapi import Request, UploadFile
 
+
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
-MODEL_NAME_RE = re.compile(r"^[\w.\-]+\.pt$")
+MODEL_NAME_RE = re.compile(r"^[\w.\-]+\.(?:pt|onnx|zip|api)$")
 SLOT_RE = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
 MAX_UPLOAD_FILES = 20000
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024
@@ -24,7 +24,6 @@ MAX_CLASSES = 100
 API_VERSION = "1.1.0"
 SWAP_RETRY = 5
 SWAP_DELAY = 0.2
-PREVIEW_TIMEOUT = 600
 
 
 class ApiError(Exception):
@@ -44,12 +43,9 @@ def _parse_int_env(name: str, default: int) -> int:
 
 class Settings:
     def __init__(self) -> None:
+        self.cors_origins = cors_origins()
         self.workspace = Path(os.environ.get("WORKSPACE", "./workspace")).resolve()
         self.workspace.mkdir(parents=True, exist_ok=True)
-        default_script = Path(__file__).resolve().parent.parent / "script"
-        self.script_dir = Path(os.environ.get("SCRIPT_DIR", str(default_script))).resolve()
-        if str(self.script_dir) not in sys.path:
-            sys.path.insert(0, str(self.script_dir))
         self.version = API_VERSION
         self.max_upload_files = _parse_int_env("MAX_FILES_PER_UPLOAD", MAX_UPLOAD_FILES)
         self.max_upload_bytes = _parse_int_env("MAX_UPLOAD_BYTES", MAX_UPLOAD_BYTES)
@@ -63,7 +59,6 @@ class Settings:
         ]
         self.image_exts = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
         self.gt_exts = {".json", ".txt", ".xml"}
-        self.health = _probe_health(self.version)
 
     @property
     def uploads_root(self) -> Path:
@@ -84,21 +79,6 @@ class Settings:
     @property
     def series_root(self) -> Path:
         return self.workspace / "series"
-
-
-def _probe_health(version: str) -> dict:
-    cuda = False
-    gpu_name = None
-    try:
-        import torch
-
-        cuda = bool(torch.cuda.is_available())
-        if cuda:
-            gpu_name = torch.cuda.get_device_name(0)
-    except Exception:
-        cuda = False
-        gpu_name = None
-    return {"status": "ok", "cuda_available": cuda, "gpu_name": gpu_name, "version": version}
 
 
 settings = Settings()
@@ -222,26 +202,6 @@ def swap_dir(src: Path, dest: Path) -> None:
                 pass
         raise
     shutil.rmtree(bak, ignore_errors=True)
-
-
-def kill_process_tree(pid: int) -> None:
-    """Windows: taskkill /T /F; POSIX: killpg fallback."""
-    if os.name == "nt":
-        try:
-            subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(int(pid))],
-                check=False,
-                capture_output=True,
-            )
-        except OSError:
-            pass
-        return
-    try:
-        import signal
-
-        os.killpg(os.getpgid(pid), signal.SIGTERM)
-    except OSError:
-        pass
 
 
 def paginate(items: list, offset: int, limit: int) -> dict:

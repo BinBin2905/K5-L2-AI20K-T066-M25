@@ -1,0 +1,46 @@
+services:
+  sandbox:
+    build:
+      context: .
+      dockerfile: script/Dockerfile
+    environment:
+      WORKSPACE: /workspace
+    volumes:
+      - ${M25_DATA:-./workspace}:/workspace
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=4)"]
+      interval: 5s
+      start_period: 60s
+      retries: 6
+  backend:
+    build:
+      context: .
+      dockerfile: backend_api/Dockerfile
+    environment:
+      WORKSPACE: /workspace
+      SANDBOX_URL: http://sandbox:9000
+      M25_LOOPBACK_BRIDGE: "1"
+      FRONTEND_URL: http://127.0.0.1:${M25_WEB_PORT:-3000}
+    volumes:
+      - ${M25_DATA:-./workspace}:/workspace
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=6)"]
+      interval: 10s
+      start_period: 15s
+      retries: 3
+    ports:
+      - "127.0.0.1:${M25_API_PORT:-8000}:8000"
+    depends_on:
+      sandbox:
+        condition: service_healthy
+  frontend:
+    build:
+      context: frontend
+      args:
+        VITE_API_URL: http://127.0.0.1:${M25_API_PORT:-8000}
+        FRONTEND_URL: http://127.0.0.1:${M25_WEB_PORT:-3000}
+    ports:
+      - "127.0.0.1:${M25_WEB_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy

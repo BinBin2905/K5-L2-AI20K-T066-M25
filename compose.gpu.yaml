@@ -1,0 +1,6 @@
+services:
+  sandbox:
+    build:
+      args:
+        TORCH_VARIANT: cu124
+    gpus: all

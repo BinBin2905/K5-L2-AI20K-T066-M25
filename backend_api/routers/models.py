@@ -1,4 +1,4 @@
-# /models: list, upload một file .pt, xóa. I/O nặng chạy trong threadpool.
+# /models: list, upload checkpoint hoặc ZIP, xóa. I/O nặng chạy trong threadpool.
 from __future__ import annotations
 import logging
 from time import perf_counter
@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, File, UploadFile, Form, Request
 from starlette.concurrency import run_in_threadpool
 
 from backend_api.core import get_services
+from backend_api.schemas.jobs import Framework
+from backend_api.services.sandbox_client import sandbox
 from backend_api.schemas import ModelListResponse, ModelUploadResponse, OkResponse
 
 router = APIRouter()
@@ -42,10 +44,20 @@ def delete_model(name: str, svc=Depends(get_services)) -> dict:
 
 
 @router.get("/models/{name}/classes")
-def model_classes(name: str, svc=Depends(get_services)) -> dict[int, str]:
-    from ultralytics import RTDETR, YOLO
-    from backend_api.services.model_service import model_type
+def model_classes(name: str, framework: Framework = "ultralytics", svc=Depends(get_services)) -> dict[int, str]:
+    return sandbox.names(framework, svc.models.resolve(name))
 
-    path = svc.models.resolve(name)
-    loader = RTDETR if model_type(name) == "rtdetr" else YOLO
-    return dict(loader(path).names)
+
+@router.get("/runners")
+def list_runners():
+    return sandbox.profiles()
+
+
+@router.post("/models/{name}/mapping")
+def suggest_mapping(name: str, gt_id: str, framework: Framework, classes: list[str | int],
+                    svc=Depends(get_services)):
+    gt = svc.uploads.require_kind(gt_id, "gt")
+    labels = gt.get("classes") or []
+    names = model_classes(name, framework, svc)
+    rows = sandbox.mapping(labels, names, classes)
+    return {"names": names, "rows": rows, "revision": gt.get("revision")}

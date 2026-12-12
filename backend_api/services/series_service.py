@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import threading
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -22,7 +21,7 @@ class SeriesService:
         self.jobs = jobs
         self.root = settings.series_root
         self.root.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
+        self._lock = jobs._lock
         self._cache: dict[str, dict] = {}
         self._load_all()
 
@@ -87,7 +86,7 @@ class SeriesService:
         if d["rounds"]:
             latest = d["rounds"][-1]
         return {"id": d["id"], "name": d["name"], "rounds": d["last_round"],
-                "latest_round_status": latest["status"] if latest else None,
+                "latest_round_status": self.round_status(latest) if latest else None,
                 "created_at": d["created_at"]}
 
     def public(self, d: dict, with_rounds: bool = True) -> dict:
@@ -102,7 +101,7 @@ class SeriesService:
 
     def _round_summary(self, r: dict) -> dict:
         return {"round": r["round"], "group_id": r["group_id"],
-                "label": r.get("label"), "status": r["status"],
+                "label": r.get("label"), "status": self.round_status(r),
                 "n_jobs": len(r.get("job_ids") or [])}
 
     def get(self, sid: str) -> dict:
@@ -146,33 +145,24 @@ class SeriesService:
         return j["status"] if j else None
 
     # -------- round helpers used by JobService --------
-    def begin_round(self, sid: str, group_id: str) -> int:
-        d = self.get(sid)
-        with self._lock:
-            nxt = int(d.get("last_round") or 0) + 1
-            d["last_round"] = nxt
-            self._write(d)
-            return nxt
+    def round_status(self, row):
+        states = {self._job_status(jid) for jid in row["job_ids"]}
+        if not states or states == {"queued"}:
+            return "queued"
+        if states.intersection({"running", "queued"}):
+            return "running"
+        if "failed" in states or None in states:
+            return "failed"
+        return "cancelled" if "cancelled" in states else "done"
 
-    def commit_round(self, sid: str, round_no: int, group_id: str,
-                     label: Optional[str], note: Optional[str]) -> None:
-        d = self.get(sid)
+    def commit_round(self, sid, round_no, group_id, label, note, job_ids):
         with self._lock:
-            d["rounds"].append({
-                "round": round_no, "group_id": group_id,
-                "label": label, "note": note,
-                "job_ids": [], "status": "queued",
-            })
-            self._write(d)
-
-    def register_job(self, sid: str, round_no: int, job_id: str) -> None:
-        d = self.get(sid)
-        with self._lock:
-            for r in d["rounds"]:
-                if r["round"] == round_no:
-                    r.setdefault("job_ids", []).append(job_id)
-                    break
-            self._write(d)
+            data = self.get(sid)
+            row = dict(round=round_no, group_id=group_id, label=label, note=note,
+                       job_ids=job_ids, status="queued")
+            updated = dict(data, last_round=round_no, rounds=[*data["rounds"], row])
+            self._write(updated)
+            data.update(updated)
 
     def check_dataset(self, sid: str, images_upload_id: str, gt_upload_id: str) -> None:
         d = self.get(sid)

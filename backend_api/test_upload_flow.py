@@ -86,13 +86,13 @@ def test_zip_yolo_with_wrapper_follows_image_names(tmp_path, monkeypatch):
 def test_pair_is_visible_only_after_gt_conversion(tmp_path, monkeypatch):
     monkeypatch.setenv("WORKSPACE", str(tmp_path))
     uploads = UploadService(Settings())
-    convert = upload_service.convert_to_yolo
+    convert = upload_service.sandbox.convert
 
     def check_unpublished(*args, **kwargs):
         assert uploads.list_uploads(None, None) == []
         return convert(*args, **kwargs)
 
-    monkeypatch.setattr(upload_service, "convert_to_yolo", check_unpublished)
+    monkeypatch.setattr(upload_service.sandbox, "convert", check_unpublished)
     images = archive({"images/a.jpg": jpeg()})
     gt = archive({"labels/a.txt": b"0 0.5 0.5 0.2 0.2\n"})
     with pytest.raises(ApiError):

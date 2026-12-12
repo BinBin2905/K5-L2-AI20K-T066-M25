@@ -1,6 +1,7 @@
 """Read the local API log and its rotating backups."""
 from __future__ import annotations
 
+import os
 import re
 from ipaddress import ip_address
 from pathlib import Path
@@ -39,9 +40,26 @@ class LogPage(BaseModel):
     truncated: bool
 
 
+def _compose_gateway():
+    # Compose publishes the API on host loopback only. Docker NAT uses the bridge gateway.
+    if os.getenv("M25_LOOPBACK_BRIDGE") == "1":
+        try:
+            for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+                _, destination, gateway, *_ = line.split()
+                if destination == "00000000" and gateway != "00000000":
+                    return ip_address(bytes.fromhex(gateway)[::-1])
+        except (OSError, ValueError):
+            pass
+    return None
+
+
+BRIDGE = _compose_gateway()
+
+
 def require_local(request: Request) -> None:
     try:
-        local = request.client is not None and ip_address(request.client.host).is_loopback
+        peer = ip_address(request.client.host) if request.client else None
+        local = peer is not None and (peer.is_loopback or peer == BRIDGE)
     except ValueError:
         local = False
     if not local:

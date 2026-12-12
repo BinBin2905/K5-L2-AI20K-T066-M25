@@ -1,7 +1,8 @@
-# ModelService: list, upload .pt, delete, resolve đường dẫn hoặc tên ultralytics.
+# ModelService: list, upload checkpoint hoặc ZIP, delete, resolve đường dẫn hoặc tên ultralytics.
 from __future__ import annotations
 
 import logging
+from functools import lru_cache
 import os
 import threading
 from pathlib import Path
@@ -11,12 +12,14 @@ import hashlib
 import time
 from fastapi import UploadFile
 
+from backend_api.services.sandbox_client import sandbox
 from backend_api.core import (
     MODEL_NAME_RE,
     ApiError,
     Settings,
     stream_to_disk,now_iso, read_json, write_json
 )
+
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +35,12 @@ ALLOW_ANY_MODEL = os.environ.get("ALLOW_ANY_MODEL", "0") == "1"
 
 
 def model_type(name: str) -> str:
+    if name.endswith(".zip"):
+        return "predictions"
+    if name.endswith(".api"):
+        return "external"
+    if name.endswith(".onnx"):
+        return "onnx"
     return "rtdetr" if "rtdetr" in name.lower() else "yolo"
 
 
@@ -43,19 +52,36 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+@lru_cache(maxsize=32)
+def checkpoint_hash(path, version):
+    return _sha256_file(path)
+
+
+def file_version(path):
+    file = Path(path)
+    if not file.is_file():
+        return None
+    stat = file.stat()
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+
 class ModelService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.models_dir = settings.models_dir
         self.models_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._job_lock = threading.RLock()
         self.jobs_using: Callable[[str], list[str]] = lambda _name: []
 
-    def bind_jobs(self, jobs_using: Callable[[str], list[str]]) -> None:
+    def bind_jobs(self, jobs_using: Callable[[str], list[str]], lock=None) -> None:
+        self._job_lock = lock or threading.RLock()
         self.jobs_using = jobs_using
 
     def _sidecar_path(self, name: str) -> Path:
-            return self.models_dir / f"{Path(name).stem}.json"
+        if not name.endswith(".pt"):
+            return self.models_dir / ".metadata" / (name + ".json")
+        return self.models_dir / f"{Path(name).stem}.json"
 
     def _read_sidecar(self, name: str) -> Optional[dict]:
         data = read_json(self._sidecar_path(name))
@@ -63,16 +89,16 @@ class ModelService:
 
     def list_models(self) -> dict:
         rows = []
-        for path in sorted(self.models_dir.glob("*.pt")):
-            if not path.is_file():
+        for path in sorted(self.models_dir.glob("*")):
+            if not path.is_file() or not MODEL_NAME_RE.fullmatch(path.name):
                 continue
             side = self._read_sidecar(path.name) or {}
             rows.append({
                 "name": path.name,
                 "size_mb": round(path.stat().st_size / (1024 * 1024), 2),
                 "type": side.get("type") or model_type(path.name),
-                "sha256": side.get("sha256"),
-                "size": side.get("size", path.stat().st_size),
+                "sha256": checkpoint_hash(path, file_version(path)),
+                "size": path.stat().st_size,
                 "uploaded_at": side.get("uploaded_at"),
                 "display_name": side.get("display_name") or path.stem,
                 "classes": side.get("classes"),
@@ -82,10 +108,10 @@ class ModelService:
     def save(self, upload: UploadFile, display_name: Optional[str] = None) -> dict:
         raw = upload.filename or ""
         name = Path(raw).name
-        if raw != name or not MODEL_NAME_RE.match(name):
+        if raw != name or not MODEL_NAME_RE.fullmatch(name) or name.endswith(".api"):
             raise ApiError(422, "invalid_params", "Tên file model không hợp lệ",
                            missing=[], invalid=[{"field": "file",
-                           "reason": "tên phải khớp ^[\\w.\\-]+\\.pt$"}])
+                           "reason": "tên phải khớp ^[\\w.\\-]+\\.(pt|onnx|zip)$"}])
         dest = self.models_dir / name
         tmp = self.models_dir / f".{name}.uploading"
         start = perf_counter()
@@ -94,14 +120,19 @@ class ModelService:
                 raise ApiError(409, "model_exists",
                     f"Model {name} đã tồn tại. Đổi tên file (ví dụ thêm hậu tố) rồi tải lại.")
             try:
-                stream_to_disk(upload, tmp, self.settings.max_model_bytes)
+                limit = self.settings.max_model_bytes
+                if name.endswith(".zip"):
+                    limit = min(limit, 32 * 1024**2)
+                stream_to_disk(upload, tmp, limit)
+                if name.endswith(".zip"):
+                    sandbox.request(f"/predictions/{name}/validate", {}, timeout=60)
                 os.replace(tmp, dest)
                 written = perf_counter()
             except Exception:
                 tmp.unlink(missing_ok=True)
                 raise
             side = {
-                "sha256": _sha256_file(dest),
+                "sha256": checkpoint_hash(dest, file_version(dest)),
                 "size": dest.stat().st_size,
                 "type": model_type(name),
                 "uploaded_at": now_iso(),
@@ -122,13 +153,15 @@ class ModelService:
         }
 
     def delete(self, name: str) -> dict:
-        if not MODEL_NAME_RE.match(name):
+        if name.endswith(".api"):
+            raise ApiError(403, "managed_endpoint", "API do quản trị viên quản lý")
+        if not MODEL_NAME_RE.fullmatch(name):
             raise ApiError(404, "not_found", f"Model {name} không tồn tại")
         dest = (self.models_dir / name).resolve()
         root = self.models_dir.resolve()
         if not dest.is_relative_to(root):
             raise ApiError(404, "not_found", f"Model {name} không tồn tại")
-        with self._lock:
+        with self._lock, self._job_lock:
             busy = self.jobs_using(name)
             if busy:
                 raise ApiError(
@@ -137,40 +170,42 @@ class ModelService:
             if not dest.is_file():
                 raise ApiError(404, "not_found", f"Model {name} không tồn tại")
             dest.unlink()
-        self._sidecar_path(name).unlink(missing_ok=True)
+            self._sidecar_path(name).unlink(missing_ok=True)
+            for sidecar in (self.models_dir / ".metadata").glob(f"{name}.*.classes.json"):
+                sidecar.unlink(missing_ok=True)
         log.info("Model deleted name=%s", name)
         return {"ok": True}
 
     def get_meta(self, name: str) -> dict:
         """Trả metadata công khai cho 1 model (dùng trong snapshot job)."""
-        local = self.models_dir / name
+        local = Path(self.resolve(name))
         if local.is_file():
             side = self._read_sidecar(name) or {}
             return {
                 "name": name,
                 "display_name": side.get("display_name") or Path(name).stem,
                 "type": side.get("type") or model_type(name),
-                "sha256": side.get("sha256"),
-                "size": side.get("size", local.stat().st_size),
+                "sha256": checkpoint_hash(local, file_version(local)),
+                "size": local.stat().st_size,
             }
         return {"name": name, "display_name": Path(name).stem,
                 "type": model_type(name), "sha256": None, "size": None}
     
     def resolve(self, name: str) -> str:
-        if not MODEL_NAME_RE.match(name):
+        if not MODEL_NAME_RE.fullmatch(name):
             raise ApiError(
                 422,
                 "invalid_params",
                 "Tên model không hợp lệ",
                 missing=[],
-                invalid=[{"field": "models", "reason": "mỗi model phải khớp ^[\\w.\\-]+\\.pt$"}],
+                invalid=[{"field": "models", "reason": "chọn file .pt, .onnx, .zip hoặc API đã cấu hình"}],
             )
         local = self.models_dir / name
         if local.is_file():
             return str(local.resolve())
-        if ALLOW_ANY_MODEL or name in KNOWN_ULTRALYTICS:
+        if name.endswith(".pt") and (ALLOW_ANY_MODEL or name in KNOWN_ULTRALYTICS):
             return name
-        available = sorted(path.name for path in self.models_dir.glob("*.pt"))
+        available = sorted(path.name for path in self.models_dir.glob("*") if MODEL_NAME_RE.fullmatch(path.name))
         raise ApiError(
             400,
             "model_not_found",
