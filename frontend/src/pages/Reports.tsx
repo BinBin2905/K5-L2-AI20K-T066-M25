@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router-dom";
+import { Tabs } from "../components/ui/Tabs";
 import { SeriesResults } from "../components/SeriesResults";
 import { labels } from "../content/labels";
 // Reports: tab Series + tab Jobs.
@@ -25,7 +27,6 @@ import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { fmt, fmtDelta } from "../lib/format";
 import { deltaClassFor } from "../lib/delta";
 import { useToast } from "../components/ui/Toast";
-import { PageGuide } from "../components/ui/PageGuide";
 import { MetricLabel } from "../components/ui/MetricLabel";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Icon } from "../components/ui/Icon";
@@ -96,7 +97,6 @@ function SeriesTab() {
       <Card
         title={labels.benchmark}
         icon="layers"
-        tone="accent-2"
         subtitle="Mỗi Benchmark gom các Series trên cùng bộ dữ liệu"
         right={<Badge tone="muted">{items.length} {labels.benchmark}</Badge>}
       >
@@ -164,7 +164,6 @@ function SeriesTab() {
           }
           icon="reports"
           className="animate-fade-up"
-          tone="accent"
           right={
             detail.data ? (
               <div className="flex items-center gap-1">
@@ -316,7 +315,6 @@ function JobsTab() {
       <Card
         title="Jobs (lịch sử)"
         icon="terminal"
-        tone="accent-3"
         subtitle="Tick từ 2 job trở lên để so sánh"
         right={
           selected.length > 0 ? (
@@ -469,7 +467,6 @@ function JobsTab() {
           title={`So sánh ${selected.length} job`}
           icon="compare"
           className="animate-fade-up"
-          tone="accent-2"
         >
           {compare.error && <ErrorBanner error={compare.error} />}
           {compare.data && <ComparisonView jobs={compare.data.jobs} />}
@@ -481,59 +478,19 @@ function JobsTab() {
 }
 
 export default function ReportsPage() {
-  const [tab, setTab] = useState<"series" | "jobs">("series");
-  const tabs = [
-    { id: "series" as const, label: labels.benchmark, icon: "layers" as const },
-    { id: "jobs" as const, label: "Jobs", icon: "terminal" as const },
-  ];
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "jobs" ? "jobs" : "series";
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-      <PageHeader
-        step="Bước 04 · Báo cáo"
-        icon="reports"
-        title="Reports"
-        description="Theo dõi các series qua từng lượt, xem lịch sử job, so sánh và xuất CSV để báo cáo."
-        right={
-          <div
-            role="tablist"
-            aria-label="Chọn loại báo cáo"
-            className="relative inline-flex rounded-lg border border-border bg-surface p-1 shadow-card"
-          >
-            {/* nền trượt dưới tab đang chọn */}
-            <span
-              className="absolute bottom-1 top-1 w-[calc(50%-4px)] rounded-md bg-surface-3 shadow-[inset_0_0_0_1px_rgb(var(--border-strong)),0_1px_2px_rgb(0_0_0/0.4)] transition-transform duration-300 ease-out-expo"
-              style={{ transform: tab === "jobs" ? "translateX(100%)" : "none" }}
-            />
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`relative z-[1] inline-flex h-8 w-28 items-center justify-center gap-1.5 rounded-md text-[13px] font-medium transition-colors ${
-                  tab === t.id ? "text-fg" : "text-muted hover:text-fg-dim"
-                }`}
-              >
-                <Icon
-                  name={t.icon}
-                  size={14}
-                  className={tab === t.id ? "text-accent" : ""}
-                />
-                {t.label}
-              </button>
-            ))}
-          </div>
-        }
-      />
-      <div className="stagger space-y-5">
-        <PageGuide pageId="reports" />
-        <ErrorBoundary>
-          <div key={tab} className="animate-fade-up">
-            {tab === "series" ? <SeriesTab /> : <JobsTab />}
-          </div>
+    <div className="page">
+      <PageHeader title="Báo cáo" description="So sánh các lượt chạy và xuất báo cáo CSV." />
+      <Tabs label="Chọn loại báo cáo" value={tab} select={tab => setParams({ tab })} items={[
+        { id: "series", label: "Series" },
+        { id: "jobs", label: "Lịch sử job" },
+      ]}>
+        <ErrorBoundary key={tab}>
+          {tab === "series" ? <SeriesTab /> : <JobsTab />}
         </ErrorBoundary>
-      </div>
+      </Tabs>
     </div>
   );
 }

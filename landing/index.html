@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M25 — Gán nhãn ảnh với AI</title><meta name="description" content="Thử lọc dự đoán YOLO26x, xem cách M25 ghép lớp, duyệt khung và so sánh mô hình.">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css"><script defer src="config.js"></script><script defer src="boxes.js"></script><script defer src="app.js"></script></head>
+<body id="top"><header><nav class="wrap"><a class="logo" href="#top"><img src="mark.svg" alt="">M25</a>
+<div class="links"><a href="guide.html">Tài liệu sản phẩm</a><a href="#solution">Bài toán &amp; giải pháp</a><a href="#results">Kết quả</a><a href="#flow">Quy trình</a></div>
+<a class="button dark launch" href="#start">Mở ứng dụng <span>↗</span></a></nav></header>
+<main>
+<section class="wrap hero" id="demo">
+<div class="copy"><div class="eyebrow"><i></i> Gán nhãn đối tượng 2D</div>
+<h1>AI vẽ khung.<br><em>Bạn duyệt nhãn.</em></h1>
+<p>M25 giúp nhóm thị giác máy tính đánh dấu đối tượng trong ảnh. AI đề xuất khung và tên lớp. Bạn duyệt, sửa và tải nhãn YOLO để huấn luyện mô hình.</p>
+<div class="actions"><a class="button dark" href="#solution">Xem giải pháp <span>↓</span></a><button id="play" class="button"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2L18 10L5 18Z" fill="currentColor"/></svg>Xem video</button></div>
+<a class="read" href="guide.html">Đọc hướng dẫn qua một ảnh thật →</a>
+</div>
+<div class="demo"><div class="bar"><b><i></i> YOLO26x <small>· Ảnh mẫu</small></b><button id="toggle" aria-pressed="true">Ẩn nhãn</button></div>
+<div class="scene"><img id="photo" width="1280" height="720" alt="Đường phố với các phương tiện giao thông"><div id="boxes"></div></div>
+<div class="panel"><div class="row"><label for="threshold">Ngưỡng tin cậy <output id="score"></output></label><span id="count" aria-live="polite"></span></div>
+<input id="threshold" type="range" min="25" max="97" value="85">
+<div class="row"><div id="thumbs"></div><button id="download">Tải nhãn YOLO ↓</button></div></div></div>
+</section>
+<section id="solution" aria-labelledby="solution-title"><div class="wrap">
+<div class="eyebrow"><i></i> Bài toán &amp; giải pháp</div>
+<h2 id="solution-title">M25 giải quyết vấn đề gì?</h2>
+<article><h3><span>01</span>Phải vẽ từng khung trên hàng nghìn ảnh</h3><span aria-hidden="true">→</span><p>M25 tạo khung và gợi ý lớp cho cả bộ ảnh. Bạn tập trung sửa khung sai và kiểm tra những vùng AI bỏ sót.</p></article>
+<article><h3><span>02</span>Cùng một đối tượng, hai mã lớp khác nhau</h3><span aria-hidden="true">→</span><p>Ví dụ, mô hình dùng ID 0 cho người, bộ nhãn chuẩn dùng ID 4. Sau khi bạn xác nhận, M25 xuất nhãn người với ID 4.</p></article>
+<article><h3><span>03</span>Mô hình nào phù hợp với dữ liệu của bạn?</h3><span aria-hidden="true">→</span><p>Chạy hai mô hình trên cùng bộ ảnh có nhãn chuẩn. So sánh tỷ lệ dự đoán đúng, khả năng phát hiện và thời gian xử lý để chọn theo ưu tiên của nhóm.</p></article>
+<a href="#flow">Xem quy trình thực hiện ↓</a>
+</div></section>
+<section id="results"><div class="wrap results"><div><div class="eyebrow"><i></i> Kết quả thực tế</div><h2>YOLO26x trên 8 lớp</h2><small>RTX 3050 Laptop · CUDA</small></div>
+<div><strong>5.000</strong>Ảnh được đánh giá</div><div><strong>46.462</strong>Khung dự đoán</div><div><strong>79,73%</strong>Precision</div><div><strong>48,98%</strong>Recall</div></div></section>
+<section class="wrap story"><div><div class="eyebrow"><i></i> Đọc kết quả qua một ảnh thật</div><h2>15 khung dự đoán.<br>Đã tìm đủ đối tượng chưa?</h2></div>
+<div><p>Ở ngưỡng 0,25, mô hình đề xuất 15 khung cho ảnh đường phố đầu tiên. Có 13 khung đúng, nhưng ảnh có tới 27 đối tượng chuẩn. Nếu chỉ sửa hai khung thừa, người duyệt sẽ bỏ qua 14 đối tượng còn thiếu.</p>
+<a href="guide.html#p4">Xem ảnh đối chiếu và cách tính →</a></div></section>
+<section class="wrap flow" id="flow"><div class="eyebrow"><i></i> Quy trình <a href="#solution" class="back">↑ Xem bài toán</a></div><h2>Từ ảnh thô đến nhãn đã duyệt.</h2>
+<a class="read" href="guide.html#p2">Bắt đầu với ảnh có hoặc chưa có nhãn chuẩn →</a><div class="split"><div id="steps"></div><div class="example" id="example" aria-live="polite"></div></div></section>
+<section class="wrap notes"><h2>Trước khi bắt đầu</h2>
+<details><summary>Có cần nhãn chuẩn để chạy không?</summary>Bạn có thể tạo nhãn dự đoán chỉ với ảnh và mô hình. Để đánh giá độ chính xác, hãy liên kết nhãn chuẩn (GT) với bộ ảnh và xác nhận các lớp tương ứng.</details>
+<details><summary>M25 chạy được mô hình nào?</summary>Ultralytics cho YOLO và RT-DETR, ONNX Runtime cho YOLO26 raw 640, Torchvision cho Faster R-CNN ResNet50 FPN v1. Mô hình TorchScript theo định dạng M25 có thể chạy trực tiếp.</details>
+<details><summary>Đọc số liệu trên trang này như thế nào?</summary>Precision là tỷ lệ dự đoán đúng trong các khung xuất ra. Recall là tỷ lệ đối tượng chuẩn được tìm thấy. Lượt chạy 5.000 ảnh dùng ngưỡng 0,25 và IoU 0,5 trên 8 lớp, loại rider và traffic sign. Kết quả phụ thuộc bộ ảnh và mô hình. Ba ảnh demo dùng dự đoán tính sẵn từ YOLO26x, lọc theo ngưỡng bạn chọn và xuất theo ID COCO.</details>
+<details id="start"><summary>Mở ứng dụng ở đâu?</summary>Trang này chạy độc lập. Nút Mở ứng dụng dùng FRONTEND_URL trong cấu hình. Khởi động giao diện và API theo README, sau đó chạy python landing/serve_landing.py từ thư mục gốc.</details></section>
+</main><footer><div class="wrap row"><a class="logo" href="#top"><img src="mark.svg" alt="">M25</a><a href="#top">Về đầu trang ↑</a></div></footer>
+<dialog aria-label="Video giới thiệu M25"><button id="close">Đóng ×</button><video controls playsinline preload="none" src="intro.mp4"></video></dialog></body></html>

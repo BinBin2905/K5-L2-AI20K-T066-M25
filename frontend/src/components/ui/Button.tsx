@@ -23,9 +23,9 @@ export function Button({
       : "h-9 gap-2 px-3.5 text-[13px]";
   const variants: Record<string, string> = {
     primary:
-      "border-accent bg-accent text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_1px_2px_rgb(0_0_0/0.4)] hover:brightness-110 hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_0_0_3px_rgb(var(--accent)/0.15)]",
+      "border-accent bg-accent text-accent-fg hover:brightness-110",
     secondary:
-      "border-border-strong bg-surface-3 text-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] hover:border-muted/50 hover:bg-border-strong/50",
+      "border-border-strong bg-surface text-fg hover:bg-surface-2",
     danger:
       "border-danger/30 bg-danger/10 text-danger hover:border-danger/60 hover:bg-danger/20",
     ghost:

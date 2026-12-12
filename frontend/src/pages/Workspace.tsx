@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 // Workspace: chọn job done, xem ảnh, review annotation.
 import { useEffect, useMemo, useState, useRef } from "react";
 import {
@@ -22,7 +23,6 @@ import {
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { parseYolo, serializeYolo, type YoloBox } from "../lib/yolo";
 import type { PerImage, JobDetailResponse } from "../api/schema";
-import { PageGuide } from "../components/ui/PageGuide";
 import { HintText } from "../components/ui/HintText";
 import { MetricLabel } from "../components/ui/MetricLabel";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -57,10 +57,13 @@ function ImageReview({
 }) {
   const canvasArea = useRef<HTMLDivElement>(null);
   const [canvasWidth, setCanvasWidth] = useState(320);
-  const [offset, setOffset] = useState(0);
+  const [params] = useSearchParams();
+  const requested = Number(params.get("image"));
+  const initial = Number.isSafeInteger(requested) && requested >= 0 ? requested : 0;
   const limit = 50;
+  const [offset, setOffset] = useState(initial - initial % limit);
   const files = useUploadFiles(imagesUploadId, offset, limit);
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState(initial % limit);
   const [gtBoxes, setGtBoxes] = useState<YoloBox[]>([]);
   const [predBoxes, setPredBoxes] = useState<CanvasBox[]>([]);
   const [showGt, setShowGt] = useState(true);
@@ -70,8 +73,7 @@ function ImageReview({
   const [previewFlat, setPreviewFlat] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
 
-  const currentFile =
-    selectedIdx !== null ? files.data?.items?.[selectedIdx] : undefined;
+  const currentFile = files.data?.items?.[selectedIdx];
   const previewKey = `${jobId}/${currentFile?.name ?? ""}`;
 
   const renderCanvas = !!currentFile && (!showPreview || previewError === previewKey);
@@ -142,7 +144,7 @@ function ImageReview({
     <div className="grid lg:grid-cols-[280px_minmax(0,1fr)]">
       {/* Danh sách ảnh */}
       <aside className="flex flex-col border-b border-border lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2.5">
           <span className="font-mono text-[11px] text-muted">
             <span className="text-fg-dim">
               {offset + 1}–{offset + (files.data?.items?.length ?? 0)}
@@ -154,7 +156,7 @@ function ImageReview({
               size="sm"
               variant="ghost"
               className="!h-6 !px-1.5"
-              onClick={() => setOffset(Math.max(0, offset - limit))}
+              onClick={() => { setSelectedIdx(0); setOffset(Math.max(0, offset - limit)); }}
               disabled={offset === 0}
               aria-label="Trang trước"
             >
@@ -164,7 +166,7 @@ function ImageReview({
               size="sm"
               variant="ghost"
               className="!h-6 !px-1.5"
-              onClick={() => setOffset(offset + limit)}
+              onClick={() => { setSelectedIdx(0); setOffset(offset + limit); }}
               disabled={(files.data?.total ?? 0) <= offset + limit}
               aria-label="Trang sau"
             >
@@ -172,7 +174,7 @@ function ImageReview({
             </Button>
           </div>
         </div>
-        <div className="max-h-[640px] flex-1 overflow-auto p-1.5">
+        <div className="max-h-36 lg:max-h-[640px] lg:flex-1 overflow-auto p-1.5">
           {files.isLoading && (
             <div className="space-y-1.5 p-1">
               {Array.from({ length: 8 }).map((_, i) => (
@@ -238,7 +240,7 @@ function ImageReview({
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
             {[
-              { v: true, label: "Preview class + score", icon: "image" as const },
+              { v: true, label: "Xem dự đoán", icon: "image" as const },
               { v: false, label: "Chỉnh nhãn", icon: "edit" as const },
             ].map((o) => (
               <button
@@ -294,14 +296,14 @@ function ImageReview({
               Tải YOLO .txt
             </Button>
             <HintText>
-              <MetricLabel k="btn_export_txt" />
+              <MetricLabel k="btn_export_txt" name="Cách xuất" />
             </HintText>
           </div>
         </div>
 
         <div className="relative overflow-hidden rounded-lg border border-border bg-bg [background-image:linear-gradient(45deg,rgb(255_255_255/0.02)_25%,transparent_25%,transparent_75%,rgb(255_255_255/0.02)_75%),linear-gradient(45deg,rgb(255_255_255/0.02)_25%,transparent_25%,transparent_75%,rgb(255_255_255/0.02)_75%)] [background-position:0_0,8px_8px] [background-size:16px_16px]">
           {currentFile && (
-            <div className="flex items-center justify-between gap-2 border-b border-border bg-surface/80 px-3 py-1.5 backdrop-blur">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/80 px-3 py-1.5 backdrop-blur">
               <span className="truncate font-mono text-[11px] text-fg-dim">
                 {currentFile.name}
               </span>
@@ -361,14 +363,14 @@ function ImageReview({
               <span className="eyebrow !text-fg-dim">
                 Box dự đoán · {predBoxes.length}
               </span>
-              <span className="flex items-center gap-3 font-mono text-[11px]">
+              <span className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
                 <span className="text-ok">✓ {accepted}</span>
                 <span className="text-danger">✕ {rejected}</span>
                 <span className="text-muted">
                   · {predBoxes.length - accepted - rejected} chờ
                 </span>
                 <HintText>
-                  <MetricLabel k="btn_accept_reject" />
+                  <MetricLabel k="btn_accept_reject" name="Cách duyệt" />
                 </HintText>
               </span>
             </div>
@@ -455,7 +457,8 @@ function ImageReview({
 
 export default function WorkspacePage() {
   const jobs = useJobs({ status: "done", limit: 50 });
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const jobId = params.get("job");
   const result = useJobResult(jobId);
   const detail = useJobDetail(jobId);
 
@@ -478,87 +481,26 @@ export default function WorkspacePage() {
   }, [gtDetail.data]);
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="page">
       <PageHeader
-        step="Bước 03 · Đánh giá"
-        icon="workspace"
-        title="Workspace"
-        description="Duyệt nhãn dự đoán trên từng ảnh: so với GT, chấp nhận hoặc loại box, chỉnh khung và xuất file YOLO."
+        title="Duyệt nhãn"
+        description="Đối chiếu với GT, chỉnh khung và xuất nhãn YOLO cho từng ảnh."
       />
-      <div className="stagger space-y-5">
-        <PageGuide pageId="workspace" />
+      <div className="space-y-5">
         <ErrorBoundary>
           <div className="space-y-5">
-            <Card
-              title="Chọn job done"
-              icon="layers"
-              tone="accent-2"
-              subtitle="Chỉ hiển thị các job đã chạy xong"
-              right={
-                <Badge tone="muted">{jobs.data?.items.length ?? 0} job</Badge>
-              }
-            >
-              {jobs.error && <div className="mb-4"><ErrorBanner error={jobs.error} /></div>}
-              {jobs.isLoading && (
-                <div className="flex gap-2">
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="skeleton h-14 w-56" />
-                  ))}
-                </div>
-              )}
-              {jobs.data?.items.length === 0 && (
-                <EmptyState
-                  icon="layers"
-                  title="Không có job done"
-                  hint="Bước tiếp theo: chạy job ở Benchmark. Ví dụ: yolo26m trên bdd_val_200."
-                />
-              )}
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {jobs.data?.items.map((j) => {
-                  const active = jobId === j.job_id;
-                  const seriesTone = j.series_id ? classColor(j.series_id) : undefined;
-                  return (
-                    <button
-                      type="button"
-                      key={j.job_id}
-                      onClick={() => setJobId(j.job_id)}
-                      aria-pressed={active}
-                      style={seriesTone ? {
-                        borderInlineStart: `4px solid ${seriesTone}`,
-                        backgroundColor: `color-mix(in srgb, ${seriesTone} ${active ? 19 : 10}%, transparent)`,
-                      } : undefined}
-                      className={`group flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-150 ${
-                        active
-                          ? "border-accent/50 bg-accent/[0.06] shadow-[0_0_0_3px_rgb(var(--accent)/0.08)]"
-                          : "border-border bg-surface-2/40 hover:border-border-strong hover:bg-surface-2"
-                      }`}
-                    >
-                      <span
-                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-md border transition-colors ${
-                          active
-                            ? "border-accent/40 bg-accent/15 text-accent"
-                            : "border-border bg-surface-3 text-muted group-hover:text-fg-dim"
-                        }`}
-                      >
-                        <Icon name="model" size={15} />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate font-mono text-[12.5px] text-fg">
-                          {j.model}
-                        </span>
-                        <span className="block truncate font-mono text-[10.5px] text-muted">
-                          {j.job_id}
-                        </span>
-                        {j.series_id && <span className="block truncate text-xs text-fg-dim" title={j.series_id}>
-                          Series · {j.series_id}
-                        </span>}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </Card>
-
+            {jobs.error && <ErrorBanner error={jobs.error} />}
+            {jobs.isLoading && <div className="skeleton h-12" />}
+            {jobs.data?.items.length === 0 && <EmptyState icon="layers" title="Chưa có lượt chạy hoàn tất" hint="Chạy Benchmark để tạo nhãn dự đoán." />}
+            {!!jobs.data?.items.length && <label className="flex flex-wrap items-center gap-3 text-xs font-medium text-fg-dim">
+              Lượt chạy đã hoàn tất
+              <select className="field w-full sm:w-auto" value={jobId ?? ""} onChange={e => setParams({job: e.target.value})}>
+                <option value="" disabled>Chọn mô hình và lượt chạy</option>
+                {jobs.data.items.map(j => <option key={j.job_id} value={j.job_id}>
+                  {j.model} · {j.job_id} · {new Date(j.created_at).toLocaleString("vi-VN")}{j.series_id && " · Series " + j.series_id}
+                </option>)}
+              </select>
+            </label>}
             {jobId && result.error && <ErrorBanner error={result.error} />}
             {jobId && detail.error && <ErrorBanner error={detail.error} />}
             {jobId && (result.isLoading || detail.isLoading) && (
@@ -567,25 +509,27 @@ export default function WorkspacePage() {
             {jobId && result.data && detail.data && imagesUploadId && (
               <Card
                 title={
-                  <span className="flex items-center gap-2">
-                    Review
+                  <span className="flex flex-wrap items-center gap-2">
+                    Nhãn dự đoán
                     <span className="font-mono text-[12px] font-normal text-muted">
-                      {detail.data.model}
+                      {detail.data.model} · {detail.data.config.framework}
+                      {result.data.summary.actual_device && ` · ${result.data.summary.actual_device}`}
+                      {result.data.summary.cache_hit && " · dùng lại model"}
+                      {result.data.summary.fallback && ` · ${result.data.summary.fallback}`}
                     </span>
                   </span>
                 }
                 icon="workspace"
                 className="animate-fade-up"
-                tone="accent"
                 bodyClassName="!p-0"
               >
-                <ImageReview
+                <ImageReview key={jobId}
                   jobId={jobId}
                   imagesUploadId={imagesUploadId}
                   gtUploadId={gtUploadId}
                   prelabelStem={prelabelStem}
                   gtClasses={gtClasses}
-                  modelClasses={result.data.class_resolution.model_classes ?? {}}
+                  modelClasses={result.data.class_resolution.output_classes ?? result.data.class_resolution.model_classes ?? {}}
                   perImage={result.data.per_image ?? []}
                 />
               </Card>

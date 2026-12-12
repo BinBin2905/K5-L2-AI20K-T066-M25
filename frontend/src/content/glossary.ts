@@ -482,7 +482,7 @@ export const PAGE_GUIDES: Record<
     steps: [
       "Tải ảnh (.zip).",
       'Tải GT, hoặc bật "Kèm GT" để tải cùng lúc.',
-      "Tải model .pt (tùy chọn).",
+      "Tải model .pt hoặc .onnx (tùy chọn).",
     ],
     example: "bdd_val_200.zip + bdd_val_200_gt.zip",
   },
@@ -490,7 +490,7 @@ export const PAGE_GUIDES: Record<
     steps: [
       "Chọn series hoặc chạy lẻ.",
       "Chọn bộ ảnh + GT.",
-      "Chọn 1–2 model, gán slot A/B.",
+      "Chọn 1–2 model, runner từng slot và kiểm tra mapping GT.",
       "Bấm Chạy, đợi xong để xem so sánh.",
     ],
     example: "A = yolo26m.pt, B = rtdetr-l.pt",
@@ -529,7 +529,7 @@ export const WORKFLOW_STEPS: WorkflowStep[] = [
   },
   {
     label: "Model",
-    detail: "Chọn model đã có hoặc tải file .pt.",
+    detail: "Chọn file .pt hoặc .onnx và runner tương ứng.",
     example: "yolo26m.pt, rtdetr-l.pt.",
     link: "/library",
   },

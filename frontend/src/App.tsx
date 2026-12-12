@@ -2,7 +2,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   BrowserRouter,
-  Navigate,
   Route,
   Routes,
   useLocation,
@@ -13,6 +12,7 @@ import { positions, type NavPosition } from "./lib/navPosition";
 import { Topbar } from "./components/ui/Topbar";
 import { ToastProvider } from "./components/ui/Toast";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
+import Overview from "./pages/Overview";
 import LibraryPage from "./pages/Library";
 import BenchmarkPage from "./pages/Benchmark";
 import WorkspacePage from "./pages/Workspace";
@@ -28,10 +28,11 @@ const qc = new QueryClient({
 // Bọc Routes để mỗi lần đổi trang có hiệu ứng xuất hiện nhẹ.
 function AnimatedRoutes() {
   const location = useLocation();
+  useEffect(() => { document.querySelector("main")?.scrollTo(0, 0); }, [location.pathname]);
   return (
     <div key={location.pathname} className="animate-fade-up">
       <Routes location={location}>
-        <Route path="/" element={<Navigate to="/benchmark" replace />} />
+        <Route path="/" element={<Overview />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/benchmark" element={<BenchmarkPage />} />
         <Route path="/workspace" element={<WorkspacePage />} />
@@ -65,14 +66,10 @@ export default function App() {
             <Sidebar position={position} collapsed={collapsed} setPosition={setPosition} toggle={() => setCollapsed(!collapsed)} />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <Topbar />
-              <main className="relative flex-1 overflow-auto bg-grid">
-                {/* quầng sáng rất nhẹ ở đầu trang */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(60%_100%_at_50%_0%,rgb(var(--accent)/0.045),transparent)]" />
-                <div className="relative">
-                  <ErrorBoundary>
-                    <AnimatedRoutes />
-                  </ErrorBoundary>
-                </div>
+              <main className="relative flex-1 overflow-auto">
+                <ErrorBoundary>
+                  <AnimatedRoutes />
+                </ErrorBoundary>
               </main>
             </div>
           </div>

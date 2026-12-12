@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { uploadStatus, validateSelection, type Picker, type Status, type Action } from "../../lib/uploadState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { UploadTransfer } from "../../api/uploads";
@@ -103,19 +104,23 @@ export function UploadForm({ pickers, reason, send }: {
           const files = selection[i];
           const folder = files[0]?.webkitRelativePath.split("/")[0];
           const size = sizes[i];
-          return <div key={p.label} className="dropzone min-w-0 space-y-2">
-            <label className="block">{files.length ? "✓ " : ""}{p.label}
-              <input type="file" className="block max-w-full" accept={p.accept} multiple={p.multiple} disabled={active} onChange={(e) => {
+          return <div key={p.label} className="dropzone only:col-span-full min-w-0 items-center text-center">
+            <Icon name="upload" size={23} className="text-accent" />
+            <strong>{p.label}</strong>
+            <div className="flex flex-wrap justify-center gap-2">
+            <label className="pick-file">Chọn tệp
+              <input type="file" className="sr-only" accept={p.accept} multiple={p.multiple} disabled={active} onChange={(e) => {
                 select(i, Array.from(e.target.files ?? []));
                 e.target.value = "";
               }} />
             </label>
-            {p.folders && <label className="block text-xs">Chọn thư mục
-              <input type="file" className="block max-w-full" {...{ webkitdirectory: "" }} disabled={active} onChange={(e) => {
+            {p.folders && <label className="pick-file">Chọn thư mục
+              <input type="file" className="sr-only" {...{ webkitdirectory: "" }} disabled={active} onChange={(e) => {
                 select(i, Array.from(e.target.files ?? []));
                 e.target.value = "";
               }} />
             </label>}
+            </div>
             {files.length > 0 && <div className="space-y-1 break-all text-xs">
               <p>{folder && `${folder} · `}{files.length} file · {size} MiB</p>
               {!folder && files.slice(0, 5).map((file, index) => <p key={index}>{file.name}</p>)}

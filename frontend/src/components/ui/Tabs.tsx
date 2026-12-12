@@ -9,11 +9,11 @@ export function Tabs({ items, value, select, children, label }: {
 }) {
   const base = useId();
   return <>
-    <div role="tablist" aria-label={label} className="mb-4 flex flex-wrap gap-1">
+    <div role="tablist" aria-label={label} className="flex flex-wrap gap-6 border-b border-border">
       {items.map((item, index) => <button key={item.id} type="button" role="tab"
         id={`${base}-${item.id}`} aria-controls={`${base}-panel`}
         aria-selected={value === item.id} tabIndex={value === item.id ? 0 : -1}
-        className={`rounded border border-border px-3 py-2 text-sm ${value === item.id ? "bg-surface-3 text-fg" : "text-muted"}`}
+        className={`-mb-px border-b-2 py-2.5 text-[13px] font-medium ${value === item.id ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"}`}
         onClick={() => select(item.id)}
         onKeyDown={(event) => {
           const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1

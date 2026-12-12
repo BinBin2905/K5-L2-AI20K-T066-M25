@@ -25,10 +25,10 @@ export default function LogsPage() {
   const total = logs.data?.total ?? 0;
   const sources = logs.data?.sources ?? [];
 
-  return <div className="mx-auto max-w-[1400px] space-y-5 px-4 pb-24 pt-6 sm:px-6 lg:px-8">
-    <PageHeader title="Nhật ký hệ thống" icon="terminal"
+  return <div className="page pb-24">
+    <PageHeader title="Nhật ký hệ thống"
       description="Tra cứu log API theo file, mức độ, nguồn phát và từ khóa." />
-    <Card title="Tra cứu nhật ký" icon="terminal" tone="accent">
+    <section aria-label="Bộ lọc">
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         const q = search.trim();
@@ -85,7 +85,7 @@ export default function LogsPage() {
           }}>Xóa bộ lọc</Button>
         </div>
       </form>
-    </Card>
+    </section>
     <Card title="Kết quả" right={<Badge tone="muted">{total.toLocaleString("vi-VN")} dòng</Badge>}>
       {files.error && <ErrorBanner error={files.error} />}
       {logs.error && <ErrorBanner error={logs.error} />}
@@ -96,7 +96,7 @@ export default function LogsPage() {
       {logs.data && total > 0 && <>
         <ol className="divide-y divide-border rounded-lg border border-border">
           {logs.data.entries.map((entry, index) => (
-            <li key={filters.offset + index} className="space-y-1.5 px-3 py-2.5 hover:bg-surface-2/50">
+            <li key={filters.offset + index} className="grid gap-1 px-3 py-2.5 hover:bg-surface-2/50 xl:grid-cols-[minmax(0,390px)_minmax(0,1fr)]">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <time className="font-mono text-xs text-muted">{entry.time}</time>
                 <Badge tone={entry.level === "ERROR" || entry.level === "CRITICAL" ? "danger" : entry.level === "WARNING" ? "warn" : "muted"}>{entry.level}</Badge>

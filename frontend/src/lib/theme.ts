@@ -25,8 +25,8 @@ export const THEMES: {
     id: "graphite",
     mode: "dark",
     name: "Than chì",
-    hint: "Trung tính · chanh",
-    swatch: { bg: "#0b0c0e", surface: "#181b1f", a1: "#c8f25a", a2: "#5cc8e0", a3: "#a78bfa" },
+    hint: "Đêm · tím",
+    swatch: { bg: "#0f121d", surface: "#191d2c", a1: "#a79eff", a2: "#5cc8e0", a3: "#a78bfa" },
   },
   {
     id: "midnight",
@@ -60,8 +60,8 @@ export const THEMES: {
     id: "paper",
     mode: "light",
     name: "Giấy trắng",
-    hint: "Sạch · cam",
-    swatch: { bg: "#faf8f5", surface: "#ffffff", a1: "#ea580c", a2: "#0d9488", a3: "#4f46e5" },
+    hint: "Sáng · tím",
+    swatch: { bg: "#f7f8fc", surface: "#ffffff", a1: "#5648da", a2: "#0d9488", a3: "#4f46e5" },
   },
   {
     id: "cream",
@@ -103,7 +103,7 @@ function read(): ThemeId {
   } catch {
     /* noop */
   }
-  return "graphite";
+  return "paper";
 }
 
 let current: ThemeId = typeof window === "undefined" ? "graphite" : read();

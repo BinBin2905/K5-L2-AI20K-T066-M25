@@ -1,13 +1,14 @@
-import { useQueries } from "@tanstack/react-query";
+import { uploadFileUrl } from "../api/uploads";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { labels } from "../content/labels";
 import { Tabs } from "../components/ui/Tabs";
 import { UploadForm } from "../components/ui/UploadForm";
 import { SeriesResults } from "../components/SeriesResults";
 // Benchmark: chạy job, hiển thị tiến trình + ComparisonView.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  useUploads, useUploadDetail,
+  useUploads, useUploadDetail, useUploadFiles,
   useModels,
   useCreateJobs,
   useCancelJob,
@@ -22,7 +23,6 @@ import { useJobPolling } from "../hooks/useJobPolling";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Badge";
-import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorBanner } from "../components/ui/ErrorBanner";
 import { ProgressBar } from "../components/ui/ProgressBar";
 import { SvgStatus } from "../components/ui/SvgStatus";
@@ -33,8 +33,6 @@ import { getJobLogs } from "../api/jobs";
 import { useToast } from "../components/ui/Toast";
 import type { JobCreateRequest, JobDetailResponse } from "../api/schema";
 import { ApiError, http } from "../api/client";
-import { PageGuide } from "../components/ui/PageGuide";
-import { WorkflowStepper } from "../components/ui/WorkflowStepper";
 import { HintText } from "../components/ui/HintText";
 import { MetricLabel } from "../components/ui/MetricLabel";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -78,8 +76,8 @@ function ClassChips({
             setInput("");
           }
         }}
-        className="min-w-[120px] flex-1 bg-transparent px-1 text-[13px] outline-none placeholder:text-muted/70"
-        placeholder="Nhập class rồi Enter…"
+        className="w-full flex-1 bg-transparent px-1 text-[13px] outline-none placeholder:text-muted/70"
+        placeholder="Để trống để chọn tất cả"
       />
     </div>
   );
@@ -116,10 +114,15 @@ function JobProgress({
     };
   }, [job.job_id, job.status]);
 
+  const steps = ["Chờ", "Chuẩn bị", "Dự đoán", "Tổng hợp", "Hoàn tất"];
+  const stopped = job.status === "failed" || job.status === "cancelled";
+  const stage = job.status === "done" ? 4 : job.status === "queued" ? 0
+    : job.progress.stage ? { prepare: 1, predict: 2, report: 3 }[job.progress.stage]
+    : job.progress.done ? 2 : job.started_at ? 1 : 0;
   const running = job.status === "queued" || job.status === "running";
 
   return (
-    <div className="space-y-3 rounded-lg border border-border bg-surface-2/40 p-4">
+    <div className="min-w-0 space-y-3 rounded-lg border border-border bg-surface-2/40 p-3 sm:p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate font-mono text-[13px] font-medium text-fg">
@@ -143,19 +146,38 @@ function JobProgress({
         </Badge>
       </div>
       {job.started_at && <p className="text-xs text-muted">Thời gian chạy: {Math.max(0, Math.floor(((job.finished_at ? Date.parse(job.finished_at) : now) - Date.parse(job.started_at)) / 1000))} giây</p>}
+      <div className="rounded-lg border border-border bg-surface p-3">
+        <div className="mb-3 flex justify-between text-xs font-medium">
+          <span>Quy trình</span>
+          <span aria-live="polite">{stopped ? "Dừng tại " : ""}{steps[stage]}</span>
+        </div>
+        <ol className="grid grid-cols-5 text-center text-[11px] leading-tight">
+          {steps.map((label, i) => {
+            const done = i < stage || stage === 4;
+            const tone = done ? "text-ok" : i !== stage ? "text-muted" : stopped ? "text-danger" : "text-accent";
+            return <li key={label} className={`relative ${tone}`} aria-current={i === stage ? "step" : undefined}>
+              {i > 0 && <span className={`absolute top-3 right-1/2 w-full border-t ${i <= stage ? "border-ok" : "border-border"}`} />}
+              <span className="relative z-10 mx-auto mb-1 grid size-6 place-items-center rounded-full border border-current bg-surface font-mono">
+                {done ? <Icon name="check" size={14} /> : i + 1}
+              </span>{label}
+            </li>;
+          })}
+        </ol>
+        {stage === 3 && running && <p className="mt-3 text-xs text-muted">Đã xử lý ảnh. Đang tổng hợp chỉ số và ghi báo cáo.</p>}
+      </div>
       <ProgressBar
         percent={job.progress.percent ?? 0}
         label={`${job.progress.done}/${job.progress.total} ảnh`}
       />
       <dl className="grid grid-cols-3 gap-2 text-center">
         {[
-          { k: "processed", v: job.counters.processed, c: "text-fg" },
-          { k: "failed", v: job.counters.failed, c: job.counters.failed ? "text-danger" : "text-fg" },
-          { k: "missing_gt", v: job.counters.missing_gt, c: job.counters.missing_gt ? "text-warn" : "text-fg" },
+          { k: "Đã xử lý", v: job.counters.processed, c: "text-fg" },
+          { k: "Lỗi", v: job.counters.failed, c: job.counters.failed ? "text-danger" : "text-fg" },
+          { k: "Thiếu GT", v: job.counters.missing_gt, c: job.counters.missing_gt ? "text-warn" : "text-fg" },
         ].map((x) => (
           <div key={x.k} className="rounded-md border border-border bg-surface/60 px-2 py-1.5">
             <dd className={`font-mono text-[14px] tabular-nums ${x.c}`}>{x.v}</dd>
-            <dt className="font-mono text-[10px] text-muted">{x.k}</dt>
+            <dt className="text-[11px] text-muted">{x.k}</dt>
           </div>
         ))}
       </dl>
@@ -169,9 +191,7 @@ function JobProgress({
             <Icon name="x" size={13} />
             Hủy
           </Button>
-          <HintText>
-            <MetricLabel k="btn_cancel" />
-          </HintText>
+          <HintText>Dừng sau ảnh đang xử lý.</HintText>
         </div>
       )}
       {job.error && (
@@ -189,7 +209,7 @@ function JobProgress({
         <div className="flex flex-wrap gap-1">
           {job.warnings.map((w) => (
             <Badge key={w.code} tone="warn" title={w.message}>
-              {w.code}
+              {w.code === "cuda_unavailable_fallback_cpu" ? "Đã chuyển sang CPU" : w.code}
             </Badge>
           ))}
         </div>
@@ -212,14 +232,14 @@ function JobProgress({
   );
 }
 
-function SectionTitle({ n, children }: { n: string; children: ReactNode }) {
-  return (
-    <div className="mb-3 flex items-center gap-2">
-      <span className="font-mono text-[10.5px] text-accent">{n}</span>
-      <span className="eyebrow !text-fg-dim">{children}</span>
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  );
+function DatasetCover({ id }: { id: string }) {
+  const files = useUploadFiles(id, 0, 1);
+  const file = files.data?.items?.[0];
+  const [failed, setFailed] = useState(false);
+  return <span className="grid h-24 place-items-center overflow-hidden bg-surface-2 text-muted">
+    {file && !failed ? <img loading="lazy" className="h-24 w-full object-cover" src={uploadFileUrl(id, file.name)} alt="" onError={() => setFailed(true)} />
+      : <Icon name="image" size={22}/>}
+  </span>;
 }
 
 export default function BenchmarkPage() {
@@ -250,22 +270,33 @@ export default function BenchmarkPage() {
   const gtId = seriesId ? seriesDetail.data?.dataset.gt_upload_id ?? "" : linkedGtId;
 
   const gt = useUploadDetail(gtId || null);
-  const catalog = selectedModels.map(name => models.data?.models.find(m => m.name === name));
-  const metadata = useQueries({ queries: selectedModels.map((name, i) => ({
-    queryKey: ["model-classes", name, catalog[i]?.sha256],
-    queryFn: () => http.get<Record<string, string>>(`/models/${encodeURIComponent(name)}/classes`),
-    enabled: Boolean(gtId && !catalog[i]?.classes),
-    staleTime: Infinity,
-    retry: false,
-  })) });
+  type Framework = NonNullable<JobCreateRequest["framework"]>;
+  const [runners, setRunners] = useState<Record<string, Framework>>({});
+  const profiles = useQuery({
+    queryKey: ["runners", "guide"],
+    queryFn: () => http.get<{id: Framework; suffix: string; label: string; hint: string; benefit: string; limitation: string}[]>("/runners"),
+  });
+  const options = (name: string) => profiles.data?.filter(p => name.endsWith(p.suffix)) ?? [];
+  const runnerFor = (name: string) => runners[name] ?? options(name)[0]?.id;
+  const catalog = selectedModels.map(name => models.data?.models?.find(m => m.name === name));
   const scope = seriesId
     ? (seriesDetail.data?.config as { classes?: string[] } | undefined)?.classes ?? []
     : classes;
-  const rows = (gt.data?.classes ?? []).filter(name =>
-    !scope.length || scope.some(item => item.toLowerCase() === name.toLowerCase()));
+  const metadata = useQueries({ queries: selectedModels.map((name, i) => ({
+    queryKey: ["mapping", name, runnerFor(name), catalog[i]?.sha256, gtId, gt.data?.revision, scope],
+    queryFn: () => http.post<{
+      names: Record<string, string>;
+      rows: { name: string; id: number | null }[];
+      revision: number;
+    }>(`/models/${encodeURIComponent(name)}/mapping?framework=${runnerFor(name)}&gt_id=${gtId}`, scope),
+    enabled: Boolean(gt.data && gtId && runnerFor(name)),
+    staleTime: Infinity,
+    retry: false,
+  })) });
+  const rows = metadata[0]?.data?.rows.map(r => r.name) ?? [];
   const panels = selectedModels.map((model, i) => {
-    const key = JSON.stringify([seriesId, gtId, gt.data?.revision, model, catalog[i]?.sha256]);
-    const names = catalog[i]?.classes ?? metadata[i].data ?? {};
+    const key = JSON.stringify([gtId, gt.data?.revision, model, runnerFor(model), catalog[i]?.sha256]);
+    const names = metadata[i].data?.names ?? {};
     const json = drafts[key] ?? "{}";
     let mapping: Record<string, number> = {};
     let error = "";
@@ -279,17 +310,19 @@ export default function BenchmarkPage() {
         used.add(id);
       }
     } catch { error = "Kiểm tra JSON, tên lớp GT và ID model. Mỗi ID chỉ được dùng một lần."; }
-    const resolved = rows.map(name => {
-      const matches = Object.entries(names).filter(([, label]) => label.trim().toLowerCase() === name.trim().toLowerCase());
-      const id = mapping[name] ?? (matches.length === 1 ? Number(matches[0][0]) : undefined);
-      return { name, id };
-    });
+    const resolved = (metadata[i].data?.rows ?? []).map(({ name, id }) =>
+      ({ name, id: Object.hasOwn(mapping, name) ? mapping[name] : id ?? undefined }));
+    if (metadata[i].data && metadata[i].data.revision !== gt.data?.revision)
+      error = "GT đã thay đổi. Tải lại dataset trước khi chạy.";
+    const manual = resolved.filter(row => Object.hasOwn(mapping, row.name)).length;
     const ids = resolved.map(row => row.id);
     if (!error && ids.some(id => id === undefined)) error = "Chọn lớp model cho các dòng còn trống.";
     if (!error && new Set(ids).size !== ids.length) error = "Hai lớp GT đang dùng cùng một ID model.";
-    return { key, model, names, mapping, resolved, json, error };
+    return { key, model, names, mapping, resolved, json, error, manual, missing: ids.filter(id => id === undefined).length };
   });
-  const mappingReady = !gtId || (rows.length > 0 && panels.every(panel => !panel.error));
+  const thresholdsValid = 0 <= evalConf && evalConf <= confThreshold && confThreshold <= 1;
+  const mappingReady = selectedModels.every(runnerFor) && (seriesId || thresholdsValid)
+    && (!gtId || (gt.isSuccess && panels.every((panel, i) => metadata[i].isSuccess && !metadata[i].isFetching && panel.resolved.length > 0 && !panel.error)));
   const [params, setParams] = useSearchParams();
   const [lastGroup, setLastGroup] = useState(() => {
     try { return localStorage.getItem("benchmark:last-group"); }
@@ -301,7 +334,7 @@ export default function BenchmarkPage() {
     try { localStorage.setItem("benchmark:last-group", groupId); }
     catch { /* Storage can be unavailable. */ }
   }, [groupId]);
-  const [pageTab, setPageTab] = useState(groupId ? "progress" : "configure");
+  const [pageTab, setPageTab] = useState(groupId && !params.has("new") ? "progress" : "configure");
   const [submitted, setSubmitted] = useState<{ group: string; ids: string[] }>();
   const groupList = useJobs({ group_id: groupId }, !!groupId);
   const jobIds = submitted?.group === groupId && submitted
@@ -354,9 +387,13 @@ export default function BenchmarkPage() {
       return;
     }
     if (!mappingReady) return;
-    const specs = panels.map(({model, mapping}, i) => ({
-      model, slot: selectedModels.length === 1 && seriesId ? singleSlot : i === 0 ? "A" : "B",
-      class_map: gtId ? mapping : null,
+    const external = selectedModels.filter(name => runnerFor(name) === "external");
+    if (external.length && !window.confirm(`Gửi toàn bộ ảnh của bộ ${selectedImagesId} đến ${external.join(", ")} để dự đoán? Chỉ tiếp tục nếu bạn được phép chia sẻ ảnh.`)) return;
+    const specs = panels.map(({model, resolved}, i) => ({
+      allow_external: external.includes(model),
+      expected_sha256: catalog[i]?.sha256,
+      model, framework: runnerFor(model), slot: selectedModels.length === 1 && seriesId ? singleSlot : i === 0 ? "A" : "B",
+      class_map: gtId ? Object.fromEntries(resolved.map(({name, id}) => [name, id!])) : null,
     }));
     try {
       const body: JobCreateRequest = seriesId
@@ -366,6 +403,8 @@ export default function BenchmarkPage() {
           }
         : {
             models: specs,
+            images_revision: images.data?.find(u => u.upload_id === imagesId)?.revision,
+            gt_revision: gt.data?.revision,
             images_upload_id: imagesId,
             gt_upload_id: gtId || null,
             classes: classes.length ? classes : null,
@@ -375,7 +414,7 @@ export default function BenchmarkPage() {
             correction_iou: correctionIou,
             device,
             skip_missing_gt: true,
-            framework: "ultralytics",
+            framework: runnerFor(selectedModels[0]),
           };
       const res = await create.mutateAsync(body);
       const ids = res.jobs.map((job) => job.job_id);
@@ -383,6 +422,7 @@ export default function BenchmarkPage() {
       setSubmitted({ group: res.group_id, ids });
       setParams((previous) => {
         const next = new URLSearchParams(previous);
+        next.delete("new");
         next.set("group", res.group_id);
         return next;
       }, { replace: true });
@@ -410,16 +450,12 @@ export default function BenchmarkPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="page">
       <PageHeader
-        step="Bước 02 · Đánh giá"
-        icon="benchmark"
         title="Benchmark"
-        description="Chạy 1–2 model trên cùng một bộ dữ liệu, theo dõi tiến trình theo thời gian thực và so sánh kết quả cạnh nhau."
+        right={<Link className="action" to="/reports?tab=jobs">Lịch sử chạy ↗</Link>}
       />
-      <div className="stagger space-y-5">
-        <PageGuide pageId="benchmark" />
-        <WorkflowStepper />
+      <div className="space-y-5">
         <ErrorBoundary>
           <Tabs label={labels.benchmark} value={pageTab} select={setPageTab} items={[
             { id: "configure", label: labels.configure },
@@ -429,112 +465,71 @@ export default function BenchmarkPage() {
               </span>}
             </span> },
           ]}>
-          {pageTab === "configure" ? <div className="space-y-5">
-            <Card
-              title="Lượt so sánh"
-              icon="compare"
-              tone="accent-2"
-              subtitle="Gom các lượt chạy vào một series để theo dõi delta qua từng vòng"
-              right={
-                seriesId ? (
-                  <Badge tone="accent" dot>
-                    Đang dùng series
-                  </Badge>
-                ) : (
-                  <Badge tone="muted">Chạy lẻ</Badge>
-                )
-              }
-            >
-              <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto]">
-                <label className="block">
-                  <span className="form-label">Series</span>
-                  <select value={seriesId} onChange={(e) => setSeriesId(e.target.value)} className="w-full field">
-                    <option value="">Chạy riêng, không lưu lượt</option>
-                    {seriesList.data?.items.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="form-label">Tên series mới</span>
-                  <input value={seriesName} onChange={(e) => setSeriesName(e.target.value)} placeholder="Benchmark series" className="w-full field" />
-                </label>
-                <Button className="h-[34px]" onClick={startSeries} disabled={createSeries.isPending || !imagesId || !linkedGtId || Boolean(seriesId)}>
-                  <Icon name="plus" size={14} />
-                  Tạo series từ images + GT đã chọn
-                </Button>
-                {seriesId && <label className="block">
-                  <span className="form-label">Slot khi chạy 1 model</span>
-                  <select value={singleSlot} onChange={(e) => setSingleSlot(e.target.value)} className="w-full field">
-                    <option value="A">A</option><option value="B">B</option>
-                  </select>
-                </label>}
-              </div>
-              {seriesList.error && <div className="mt-4"><ErrorBanner error={seriesList.error} /></div>}
-            </Card>
-
-            <Card
-              title="Chạy benchmark"
-              icon="play"
-              tone="accent"
-              subtitle="Chọn dữ liệu, model và ngưỡng đánh giá"
-              bodyClassName="!p-0"
-            >
-              <div className="grid lg:grid-cols-2">
-                {/* Cột trái: dữ liệu */}
-                <div className="space-y-4 border-b border-border p-5 lg:border-b-0 lg:border-r">
-                  <SectionTitle n="01">Dữ liệu</SectionTitle>
-                  <label className="block">
-                    <span className="form-label">Images upload</span>
-                    <select
-                      value={selectedImagesId}
-                      onChange={(e) => setImagesId(e.target.value)}
-                      disabled={Boolean(seriesId)}
-                      className="w-full field"
-                    >
-                      <option value="">— chọn —</option>
-                      {images.data?.map((u) => (
-                        <option key={u.upload_id} value={u.upload_id}>
-                          {u.upload_id} · {u.num_files} files
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="form-label">
-                      GT upload
-                      <span className="font-normal text-muted">(tự liên kết theo bộ ảnh)</span>
-                    </span>
-                    <input readOnly className="w-full field font-mono" value={
-                      seriesId && seriesDetail.isLoading ? "Đang nạp dữ liệu Series…" :
-                      gtId || (selectedImagesId ? "Chưa liên kết GT" : "Chọn bộ ảnh trước")
-                    } />
-                    {selectedImagesId && !gtId && <p className="mt-2 text-xs text-warn">
-                      mAP và tỷ lệ sửa nhãn không có dữ liệu khi chạy thiếu GT. Có thể tải và liên kết GT ở Library.
-                    </p>}
-                  </label>
+          {pageTab === "configure" ? (
+            <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(330px,1fr)]">
+              <div className="min-w-0 space-y-6">
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="section-title">Bộ ảnh</h2>
+                    <Link className="action" to="/library">+ Tải ảnh lên</Link>
+                  </div>
+                  {images.error && <ErrorBanner error={images.error}/>}
+                  {images.isLoading && <div className="skeleton h-40"/>}
+                  {images.data?.length === 0 && <Link to="/library" className="dropzone items-center">Chọn ảnh hoặc tệp ZIP từ máy</Link>}
+                  <div className="grid grid-cols-2 gap-3">
+                    {images.data?.slice(0, 4).map(u => (
+                      <button key={u.upload_id} type="button" disabled={Boolean(seriesId)}
+                        className="dataset" aria-pressed={selectedImagesId === u.upload_id}
+                        onClick={() => { setImagesId(selectedImagesId === u.upload_id ? "" : u.upload_id); setClasses([]); }}>
+                        <DatasetCover id={u.upload_id}/>
+                        <span className="flex items-center justify-between gap-2 px-3 pt-3">
+                          <strong className="truncate">{u.name || u.upload_id}</strong>
+                          <span className="selection"><Icon name="check" size={12}/></span>
+                        </span>
+                        <span className="block px-3 pb-3 pt-1 text-xs text-muted">
+                          {u.num_files.toLocaleString("vi-VN")} ảnh · {u.linked_upload_id ? "Có GT" : "Chưa có GT"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {(images.data?.length ?? 0) > 4 && <select aria-label="Tất cả bộ ảnh" value={selectedImagesId}
+                    onChange={e => { setImagesId(e.target.value); setClasses([]); }} disabled={Boolean(seriesId)} className="field w-full">
+                    <option value="">Tất cả bộ ảnh</option>
+                    {images.data?.map(u => <option key={u.upload_id} value={u.upload_id}>{u.name || u.upload_id} · {u.num_files} ảnh</option>)}
+                  </select>}
+                  {selectedImagesId && <p className="text-xs text-muted">{gtId ? "Nhãn chuẩn (GT) · " + gtId : "Chưa liên kết GT. Lượt chạy này sẽ không có mAP."}</p>}
                   <div>
-                    <div className="form-label">
-                      <MetricLabel k="classes" />
-                    </div>
+                    <div className="form-label"><MetricLabel k="classes" name="Lớp cần đánh giá" /></div>
                     {seriesId ? <p>{scope.join(", ") || "Tất cả lớp của series"}</p> : <ClassChips classes={classes} onChange={setClasses} />}
                   </div>
                   {gtId && <section className="space-y-3" aria-label="Đối chiếu lớp">
+                    <details className="rounded-lg border border-border bg-surface-2 p-3 text-xs leading-relaxed">
+                      <summary className="cursor-pointer font-medium text-accent">Cách ghép lớp GT với model</summary>
+                      <p className="mt-2">Đọc lớp GT → khớp tên duy nhất → chọn các dòng còn trống → xuất nhãn theo ID GT.</p>
+                      <p className="mt-1">Ghép GT 4 · person với model 0 · person sẽ xuất ID 4. Mỗi ID model chỉ dùng một lần.</p>
+                      <p className="mt-1">{seriesId ? "Series cố định phạm vi lớp. Tạo series mới nếu cần bỏ lớp." : "Bỏ qua lớp sẽ loại lớp đó khỏi đánh giá và nhãn xuất của mọi model trong lượt này. GT gốc được giữ nguyên."}</p>
+                    </details>
                     {gt.isLoading && <p>Đang đọc lớp GT…</p>}
                     {gt.isError && <button onClick={() => gt.refetch()}>Thử tải lại lớp GT</button>}
-                    {gt.data && !rows.length && <p>Không có lớp GT trong phạm vi đã chọn.</p>}
-                    {panels.map((panel, i) => <fieldset key={panel.key} className="space-y-2">
-                      <legend className="font-semibold">Mapping · {panel.model}</legend>
+                    {gt.data && metadata[0]?.isSuccess && !rows.length && <p>Không có lớp GT trong phạm vi đã chọn.</p>}
+                    {panels.map((panel, i) => <fieldset key={panel.key} className="min-w-0 space-y-2">
+                      <legend className="break-all font-semibold">Mapping · {panel.model}</legend>
+                      {!!panel.resolved.length && <>
+                        <p className="text-xs text-muted">{panel.resolved.length - panel.manual - panel.missing} tự khớp · {panel.manual} thủ công · <span className={panel.missing ? "text-warn" : "text-ok"}>{panel.missing} chưa ghép</span></p>
+                        <div className="grid grid-cols-2 gap-2 text-xs text-muted"><span>GT · ID đầu ra</span><span>Model · ID dự đoán</span></div>
+                      </>}
                       {metadata[i].isFetching && <p>Đang đọc lớp model…</p>}
-                      {metadata[i].isError && <button onClick={() => metadata[i].refetch()}>Thử tải lại lớp model</button>}
+                      {metadata[i].isError && <><ErrorBanner error={metadata[i].error} /><button onClick={() => metadata[i].refetch()}>Thử tải lại lớp model</button></>}
                       {panel.resolved.map(({ name, id }) => <label key={name} className="grid grid-cols-2 items-center gap-2">
                         <span>{gt.data?.classes?.indexOf(name)} · {name}</span>
-                        <select aria-label={`${panel.model}: ${name}`} className="field min-w-0" value={id ?? ""}
+                        <select aria-label={`${panel.model}: ${name}`} className="field min-w-0 w-full" value={id ?? ""}
                           onChange={e => {
                             const next = { ...panel.mapping };
                             if (e.target.value) next[name] = Number(e.target.value);
                             else delete next[name];
                             setDrafts(prev => ({ ...prev, [panel.key]: JSON.stringify(next) }));
                           }}>
-                          <option value="">Chọn lớp model</option>
+                          <option value="">{id == null ? "Chọn lớp model" : "Đặt lại tự động"}</option>
                           {Object.entries(panel.names).map(([k,v]) => <option key={k} value={k}>{k} · {v}</option>)}
                         </select>
                       </label>)}
@@ -545,211 +540,245 @@ export default function BenchmarkPage() {
                             Bỏ qua {name} cho cả benchmark
                           </button>)}
                       <details><summary>Nhập mapping bằng JSON</summary>
+                        <p className="my-2 text-xs text-muted">Chỉ ghi các cặp thủ công. Khóa là tên GT, giá trị là ID model, ví dụ <code>{'{"bike": 1}'}</code>.</p>
                         <textarea className="field w-full font-mono" aria-label={`JSON · ${panel.model}`} value={panel.json}
                           onChange={e => setDrafts({ ...drafts, [panel.key]: e.target.value })} />
                       </details>
                       {panel.error && <p role="status" className="text-xs text-warn">{panel.error}</p>}
                     </fieldset>)}
                   </section>}
-                </div>
-
-                {/* Cột phải: model + tham số */}
-                <div className="space-y-5 p-5">
-                  <div>
-                    <SectionTitle n="02">Model</SectionTitle>
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="form-label !mb-0">
-                        <MetricLabel k="slot" />
-                        <span className="font-normal text-muted">· chọn tối đa 2</span>
-                      </span>
-                      <span className="font-mono text-[11px] text-muted">
-                        <span className={selectedModels.length ? "text-accent" : ""}>{selectedModels.length}</span>/2
-                      </span>
-                    </div>
-                    {models.data?.models?.length === 0 && (
-                      <EmptyState icon="model" title="Chưa có model" hint="Upload bên dưới" />
-                    )}
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {models.data?.models?.map((m) => {
-                        const checked = selectedModels.includes(m.name);
-                        const full = !checked && selectedModels.length >= 2;
-                        const slot = slotOf(m.name);
-                        return (
-                          <label
-                            key={m.name}
-                            className={`group relative flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-all duration-150 ${
-                              checked
-                                ? "border-accent/50 bg-accent/[0.06] shadow-[0_0_0_3px_rgb(var(--accent)/0.08)]"
-                                : "border-border bg-surface-2/40 hover:border-border-strong hover:bg-surface-2"
-                            } ${full ? "opacity-45" : ""}`}
+                </section>
+                <section className="border-t border-border pt-5">
+                  <div className="mb-4 flex items-center justify-between gap-2">
+                    <h2 className="section-title">Mô hình <span className="ml-2 text-xs font-normal text-muted">{selectedModels.length} / 2</span></h2>
+                    <button className="action" onClick={() => setUploadOpen(true)}>+ Tải mô hình lên</button>
+                  </div>
+                  {models.error && <ErrorBanner error={models.error}/>}
+                  {models.data?.models?.length === 0 && <p className="text-muted">Chọn model .pt, .onnx hoặc ZIP dự đoán.</p>}
+                  <div className="divide-y divide-border overflow-hidden rounded-lg bg-surface ring-1 ring-border">
+                    {models.data?.models?.map((m) => {
+                      const checked = selectedModels.includes(m.name);
+                      const full = !checked && selectedModels.length >= 2;
+                      const slot = slotOf(m.name);
+                      return (
+                        <label
+                          key={m.name}
+                          className={`group relative flex focus-within:ring-2 focus-within:ring-inset focus-within:ring-accent cursor-pointer items-center gap-3 px-4 py-3 transition-all duration-150 ${
+                            checked
+                              ? "bg-accent/[0.06]"
+                              : "hover:bg-surface-2"
+                          } ${full ? "opacity-45" : ""}`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="sr-only"
+                            checked={checked}
+                            disabled={full}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                if (selectedModels.length >= 2) return;
+                                setSelectedModels([...selectedModels, m.name]);
+                              } else
+                                setSelectedModels(
+                                  selectedModels.filter((x) => x !== m.name),
+                                );
+                            }}
+                          />
+                          <span
+                            className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border font-mono text-[12px] font-semibold transition-colors ${
+                              slot ? "border-transparent text-bg" : "border-transparent bg-accent/10 text-accent"
+                            }`}
+                            style={slot ? { background: slotColor(slot === "A" ? 0 : 1) } : undefined}
                           >
-                            <input
-                              type="checkbox"
-                              className="sr-only"
-                              checked={checked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  if (selectedModels.length >= 2) return;
-                                  setSelectedModels([...selectedModels, m.name]);
-                                } else
-                                  setSelectedModels(
-                                    selectedModels.filter((x) => x !== m.name),
-                                  );
-                              }}
-                            />
-                            <span
-                              className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border font-mono text-[12px] font-semibold transition-colors ${
-                                slot ? "border-transparent text-bg" : "border-border-strong bg-surface-3 text-muted"
-                              }`}
-                              style={slot ? { background: slotColor(slot === "A" ? 0 : 1) } : undefined}
-                            >
-                              {slot ?? <Icon name="model" size={14} />}
+                            {slot ?? <Icon name="model" size={14} />}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-mono text-[12.5px] text-fg">
+                              {m.display_name ?? m.name}
                             </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate font-mono text-[12.5px] text-fg">
-                                {m.display_name ?? m.name}
-                              </span>
-                              <span className="block text-[11px] text-muted">{m.type}</span>
-                            </span>
-                            <span
-                              className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors ${
-                                checked ? "border-accent bg-accent text-accent-fg" : "border-border-strong"
-                              }`}
-                            >
-                              {checked && <Icon name="check" size={11} strokeWidth={3} />}
-                            </span>
-                          </label>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => setUploadOpen(true)}
-                        className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong px-3 py-2.5 text-xs font-medium text-muted transition-colors hover:border-accent/50 hover:bg-accent/[0.03] hover:text-accent"
-                      >
-                        <Icon name="upload" size={14} />
-                        Upload model
-                      </button>
-                    </div>
+                            <span className="block text-[11px] text-muted">{m.type.toUpperCase()} · {m.size_mb.toFixed(1)} MB</span>
+                          </span>
+                          <span
+                            className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors ${
+                              checked ? "border-accent bg-accent text-accent-fg" : "border-border-strong"
+                            }`}
+                          >
+                            {checked && <Icon name="check" size={11} strokeWidth={3} />}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {profiles.error && <ErrorBanner error={profiles.error} />}
+                  {selectedModels.map((name, i) => {
+                    const choices = options(name);
+                    const selected = choices.find(p => p.id === runnerFor(name));
+                    return <div key={name} className="mt-3">
+                      <label className="form-label break-all" htmlFor={`runner-${i}`}>Runner · {name}</label>
+                      <select id={`runner-${i}`} className="field w-full" value={runnerFor(name) ?? ""}
+                        aria-describedby={`runner-guide-${i}`}
+                        onChange={e => setRunners({ ...runners, [name]: e.target.value as Framework })}>
+                        {choices.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                      </select>
+                      {selected && <div id={`runner-guide-${i}`} aria-live="polite"
+                        className="mt-2 space-y-1.5 rounded-lg border border-border bg-surface-2/60 p-3 text-xs leading-relaxed text-fg-dim">
+                        {selected.hint && selected.benefit && selected.limitation ? <>
+                        <p>{selected.hint}</p>
+                        <p><strong className="font-medium text-ok">Ưu điểm</strong> · {selected.benefit}</p>
+                        <p><strong className="font-medium text-warn">Hạn chế</strong> · {selected.limitation}</p>
+                        </> : <p>API chưa cung cấp hướng dẫn runner. Khởi động lại backend rồi <button type="button" className="text-accent underline" onClick={() => profiles.refetch()}>tải lại hướng dẫn</button>.</p>}
+                      </div>}
+                    </div>;
+                  })}
+                </section>
+              </div>
+              <Card className="lg:sticky lg:top-5" title="Cấu hình chạy" icon="benchmark" bodyClassName="!p-0">
+                <div className="p-5">
+                  {!thresholdsValid && !seriesId && <p role="alert" className="text-warn text-xs">Cần 0 ≤ eval_conf ≤ conf_threshold ≤ 1.</p>}
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="form-label"><MetricLabel k="conf_threshold" name="Ngưỡng xuất nhãn" /></span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={confThreshold}
+                        onChange={(e) => setConfThreshold(+e.target.value)}
+                        className="w-full field font-mono"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="form-label"><MetricLabel k="eval_conf" name="Ngưỡng đánh giá" /></span>
+                      <input
+                        type="number"
+                        step="0.001"
+                        value={evalConf}
+                        onChange={(e) => setEvalConf(+e.target.value)}
+                        className="w-full field font-mono"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="form-label"><MetricLabel k="iou_threshold" name="IoU lọc trùng" /></span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={iouThreshold}
+                        onChange={(e) => setIouThreshold(+e.target.value)}
+                        className="w-full field font-mono"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="form-label"><MetricLabel k="correction_iou" name="IoU sửa nhãn" /></span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={correctionIou}
+                        onChange={(e) => setCorrectionIou(+e.target.value)}
+                        className="w-full field font-mono"
+                      />
+                    </label>
+                    <label className="col-span-2 block">
+                      <span className="form-label"><MetricLabel k="device" name="Thiết bị" /></span>
+                      <input
+                        disabled={selectedModels.length > 0 && selectedModels.every(name => /\.(zip|api)$/.test(name))}
+                        value={device}
+                        onChange={(e) => setDevice(e.target.value)}
+                        className="w-full field font-mono"
+                      />
+                    </label>
                   </div>
 
-                  <div>
-                    <SectionTitle n="03">Tham số</SectionTitle>
-                    <div className="grid grid-cols-2 gap-3">
-                      <label className="block">
-                        <span className="form-label"><MetricLabel k="conf_threshold" /></span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={confThreshold}
-                          onChange={(e) => setConfThreshold(+e.target.value)}
-                          className="w-full field font-mono"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="form-label"><MetricLabel k="eval_conf" /></span>
-                        <input
-                          type="number"
-                          step="0.001"
-                          value={evalConf}
-                          onChange={(e) => setEvalConf(+e.target.value)}
-                          className="w-full field font-mono"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="form-label"><MetricLabel k="iou_threshold" /></span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={iouThreshold}
-                          onChange={(e) => setIouThreshold(+e.target.value)}
-                          className="w-full field font-mono"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="form-label"><MetricLabel k="correction_iou" /></span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={correctionIou}
-                          onChange={(e) => setCorrectionIou(+e.target.value)}
-                          className="w-full field font-mono"
-                        />
-                      </label>
-                      <label className="col-span-2 block">
-                        <span className="form-label"><MetricLabel k="device" /></span>
-                        <input
-                          value={device}
-                          onChange={(e) => setDevice(e.target.value)}
-                          className="w-full field font-mono"
-                        />
-                      </label>
-                    </div>
+                </div>
+                <div className="space-y-3 border-t border-border p-5">
+                  <label className="block">
+                    <span className="form-label">Series</span>
+                    <select value={seriesId} onChange={(e) => setSeriesId(e.target.value)} className="w-full field">
+                      <option value="">Chạy riêng</option>
+                      {seriesList.data?.items.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}
+                    </select>
+                  </label>
+                  {!seriesId && <details>
+                    <summary className="cursor-pointer text-xs font-medium text-accent">+ Tạo series mới</summary>
+                    <p className="mt-2 text-xs text-muted">Chọn bộ ảnh đã liên kết GT để theo dõi nhiều lượt chạy.</p>
+                    <label className="my-3 block">
+                    <span className="form-label">Tên series mới</span>
+                    <input value={seriesName} onChange={(e) => setSeriesName(e.target.value)} placeholder="Benchmark series" className="w-full field" />
+                  </label>
+                  <Button className="w-full" onClick={startSeries} disabled={!thresholdsValid || createSeries.isPending || !imagesId || !linkedGtId || Boolean(seriesId)}>
+                    <Icon name="plus" size={14} />
+                    Tạo series
+                  </Button>
+                  </details>}
+                  {seriesId && <label className="block">
+                    <span className="form-label">Slot khi chạy 1 model</span>
+                    <select value={singleSlot} onChange={(e) => setSingleSlot(e.target.value)} className="w-full field">
+                      <option value="A">A</option><option value="B">B</option>
+                    </select>
+                  </label>}
+
+                  {seriesList.error && <ErrorBanner error={seriesList.error} />}
+                </div>
+                {/* Thanh hành động */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-surface-2/40 px-5 py-3.5">
+                  <div className="min-w-0 text-xs">
+                    {!canRun ? (
+                      <HintText>
+                        Chọn bộ ảnh và ít nhất một mô hình.
+                      </HintText>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5 text-muted">
+                        {mappingReady ? "Sẵn sàng chạy" : "Kiểm tra cấu hình và mapping"}
+                        {selectedModels.map((m, i) => (
+                          <Badge key={m} tone="muted">
+                            <span className="h-1.5 w-1.5 rounded-full" style={{ background: slotColor(i) }} />
+                            {m}
+                          </Badge>
+                        ))}
+                        <span>trên</span>
+                        <span className="font-mono text-fg-dim">{selectedImagesId || seriesId}</span>
+                      </div>
+                    )}
                   </div>
+                  <Button
+                    variant="primary"
+                    onClick={run}
+                    disabled={
+                      create.isPending || !mappingReady || (seriesId !== "" && !seriesDetail.data) || (!seriesId && !imagesId) || selectedModels.length < 1
+                    }
+                    className="w-full"
+                  >
+                    {create.isPending ? (
+                      <SvgStatus state="running" size={14} />
+                    ) : (
+                      <Icon name="play" size={13} className="fill-current" />
+                    )}
+                    Chạy benchmark
+                  </Button>
                 </div>
-              </div>
-
-              {/* Thanh hành động */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-surface-2/40 px-5 py-3.5">
-                <div className="min-w-0 text-xs">
-                  {!canRun ? (
-                    <HintText tone="warn">
-                      Chọn bộ ảnh và ít nhất 1 model để chạy.
-                    </HintText>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-1.5 text-muted">
-                      Sẵn sàng chạy
-                      {selectedModels.map((m, i) => (
-                        <Badge key={m} tone="muted">
-                          <span className="h-1.5 w-1.5 rounded-full" style={{ background: slotColor(i) }} />
-                          {m}
-                        </Badge>
-                      ))}
-                      <span>trên</span>
-                      <span className="font-mono text-fg-dim">{selectedImagesId || seriesId}</span>
-                    </div>
-                  )}
-                </div>
-                <Button
-                  variant="primary"
-                  onClick={run}
-                  disabled={
-                    create.isPending || !mappingReady || (seriesId !== "" && !seriesDetail.data) || (!seriesId && !imagesId) || selectedModels.length < 1
-                  }
-                  className="min-w-[120px]"
-                >
-                  {create.isPending ? (
-                    <SvgStatus state="running" size={14} />
-                  ) : (
-                    <Icon name="play" size={13} className="fill-current" />
-                  )}
-                  Chạy
-                </Button>
-              </div>
-              {create.error && (
-                <div className="px-5 pb-5">
-                  <ErrorBanner
-                    error={create.error}
-                    onCancelJobs={async (ids) => {
-                      for (const id of ids)
-                        try {
-                          await cancel.mutateAsync(id);
-                        } catch {
-                          /* noop */
-                        }
-                    }}
-                  />
-                </div>
-              )}
-            </Card>
-
-          </div> : <Card title={labels.progress} icon="terminal" tone="accent-3">
+                {create.error && (
+                  <div className="px-5 pb-5">
+                    <ErrorBanner
+                      error={create.error}
+                      onCancelJobs={async (ids) => {
+                        for (const id of ids)
+                          try {
+                            await cancel.mutateAsync(id);
+                          } catch {
+                            /* noop */
+                          }
+                      }}
+                    />
+                  </div>
+                )}
+              </Card>
+            </div>
+          ) : <Card title={labels.progress} icon="terminal">
             <div className="mb-4 flex items-center gap-3">
               {currentJob >= 0 && <p>Job {currentJob + 1}/{jobIds.length}</p>}
               {!groupId && <p>Chưa có lượt chạy. Mở tab Cấu hình và chạy để bắt đầu.</p>}
               {groupId && !jobIds.length && <p>{groupList.isFetching ? "Đang nạp lượt chạy…" : "Không tìm thấy job cho lượt này."}</p>}
             </div>
             {groupList.error && <ErrorBanner error={groupList.error} />}
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className={`grid grid-cols-1 gap-3 ${jobIds.length > 1 ? "lg:grid-cols-2" : ""}`}>
               {jobs.map((job) => <JobProgress key={job.job_id} job={job}
                 onCancel={(id) => cancel.mutateAsync(id).catch(() => undefined)} />)}
             </div>
@@ -757,9 +786,10 @@ export default function BenchmarkPage() {
               {compareBenchmark && groupId ? <SeriesResults key={groupId} benchmarkId={compareBenchmark} groupId={groupId} />
                 : jobs.length === 1 && jobs[0].status === "done" ? <ComparisonView jobs={[]} jobId={jobs[0].job_id} />
                 : groupCompare.data ? <ComparisonView jobs={groupCompare.data.jobs} /> : null}
+              {groupCompare.data?.warnings?.map(w => <p key={w.message} className="text-warn">{w.message}</p>)}
               {groupCompare.error && <ErrorBanner error={groupCompare.error} />}
               {groupCompare.isLoading && <p>Đang nạp kết quả…</p>}
-              <Link to="/workspace" className="mt-3 inline-block text-accent">Xem prelabel trong Workspace</Link>
+              <Link to={jobs.length === 1 ? "/workspace?job=" + jobs[0].job_id : "/workspace"} className="mt-3 inline-block text-accent">Duyệt nhãn dự đoán ↗</Link>
             </div>}
           </Card>}
           </Tabs>
@@ -767,24 +797,24 @@ export default function BenchmarkPage() {
           <Modal
             open={uploadOpen}
             onClose={() => setUploadOpen(false)}
-            title="Upload model mới"
+            title="Tải mô hình lên"
           >
             <div className="space-y-4">
               <label className="block">
                 <span className="form-label">Tên hiển thị</span>
                 <input
                   className="w-full field"
-                  placeholder="display_name"
+                  placeholder="Tên mô hình"
                   value={modelDn}
                   onChange={(e) => setModelDn(e.target.value)}
                 />
               </label>
-              <UploadForm pickers={[{ label: "Model .pt", accept: ".pt", limit: 1 }]}
+              <UploadForm pickers={[{ label: "Model (.pt, .onnx) hoặc dự đoán (.zip)", accept: ".pt,.onnx,.zip", limit: 1 }]}
                 send={async ([[file]], transfer) => {
                   const model = await uploadModel.mutateAsync({ file, displayName: modelDn || null, transfer });
                   return `${model.name} · 1 file`;
                 }} />
-              <p className="text-xs text-warn">Chỉ tải file .pt từ nguồn tin cậy.</p>
+              <p className="text-xs text-warn">Chỉ tải model từ nguồn tin cậy. Xem quy cách ZIP trong Thư viện → Mô hình.</p>
             </div>
           </Modal>
         </ErrorBoundary>

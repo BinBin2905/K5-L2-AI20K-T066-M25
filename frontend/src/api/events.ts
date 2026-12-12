@@ -25,13 +25,16 @@ export function subscribeEvents(report: (
       const event = JSON.parse(data) as EventProgress & {
         id: string;
         state: keyof typeof stateLabels;
+        stage?: "prepare" | "predict" | "report";
         kind: "job" | "upload";
         label: string;
       };
       if (!event.id || !Object.hasOwn(stateLabels, event.state)) return;
       const [state, label] = stateLabels[event.state];
       const operation = event.kind === "job" ? "Benchmark" : "Upload";
-      report(event.id, `${operation} · ${event.label} · ${label}.`, state, event, true);
+      const activity = event.kind === "job" && state === "running" && event.stage
+        ? { prepare: "đang chuẩn bị", predict: "đang dự đoán", report: "đang tổng hợp báo cáo" }[event.stage] : label;
+      report(event.id, `${operation} · ${event.label} · ${activity}.`, state, event, true);
     } catch { /* Ignore an invalid event without closing the stream. */ }
   };
   return () => stream.close();

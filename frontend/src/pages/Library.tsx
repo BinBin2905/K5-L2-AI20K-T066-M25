@@ -1,3 +1,5 @@
+import { Link, useSearchParams } from "react-router-dom";
+import { Tabs } from "../components/ui/Tabs";
 // Library: uploads + models.
 import { useMemo, useState, type ReactNode } from "react";
 import {
@@ -25,7 +27,6 @@ import { fmtTime, shortSha, fmt, fmtInt } from "../lib/format";
 import { uploadFileUrl } from "../api/uploads";
 import { newEventId } from "../api/events";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
-import { PageGuide } from "../components/ui/PageGuide";
 import { MetricLabel } from "../components/ui/MetricLabel"; // <-- Đã sửa đường dẫn import
 import { PageHeader } from "../components/ui/PageHeader";
 import { Icon } from "../components/ui/Icon";
@@ -48,7 +49,7 @@ function SubHeading({
   );
 }
 
-function UploadSection() {
+function UploadSection({ inspect }: { inspect: (id: string) => void }) {
   const toast = useToast();
   const images = useUploads("images", null);
   const gt = useUploads("gt", null);
@@ -77,19 +78,17 @@ function UploadSection() {
 
   return (
     <Card
-      title="Uploads"
+      title="Bộ ảnh và nhãn"
       icon="upload"
-      tone="accent"
-      subtitle="Bộ ảnh và nhãn ground-truth (ưu tiên .zip)"
       right={
         <div className="flex items-center gap-1.5">
           <Badge tone="muted">
             <Icon name="image" size={12} />
-            {images.data?.length ?? 0} images
+            {images.data?.length ?? 0} bộ ảnh
           </Badge>
           <Badge tone="muted">
             <Icon name="file" size={12} />
-            {gt.data?.length ?? 0} gt
+            {gt.data?.length ?? 0} bộ GT
           </Badge>
         </div>
       }
@@ -119,8 +118,8 @@ function UploadSection() {
               onChange={(e) => setKind(e.target.value as "images" | "gt")}
               className="field"
             >
-              <option value="images">images</option>
-              <option value="gt">gt</option>
+              <option value="images">Ảnh</option>
+              <option value="gt">Nhãn chuẩn</option>
             </select>
           </label>
           {(kind === "gt" || withGt) && (
@@ -211,7 +210,7 @@ function UploadSection() {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setPathModal(true)}>
             <Icon name="folder" size={14} />
-            Import từ đường dẫn
+            Nhập từ đường dẫn
           </Button>
           <Button
             size="sm"
@@ -238,7 +237,7 @@ function UploadSection() {
           {images.data && images.data.length === 0 && (
             <EmptyState
               icon="image"
-              title="Chưa có upload images"
+              title="Chưa có bộ ảnh"
               hint="Bước tiếp theo: tải ảnh .zip. Ví dụ: bdd_val_200.zip."
             />
           )}
@@ -247,10 +246,10 @@ function UploadSection() {
               <THead>
                 <TR>
                   <TH>id</TH>
-                  <TH>kind</TH>
-                  <TH className="text-right">files</TH>
+                  <TH>Nhãn chuẩn</TH>
+                  <TH className="text-right">Số tệp</TH>
                   <TH className="text-right">MB</TH>
-                  <TH>rev</TH>
+                  <TH>Phiên bản</TH>
                   <TH>hash</TH>
                   <TH className="w-px" />
                 </TR>
@@ -258,9 +257,9 @@ function UploadSection() {
               <tbody>
                 {images.data.map((u) => (
                   <TR key={u.upload_id}>
-                    <TD className="font-mono !text-fg">{u.upload_id}</TD>
+                    <TD><button className="action font-mono" onClick={() => inspect(u.upload_id)}>{u.upload_id}</button></TD>
                     <TD>
-                      <Badge tone="muted">{u.kind}</Badge>
+                      <Badge tone="muted">{u.linked_upload_id || "Chưa liên kết"}</Badge>
                     </TD>
                     <TD className="text-right font-mono">{fmtInt(u.num_files)}</TD>
                     <TD className="text-right font-mono">{fmt(u.total_mb, 1)}</TD>
@@ -282,11 +281,11 @@ function UploadSection() {
         </div>
 
         <div>
-          <SubHeading count={gt.data?.length}>GT uploads</SubHeading>
+          <SubHeading count={gt.data?.length}>Nhãn chuẩn</SubHeading>
           {gt.data && gt.data.length === 0 && (
             <EmptyState
               icon="file"
-              title="Chưa có upload GT"
+              title="Chưa có nhãn chuẩn"
               hint="Bước tiếp theo: tải file GT (.zip). Ví dụ: bdd_val_200_gt.zip."
             />
           )}
@@ -295,16 +294,16 @@ function UploadSection() {
               <THead>
                 <TR>
                   <TH>id</TH>
-                  <TH>format</TH>
-                  <TH className="text-right">files</TH>
-                  <TH>conv</TH>
+                  <TH>Định dạng</TH>
+                  <TH className="text-right">Số tệp</TH>
+                  <TH>Chuyển đổi</TH>
                   <TH className="w-px" />
                 </TR>
               </THead>
               <tbody>
                 {gt.data.map((u) => (
                   <TR key={u.upload_id}>
-                    <TD className="font-mono !text-fg">{u.upload_id}</TD>
+                    <TD><button className="action font-mono" onClick={() => inspect(u.upload_id)}>{u.upload_id}</button></TD>
                     <TD>
                       {u.ann_format ? <Badge tone="muted">{u.ann_format}</Badge> : "–"}
                     </TD>
@@ -336,7 +335,7 @@ function UploadSection() {
       <Modal
         open={pathModal}
         onClose={() => setPathModal(false)}
-        title="Import từ đường dẫn"
+        title="Nhập từ đường dẫn"
       >
         <div className="space-y-4">
           <label className="block">
@@ -420,18 +419,18 @@ function DeleteButton({
   );
 }
 
-function DetailPanel() {
-  const [id, setId] = useState<string | null>(null);
-  const [offset, setOffset] = useState(0);
+function DetailPanel({ id, setId }: { id: string | null; setId: (id: string | null) => void }) {
+  const [page, setPage] = useState({id, offset: 0});
+  const offset = page.id === id ? page.offset : 0;
+  const setOffset = (offset: number) => setPage({ id, offset });
   const limit = 50;
   const detail = useUploadDetail(id);
   const files = useUploadFiles(id, offset, limit);
   return (
     <Card
-      title="Chi tiết upload"
+      title="Chi tiết dữ liệu"
       icon="search"
-      tone="accent-2"
-      subtitle="Tra cứu metadata và danh sách file theo upload_id"
+      subtitle="Chọn ID trong bảng hoặc nhập ID để xem danh sách tệp."
       right={
         <div className="relative">
           <Icon
@@ -441,14 +440,14 @@ function DetailPanel() {
           />
           <input
             className="field w-56 !pl-8 font-mono text-xs"
-            placeholder="upload_id"
-            onChange={(e) => setId(e.target.value.trim() || null)}
+            placeholder="ID dữ liệu" value={id ?? ""}
+            onChange={(e) => { setOffset(0); setId(e.target.value.trim() || null); }}
           />
         </div>
       }
     >
       {!id ? (
-        <EmptyState icon="search" title="Nhập upload_id để xem chi tiết" />
+        <EmptyState icon="search" title="Chưa chọn dữ liệu" />
       ) : detail.error ? (
         <ErrorBanner error={detail.error} />
       ) : detail.isLoading ? (
@@ -497,7 +496,7 @@ function DetailPanel() {
               <Table className="max-h-[420px]">
                 <THead>
                   <TR>
-                    <TH>name</TH>
+                    <TH>Tên</TH>
                     <TH className="text-right">KB</TH>
                     <TH className="w-px">link</TH>
                   </TR>
@@ -539,23 +538,31 @@ function ModelSection() {
 
   return (
     <Card
-      title="Models"
+      title="Mô hình"
       icon="model"
-      tone="accent-3"
-      subtitle="Trọng số .pt dùng để chạy benchmark"
-      right={<Badge tone="muted">{models.data?.models?.length ?? 0} model</Badge>}
+      subtitle="Model, dự đoán đã có và API do quản trị viên kết nối"
+      right={<Badge tone="muted">{models.data?.models?.length ?? 0} mô hình</Badge>}
     >
       <div className="space-y-5">
         <label className="block max-w-sm">
-          <span className="form-label"><MetricLabel k="display_name" /></span>
+          <span className="form-label"><MetricLabel k="display_name" name="Tên hiển thị" /></span>
           <input className="w-full field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
         </label>
-        <UploadForm pickers={[{ label: "Model .pt", accept: ".pt", limit: 1 }]}
+        <UploadForm pickers={[{ label: "Model (.pt, .onnx) hoặc dự đoán (.zip)", accept: ".pt,.onnx,.zip", limit: 1 }]}
           send={async ([[file]], transfer) => {
             const result = await upload.mutateAsync({ file, displayName: displayName || null, transfer });
             return `${result.name} · 1 file`;
           }} />
-        <p className="text-xs text-warn">Chỉ tải file .pt từ nguồn tin cậy.</p>
+        <p className="text-xs text-warn">Chỉ tải mô hình từ nguồn tin cậy.</p>
+        <details className="space-y-2 text-sm text-fg-dim">
+          <summary className="cursor-pointer text-accent">Cách đóng gói dự đoán và kết nối API</summary>
+          <p>ZIP tối đa 32 MiB. Đặt file ở gốc ZIP và giữ tên, thư mục con tương ứng với từng ảnh.</p>
+          <p>YOLO · classes.txt và mỗi ảnh một file .txt gồm class_id cx cy w h confidence, tọa độ chuẩn hóa. Để trống file nếu không có box.</p>
+          <p>COCO · instances.json chứa images, categories và results.json chứa danh sách dự đoán.</p>
+          <p>M25 · predictions.json dùng tọa độ pixel x1, y1, x2, y2, điểm và ID lớp.</p>
+          <code className="block break-all">{'{"classes":["car"],"predictions":{"a.jpg":[[10,20,90,80,0.95,0]]}}'}</code>
+          <p>API · Quản trị viên đặt file tên.api chứa URL dịch vụ trong workspace/models. Chọn dịch vụ ở Benchmark để xác nhận gửi ảnh.</p>
+        </details>
 
         {models.error && <ErrorBanner error={models.error} />}
         {models.isLoading && <div className="skeleton h-24" />}
@@ -563,18 +570,18 @@ function ModelSection() {
           <EmptyState
             icon="model"
             title="Chưa có model"
-            hint="Bước tiếp theo: chọn file .pt. Ví dụ: yolo26m.pt hoặc rtdetr-l.pt."
+            hint="Tải model hoặc ZIP dự đoán để bắt đầu benchmark."
           />
         )}
         {models.data && (models.data.models?.length ?? 0) > 0 && (
           <Table>
             <THead>
               <TR>
-                <TH>name</TH>
-                <TH>type</TH>
+                <TH>Tên</TH>
+                <TH>Loại</TH>
                 <TH className="text-right">MB</TH>
                 <TH>sha</TH>
-                <TH>uploaded</TH>
+                <TH>Ngày tải</TH>
                 <TH className="w-px" />
               </TR>
             </THead>
@@ -589,7 +596,7 @@ function ModelSection() {
                   <TD className="font-mono text-[11px] text-muted">{shortSha(m.sha256)}</TD>
                   <TD className="whitespace-nowrap">{fmtTime(m.uploaded_at)}</TD>
                   <TD>
-                    <Button
+                    {m.type === "external" ? "Quản lý riêng" : <Button
                       size="sm"
                       variant="ghost"
                       className="!px-2 text-muted hover:!bg-danger/10 hover:!text-danger"
@@ -605,7 +612,7 @@ function ModelSection() {
                       }}
                     >
                       <Icon name="trash" size={14} />
-                    </Button>
+                    </Button>}
                   </TD>
                 </TR>
               ))}
@@ -618,24 +625,29 @@ function ModelSection() {
 }
 
 export default function LibraryPage() {
+  const [params, setParams] = useSearchParams();
+  const [id, setId] = useState<string | null>(null);
+  const tab = params.get("tab") === "models" ? "models" : "images";
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-      <PageHeader
-        step="Bước 01 · Dữ liệu"
-        icon="library"
-        title="Library"
-        description="Quản lý bộ ảnh, nhãn ground-truth và trọng số model — nguồn dữ liệu cho mọi lượt benchmark."
-      />
-      <div className="stagger space-y-5">
-        <PageGuide pageId="library" />
-        <ErrorBoundary>
-          <div className="space-y-5">
-            <UploadSection />
-            <DetailPanel />
-            <ModelSection />
-          </div>
-        </ErrorBoundary>
-      </div>
+    <div className="page">
+      <PageHeader title="Thư viện" right={<Link className="primary-link" to="/benchmark?new=1"><Icon name="play" size={14}/>Benchmark mới</Link>} />
+      <Tabs label="Loại dữ liệu" value={tab} select={tab => setParams({ tab })} items={[
+        { id: "images", label: <span className="flex items-center gap-2"><Icon name="image" size={16}/>Ảnh và nhãn</span> },
+        { id: "models", label: <span className="flex items-center gap-2"><Icon name="model" size={16}/>Mô hình</span> },
+      ]}>
+        <div hidden={tab !== "images"} className="space-y-5">
+          <ErrorBoundary>
+            <UploadSection inspect={value => {
+              setId(value);
+              requestAnimationFrame(() => document.getElementById("upload-detail")?.scrollIntoView({block: "start"}));
+            }} />
+            <div id="upload-detail"><DetailPanel id={id} setId={setId} /></div>
+          </ErrorBoundary>
+        </div>
+        <div hidden={tab !== "models"}>
+          <ErrorBoundary><ModelSection /></ErrorBoundary>
+        </div>
+      </Tabs>
     </div>
   );
 }

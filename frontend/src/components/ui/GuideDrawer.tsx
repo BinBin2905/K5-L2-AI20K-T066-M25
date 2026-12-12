@@ -1,7 +1,9 @@
 // Ngăn kéo "?" ở topbar: luồng hoạt động + danh sách chỉ số đọc từ glossary.
+import { useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import {
   WORKFLOW_STEPS,
+  PAGE_GUIDES,
   GLOSSARY_METRICS,
   METRIC_LABELS,
   type MetricKey,
@@ -15,6 +17,8 @@ export function GuideDrawer({
   open: boolean;
   onClose: () => void;
 }) {
+  const page = useLocation().pathname.slice(1);
+  const guide = Object.entries(PAGE_GUIDES).find(([id]) => id === page)?.[1];
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -53,6 +57,11 @@ export function GuideDrawer({
           </button>
         </header>
 
+        {guide && <section className="border-b border-border p-5 text-[13px]">
+          <h4 className="mb-3 font-semibold">Hướng dẫn nhanh · {page}</h4>
+          <ol className="list-decimal space-y-2 pl-4">{guide.steps.map(step => <li key={step}>{step}</li>)}</ol>
+          <p className="mt-3 text-muted">{guide.example}</p>
+        </section>}
         <section className="px-5 pb-2 pt-5">
           <h4 className="eyebrow mb-3">Luồng hoạt động</h4>
           <ol className="relative space-y-4 border-l border-border pl-5">

@@ -7,7 +7,6 @@ export function ThemePicker() {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const active = THEMES.find((t) => t.id === theme) ?? THEMES[0];
 
   useEffect(() => {
     if (!open) return;
@@ -42,23 +41,13 @@ export function ThemePicker() {
       >
         <Icon name="palette" size={15} className="text-accent" />
         <span className="hidden sm:inline">Giao diện</span>
-        {/* 3 chấm màu của bộ đang dùng */}
-        <span className="flex -space-x-1">
-          {[active.swatch.a1, active.swatch.a2, active.swatch.a3].map((c) => (
-            <span
-              key={c}
-              className="h-3 w-3 rounded-full ring-2 ring-surface"
-              style={{ background: c }}
-            />
-          ))}
-        </span>
       </button>
 
       {open && (
         <div
           role="menu"
           aria-label="Chọn giao diện"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(600px,calc(100vw-2rem))] rounded-xl border border-border-strong bg-surface p-2 shadow-pop animate-scale-in"
+          className="fixed right-3 top-14 z-50 max-h-[75dvh] overflow-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 w-[min(600px,calc(100vw-2rem))] rounded-xl border border-border-strong bg-surface p-2 shadow-pop animate-scale-in"
         >
           <div className="flex items-center justify-between px-2 pb-2 pt-1">
             <span className="eyebrow">Giao diện</span>

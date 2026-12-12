@@ -72,7 +72,8 @@ export function SeriesResults({ benchmarkId, groupId }: { benchmarkId: string; g
     </div>
     {group.error && <ErrorBanner error={group.error} />}
     {error && <ErrorBanner error={error} />}
-    {results.length > 0 && <p className="text-xs text-muted">API hiện chưa đối chiếu class_map khi so sánh.</p>}
+    {[...(group.data?.warnings ?? []), ...pairs.flatMap(pair => pair.data?.warnings ?? [])]
+      .map((w, i) => <p key={i} className="text-xs text-warn">{w.message}</p>)}
     {results.length > 0 ? <ComparisonView jobs={results} />
       : group.data ? <ComparisonView jobs={group.data.jobs} />
       : single?.job_status === "done" ? <ComparisonView jobs={[]} jobId={single.job_id} /> : null}

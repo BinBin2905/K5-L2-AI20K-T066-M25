@@ -24,7 +24,7 @@ export const useToast = () => useContext(ToastCtx);
 
 const storageKey = "notification-robot";
 const home = { right: 16, bottom: 16 };
-const defaults: Settings = { robot: true, size: 72, position: home };
+const defaults: Settings = { robot: false, size: 72, position: home };
 const tones: Record<Tone, string> = {
   info: "text-accent", error: "text-danger", ok: "text-ok",
 };

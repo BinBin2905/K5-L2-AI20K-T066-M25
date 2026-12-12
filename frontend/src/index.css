@@ -1,4 +1,4 @@
-/* Global theme — "lab console": than chì ấm, một màu nhấn xanh chanh, số liệu dạng mono. */
+/* M25 Studio */
 @import "@fontsource/be-vietnam-pro/400.css";
 @import "@fontsource/be-vietnam-pro/500.css";
 @import "@fontsource/be-vietnam-pro/600.css";
@@ -14,18 +14,18 @@
    Đổi bằng thuộc tính data-theme trên <html> (xem src/lib/theme.ts). */
 :root,
 [data-theme="graphite"] {
-  /* Than chì · chanh — trung tính, kỹ thuật */
-  --bg: 11 12 14;
-  --surface: 18 20 23;
-  --surface-2: 24 27 31;
-  --surface-3: 32 36 42;
-  --border: 36 40 46;
+
+  --bg: 15 18 29;
+  --surface: 25 29 44;
+  --surface-2: 32 37 54;
+  --surface-3: 43 49 70;
+  --border: 48 54 73;
   --border-strong: 52 58 66;
   --muted: 134 140 150;
   --fg: 236 235 230;
   --fg-dim: 185 188 192;
-  --accent: 200 242 90;
-  --accent-fg: 14 17 6;
+  --accent: 167 158 255;
+  --accent-fg: 20 17 47;
   --accent-2: 92 200 224;
   --accent-3: 167 139 250;
   --danger: 255 99 99;
@@ -33,7 +33,6 @@
   --ok: 61 214 140;
 
   /* hiệu ứng phụ thuộc nền tối/sáng */
-  --grid-dot: 255 255 255 / 0.035;
   --field-inset: inset 0 1px 0 rgb(0 0 0 / 0.25);
   --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px 0 rgb(0 0 0 / 0.35);
   --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(var(--border));
@@ -121,7 +120,6 @@
   --ok: 21 128 61;
   --accent-fg: 255 255 255;
 
-  --grid-dot: 30 20 10 / 0.06;
   --field-inset: inset 0 1px 1px rgb(30 20 10 / 0.04);
   --shadow-card: 0 1px 2px 0 rgb(40 25 10 / 0.05), 0 1px 1px 0 rgb(40 25 10 / 0.03);
   --shadow-pop: 0 20px 40px -12px rgb(40 25 10 / 0.18), 0 4px 10px -4px rgb(40 25 10 / 0.08), 0 0 0 1px rgb(var(--border));
@@ -130,19 +128,19 @@
 }
 
 [data-theme="paper"] {
-  /* Giấy trắng · cam — sạch, rõ */
-  --bg: 250 248 245;
+  --bg: 247 248 252;
   --surface: 255 255 255;
-  --surface-2: 246 243 239;
-  --surface-3: 238 233 227;
-  --border: 229 223 215;
-  --border-strong: 209 200 189;
-  --muted: 120 110 100;
-  --fg: 33 28 24;
-  --fg-dim: 74 66 58;
-  --accent: 234 88 12;
-  --accent-2: 13 148 136;
-  --accent-3: 79 70 229;
+  --surface-2: 246 247 251;
+  --surface-3: 234 237 245;
+  --border: 225 228 238;
+  --border-strong: 199 205 222;
+  --muted: 96 106 130;
+  --fg: 24 31 53;
+  --fg-dim: 66 76 99;
+  --accent: 86 72 218;
+  --accent-2: 0 135 129;
+  --accent-3: 194 86 22;
+  --shadow-card: 0 2px 4px rgb(15 23 42 / .035);
 }
 
 [data-theme="cream"] {
@@ -309,10 +307,13 @@ html.theme-switching *::after {
 }
 
 @layer components {
+  .page {
+    @apply mx-auto w-full max-w-[1280px] space-y-5 px-4 py-6 sm:px-7 lg:px-10 lg:py-8;
+  }
   /* Ô nhập/select/textarea dùng chung */
   .field {
     box-shadow: var(--field-inset);
-    @apply rounded-md border border-border-strong/80 bg-surface-2 px-2.5 py-1.5 text-[13px] text-fg outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70;
+    @apply rounded-md border border-border-strong/80 min-w-0 max-w-full bg-surface px-3 py-2 text-[13px] text-fg outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-muted/70;
   }
   .field:hover:not(:disabled) {
     @apply border-muted/60;
@@ -370,26 +371,9 @@ html.theme-switching *::after {
 }
 
 @layer utilities {
-  /* Lưới chấm rất nhạt cho nền vùng nội dung */
-  .bg-grid {
-    background-image: radial-gradient(
-      rgb(var(--grid-dot)) 1px,
-      transparent 1px
-    );
-    background-size: 22px 22px;
-  }
   .text-balance {
     text-wrap: balance;
   }
-  /* Cascade xuất hiện cho các khối con trực tiếp */
-  .stagger > * {
-    @apply animate-fade-up;
-  }
-  .stagger > *:nth-child(2) { animation-delay: 40ms; }
-  .stagger > *:nth-child(3) { animation-delay: 80ms; }
-  .stagger > *:nth-child(4) { animation-delay: 120ms; }
-  .stagger > *:nth-child(5) { animation-delay: 160ms; }
-  .stagger > *:nth-child(n + 6) { animation-delay: 200ms; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -404,3 +388,95 @@ html.theme-switching *::after {
 .app-layout[data-nav-position="right"] { flex-direction: row-reverse; }
 .app-layout[data-nav-position="top"] { flex-direction: column; }
 .app-layout[data-nav-position="bottom"] { flex-direction: column-reverse; }
+
+
+.rail, .rail-brand, .rail-position, #main-navigation, #main-navigation a {
+  display: flex;
+  align-items: center;
+}
+.rail {
+  flex: none;
+  gap: 18px;
+  padding: 12px 18px;
+  background: #161a30;
+  color: #f8faff;
+  font-size: 13px;
+}
+.rail-brand { gap: 10px; font-size: 18px; letter-spacing: -.04em; }
+.rail-brand button, .rail-position select { margin-left: auto; }
+.rail-position { position: relative; gap: 8px; color: #bdc4da; padding: 8px; }
+.rail-position select { background: #161a30; cursor: pointer; }
+#main-navigation { flex: 1; gap: 4px; }
+#main-navigation a {
+  gap: 12px;
+  padding: 12px 14px;
+  color: #bdc4da;
+  border-radius: 6px;
+  font-weight: 500;
+}
+#main-navigation a:hover { background: #242942; }
+#main-navigation a.active { color: white; background: #5146cb; }
+@media (min-width:640px) {
+  .app-layout:is([data-nav-position=left],[data-nav-position=right]) .rail {
+    flex-direction: column;
+    width: 224px;
+    align-items: stretch;
+    padding: 21px 14px;
+    overflow-y: auto;
+  }
+  .app-layout:is([data-nav-position=left],[data-nav-position=right]) #main-navigation { flex-direction: column; align-items: stretch; }
+  .rail-brand { padding: 0 6px; }
+  .rail-position { border: 1px solid #333950; border-radius: 6px; }
+  .rail[data-compact=true] strong, .rail[data-compact=true] nav span { display:none; }
+  .app-layout:is([data-nav-position=left],[data-nav-position=right]) .rail[data-compact=true] { width: 72px; }
+  .app-layout:is([data-nav-position=left],[data-nav-position=right]) .rail[data-compact=true] .rail-brand { flex-direction: column; }
+  .rail[data-compact=true] .rail-position { justify-content: center; }
+}
+@media (max-width: 1050px) {
+  .app-layout:is([data-nav-position=top],[data-nav-position=bottom]) .rail { gap: 8px; padding: 8px; }
+  .app-layout:is([data-nav-position=top],[data-nav-position=bottom]) #main-navigation a { flex-direction:column; gap:3px; font-size:11px; padding:5px; }
+  .rail-position span { display:none; }
+  .app-layout:is([data-nav-position=top],[data-nav-position=bottom]) .rail-brand strong { display:none; }
+}
+@media (max-width:639px) {
+  .app-layout:is([data-nav-position=left],[data-nav-position=right]) { flex-direction:column; }
+  .rail { gap: 4px; padding: 6px; }
+  .rail-brand { display:none; }
+  #main-navigation { justify-content:space-around; }
+  #main-navigation a { flex-direction:column; gap:3px; font-size:11px; padding:5px; }
+  .rail-position { padding:6px; }
+}
+.rail[data-compact=true] .rail-position span { display:none; }
+.rail[data-compact=true] select { position:absolute; inset:0; width:100%; opacity:0; }
+.rail-position:focus-within { outline:2px solid rgb(var(--accent)); }
+@media (max-width:639px) {
+  .rail-position select { position:absolute; inset:0; width:100%; opacity:0; }
+}
+@media (max-width:475px) {
+  #main-navigation a span { display:none; }
+  #main-navigation a { padding: 10px; }
+}
+
+.rail small {display:none}
+@media (min-width:640px) {
+  .app-layout:is([data-nav-position=left],[data-nav-position=right]) .rail[data-compact=false] small {
+    display:block;
+    margin: 16px 12px 8px;
+    color: #929bb9;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform:uppercase;
+    letter-spacing:.09em;
+  }
+}
+.rail :focus-visible, .rail-position:focus-within { outline-color: #c6c2ff; }
+.action { @apply text-xs font-medium text-accent hover:underline; }
+.primary-link { @apply inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-medium text-accent-fg hover:brightness-110; }
+.section-title { @apply text-[16px] font-semibold tracking-tight; }
+.pager, .pick-file { @apply cursor-pointer rounded-md border border-border bg-surface p-1.5 text-xs font-medium text-fg-dim hover:border-accent disabled:opacity-40; }
+.pick-file { @apply px-4 py-2 focus-within:ring-2 focus-within:ring-accent; }
+.dataset { @apply min-w-0 overflow-hidden rounded-xl border border-border bg-surface text-left shadow-card hover:border-accent; }
+.dataset[aria-pressed=true] { @apply border-accent ring-1 ring-accent; }
+.selection { @apply grid h-4 w-4 shrink-0 place-items-center rounded-full border border-border-strong text-transparent; }
+.dataset[aria-pressed=true] .selection { @apply border-accent bg-accent text-accent-fg; }
+.dropzone { @apply rounded-xl border-accent/30 bg-accent/[.035] p-6; }

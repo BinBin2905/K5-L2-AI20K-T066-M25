@@ -56,6 +56,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/models/{name}/classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model Classes */
+        get: operations["model_classes_models__name__classes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runners */
+        get: operations["list_runners_runners_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{name}/mapping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest Mapping */
+        post: operations["suggest_mapping_models__name__mapping_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/uploads/pair": {
         parameters: {
             query?: never;
@@ -354,6 +405,57 @@ export interface paths {
         patch: operations["patch_series_series__series_id__patch"];
         trace?: never;
     };
+    "/logs/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Log Files */
+        get: operations["list_log_files_logs_files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Logs */
+        get: operations["list_logs_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Event Stream */
+        get: operations["event_stream_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -509,6 +611,10 @@ export interface components {
             models: (string | components["schemas"]["ModelSpec"])[];
             /** Images Upload Id */
             images_upload_id?: string | null;
+            /** Images Revision */
+            images_revision?: number | null;
+            /** Gt Revision */
+            gt_revision?: number | null;
             /** Gt Upload Id */
             gt_upload_id?: string | null;
             /** Classes */
@@ -550,8 +656,9 @@ export interface components {
             /**
              * Framework
              * @default ultralytics
+             * @enum {string}
              */
-            framework: string;
+            framework: "ultralytics" | "onnx" | "torchvision" | "custom" | "external" | "predictions";
             /** Series Id */
             series_id?: string | null;
             /** Round Label */
@@ -639,6 +746,10 @@ export interface components {
             created_at: string;
             /** Images Upload Id */
             images_upload_id?: string | null;
+            /** Images Revision */
+            images_revision?: number | null;
+            /** Gt Revision */
+            gt_revision?: number | null;
             /** Gt Upload Id */
             gt_upload_id?: string | null;
             /** Classes */
@@ -673,6 +784,8 @@ export interface components {
         };
         /** JobProgress */
         JobProgress: {
+            /** Stage */
+            stage?: ("prepare" | "predict" | "report") | null;
             /** Done */
             done: number;
             /** Total */
@@ -698,6 +811,38 @@ export interface components {
             class_resolution?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** LogEntry */
+        LogEntry: {
+            /** Time */
+            time: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+            /** Source */
+            source: string;
+            /** Message */
+            message: string;
+        };
+        /** LogFile */
+        LogFile: {
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+        };
+        /** LogPage */
+        LogPage: {
+            /** Entries */
+            entries: components["schemas"]["LogEntry"][];
+            /** Sources */
+            sources: string[];
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
         };
         /** LogResponse */
         LogResponse: {
@@ -727,7 +872,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "rtdetr" | "yolo";
+            type: "rtdetr" | "yolo" | "onnx" | "predictions" | "external";
             /** Sha256 */
             sha256?: string | null;
             /** Size */
@@ -748,6 +893,15 @@ export interface components {
         };
         /** ModelSpec */
         ModelSpec: {
+            /** Framework */
+            framework?: ("ultralytics" | "onnx" | "torchvision" | "custom" | "external" | "predictions") | null;
+            /**
+             * Allow External
+             * @default false
+             */
+            allow_external: boolean;
+            /** Expected Sha256 */
+            expected_sha256?: string | null;
             /** Model */
             model?: string | null;
             /** Job Id */
@@ -771,7 +925,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "rtdetr" | "yolo";
+            type: "rtdetr" | "yolo" | "onnx" | "predictions" | "external";
             /** Sha256 */
             sha256?: string | null;
             /** Size */
@@ -1090,6 +1244,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_classes_models__name__classes_get: {
+        parameters: {
+            query?: {
+                framework?: "ultralytics" | "onnx" | "torchvision" | "custom" | "external" | "predictions";
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runners_runners_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    suggest_mapping_models__name__mapping_post: {
+        parameters: {
+            query: {
+                gt_id: string;
+                framework: "ultralytics" | "onnx" | "torchvision" | "custom" | "external" | "predictions";
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": (string | number)[];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -1875,6 +2122,80 @@ export interface operations {
             };
         };
     };
+    list_log_files_logs_files_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogFile"][];
+                };
+            };
+        };
+    };
+    list_logs_logs_get: {
+        parameters: {
+            query?: {
+                file?: string;
+                level?: ("DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL") | null;
+                source?: string;
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    event_stream_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
 }
 
 // ==========================================
@@ -2022,6 +2343,10 @@ export interface GtStats {
 }
 
 export interface Summary {
+  actual_device?: string;
+  fallback?: string | null;
+  cache_hit?: boolean;
+  runner_load_ms?: number;
   model: string;
   framework: string;
   device: string;
@@ -2067,6 +2392,7 @@ export interface Summary {
 }
 
 export interface PerImage {
+  request_ms?: number | null;
   file: string;
   status: "ok" | "failed" | "missing_gt" | string;
   num_gt?: number | null;
@@ -2089,6 +2415,7 @@ export interface JobError {
 
 export interface ClassResolution {
   mode: "all" | "selected" | string;
+  output_classes?: Record<string, string>;
   model_classes: Record<string, string>;
   declared_classes?: string[] | null;
   resolved_by_name?: Record<string, number> | null;

@@ -6,14 +6,14 @@ export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { error: Error | null }
 > {
-  state: { error: Error | null } = { error: null };
+  override state: { error: Error | null } = { error: null };
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
+  override componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error("Render error:", error, info);
   }
-  render() {
+  override render() {
     if (this.state.error) {
       return (
         <div className="m-2 rounded-xl border border-danger/25 bg-danger/[0.05] p-6">
