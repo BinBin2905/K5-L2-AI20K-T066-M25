@@ -233,10 +233,27 @@ def map_classes_to_model(
     """Hàm DUY NHẤT map gt_idx → model_id.
     Ưu tiên explicit_map; sau đó match không phân biệt hoa thường với model_names.
     """
-    if explicit_map:
-        # explicit_map: {tên: model_id}
-        return {i: explicit_map[n] for i, n in enumerate(gt_class_names)
-                if n in explicit_map}
-    name_lower = {v.lower(): k for k, v in model_names.items()}
-    return {i: name_lower[n.lower()] for i, n in enumerate(gt_class_names)
-            if n.lower() in name_lower}
+    overrides = explicit_map or {}
+    invalid = set(overrides) - set(gt_class_names)
+    if invalid:
+        raise ValueError(f"Unknown GT classes in mapping: {sorted(invalid)}")
+    candidates: dict[str, list[int]] = {}
+    for mid, name in model_names.items():
+        candidates.setdefault(name.strip().casefold(), []).append(mid)
+    mapping: dict[int, int] = {}
+    used: set[int] = set()
+    for gid, name in enumerate(gt_class_names):
+        ids = candidates.get(name.strip().casefold(), [])
+        if name in overrides:
+            mid = overrides[name]
+        elif len(ids) == 1:
+            mid = ids[0]
+        elif ids:
+            raise ValueError(f"Ambiguous model class for {name}: {ids}")
+        else:
+            continue
+        if mid not in model_names or mid in used:
+            raise ValueError(f"Invalid or duplicated model ID {mid} for {name}")
+        mapping[gid] = mid
+        used.add(mid)
+    return mapping

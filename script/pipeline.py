@@ -57,6 +57,8 @@ class PreLabelPipeline:
         self._target_class_ids: set[int] = set()    # classes prelabel + đánh giá
         self._valid_class_ids: set[int] = set()     # target ∩ GT thực sự có mặt
         self._gt_class_remap: dict[int, int] = {}   # {gt_idx: model_id}
+        self.output_names: dict[int, str] = {}
+        self.model_to_gt: dict[int, int] = {}
         self.class_resolution: dict[str, Any] = {}
         self._convert_stats: dict = {}
 
@@ -235,17 +237,30 @@ class PreLabelPipeline:
         gt_classes_txt = self.cfg.gt_path / "classes.txt"
         gt_names = read_classes_txt(gt_classes_txt)
         if not gt_names:
-            self.log.warning(
-                f"Không có {gt_classes_txt} — không map được class. mAP = null.")
-            return
+            raise ValueError(f"Missing GT class list: {gt_classes_txt}")
         model_names = self._model_names_as_dict() or {}
         self._gt_class_remap = map_classes_to_model(
             gt_names, model_names, self.cfg.class_map)
-        self.log.ok(f"Class map GT→model: {self._gt_class_remap}")
-        if not self._gt_class_remap:
-            self.log.warning(
-                "Không map được class nào. Cung cấp --class-map "
-                "hoặc kiểm tra tên class trong classes.txt khớp model.names.")
+        self.model_to_gt = {mid: gid for gid, mid in self._gt_class_remap.items()}
+        missing = [name for gid, name in enumerate(gt_names)
+                   if gid not in self._gt_class_remap and
+                   (not self.cfg.classes or name.casefold() in
+                    {item.casefold() for item in self.cfg.classes})]
+        if missing:
+            raise ValueError(f"Map GT classes or select a narrower class scope: {missing}")
+        self._target_class_ids = {gid for gid, mid in self._gt_class_remap.items()
+                                  if mid in self._target_class_ids}
+        if not self._target_class_ids:
+            raise ValueError("No mapped GT classes in the selected scope")
+        self.output_names = dict(enumerate(gt_names))
+        self.class_resolution.update(
+            output_classes=self.output_names, model_to_gt=self.model_to_gt,
+            target_class_ids=sorted(self._target_class_ids),
+            target_class_names=[gt_names[i] for i in sorted(self._target_class_ids)],
+        )
+        write_json(self.output_dir / "class_resolution.json", self.class_resolution)
+        (self.prelabel_dir / "classes.txt").write_text(
+            "\n".join(gt_names) + "\n", encoding="utf-8")
 
     def _scan_gt_classes(self) -> None:
         """Quét tất cả file YOLO .txt để tìm class thực sự có GT.
@@ -273,13 +288,13 @@ class PreLabelPipeline:
                     except ValueError:
                         continue
                     mid = self._gt_class_remap.get(gi)
-                    if mid is not None and mid in self._target_class_ids:
-                        seen.add(mid)
+                    if mid is not None and gi in self._target_class_ids:
+                        seen.add(gi)
             except OSError:
                 continue
 
         self._valid_class_ids = seen
-        names = self._model_names_as_dict() or {}
+        names = self.output_names or self._model_names_as_dict() or {}
         seen_names = [names.get(i, f"cls_{i}") for i in sorted(seen)]
         missing_gt = [names.get(i, f"cls_{i}")
                       for i in sorted(self._target_class_ids - seen)]
@@ -412,6 +427,10 @@ class PreLabelPipeline:
                      "postprocess": 0.0}
 
         all_preds = _to_dict(r)
+        if self.model_to_gt:
+            ids = all_preds["labels"]
+            all_preds["labels"] = ids.new_tensor(
+                [self.model_to_gt.get(mid, -1) for mid in ids.tolist()])
         labels = all_preds["labels"]
 
         # Mask phân loại
@@ -467,10 +486,10 @@ class PreLabelPipeline:
             if mid is None:
                 self.gt_loader.stats["unknown_class"] += 1
                 continue
-            if mid not in self._target_class_ids:
+            if gi not in self._target_class_ids:
                 continue     # GT class ngoài --classes → bỏ
             new_boxes.append(box)
-            new_labels.append(mid)
+            new_labels.append(gi)
 
         if not new_boxes:
             return empty, False
@@ -506,7 +525,7 @@ class PreLabelPipeline:
         safe_imwrite(self.preview_dir / img_path.relative_to(self.image_root), vis)
 
     def _class_name(self, cid: int) -> str:
-        names = getattr(self.model, "names", None)
+        names = self.output_names or getattr(self.model, "names", None)
         if isinstance(names, dict):
             return str(names.get(cid, f"cls_{cid}"))
         if isinstance(names, (list, tuple)) and 0 <= cid < len(names):
@@ -522,7 +541,7 @@ class PreLabelPipeline:
     def _build_summary(self, preds_all, preds_conf, targets, per_image,
                    latency_samples, ignored_total, filtered_user_total,
                    total_time) -> dict:
-        map_r = compute_map(preds_all, targets, self._model_names_as_dict(),
+        map_r = compute_map(preds_all, targets, self.output_names or self._model_names_as_dict(),
                         per_class_ap50_75=getattr(self.cfg, "per_class_ap50_75", True))
         matches = [match_image(p, t, self.cfg.correction_iou)
                 for p, t in zip(preds_conf, targets)]
@@ -538,7 +557,7 @@ class PreLabelPipeline:
         corr = correction_block(agg, num_gt, num_pred,
                                 per_image_ops, num_images_ok)
 
-        classes_names = self._model_names_as_dict() or {}
+        classes_names = self.output_names or self._model_names_as_dict() or {}
         mode = self.class_resolution.get("mode", "all")
 
         # --- Xác định tập class được export ---

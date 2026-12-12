@@ -29,39 +29,10 @@ _METRIC_META = {
     "latency_p95_ms": "lower_better", "fps": "higher_better",
 }
 
-FAIRNESS_KEYS = ("images_upload_id", "images_hash", "gt_upload_id", "gt_hash",
-                 "classes", "skip_missing_gt", "conf_threshold", "eval_conf",
-                 "iou_threshold", "correction_iou")
-
 class CompareService:
     def __init__(self, jobs: JobService, series: SeriesService) -> None:
         self.jobs = jobs
         self.series = series
-
-    # def compare(self, job_ids: list[str]) -> dict:
-    #     if len(job_ids) < 2:
-    #         raise ApiError(400, "invalid_request", "Cần ít nhất 2 job_ids")
-    #     rows = []
-    #     reference = None
-    #     for job_id in job_ids:
-    #         check_id(job_id, "job_id")
-    #         job = self.jobs.get(job_id)
-    #         if job["status"] != "done":
-    #             raise ApiError(409, "conflict", f"Job {job_id} status={job['status']}, chưa done")
-    #         snap = self.jobs.fairness_view(job)
-    #         if reference is None:
-    #             reference = snap
-    #         else:
-    #             diffs = [key for key in FAIRNESS_KEYS if not _same(key, snap.get(key), reference.get(key))]
-    #             if diffs:
-    #                 raise ApiError(
-    #                     409,
-    #                     "unfair_compare",
-    #                     f"Job {job_id} khác các trường {diffs} so với job đầu",
-    #                 )
-    #         summary = self.jobs.result(job_id)["summary"]
-    #         rows.append((job, summary))
-    #     return _build(rows)
 
     def compare(self, job_ids=None, group_id=None, series_id=None,
                 baseline=None, rounds=None) -> dict:
@@ -235,8 +206,7 @@ class CompareService:
         out_rounds = []
         by_slot_history: dict[str, list[dict]] = {}
         for r in s["rounds"]:
-            jobs = [self.jobs.load(jid) for jid in r.get("job_ids") or []
-                    if self.jobs.load(jid)]
+            jobs = [job for jid in r.get("job_ids") or [] if (job := self.jobs.load(jid))]
             slots = {}
             for j in jobs:
                 slot = j.get("slot") or "A"
@@ -266,7 +236,7 @@ class CompareService:
                     and slots["A"].get("job_status") == "done"
                     and slots["B"].get("job_status") == "done"):
                 ab = self._delta([slots["A"], slots["B"]], "first")
-            vs = self._vs_previous(s, r["round"], slots, by_slot_history, baseline)
+            vs = self._vs_previous(r["round"], slots, by_slot_history, baseline)
             if rounds_filter and r["round"] not in rounds_filter:
                 continue
             out_rounds.append({
@@ -284,7 +254,7 @@ class CompareService:
             "metric_meta": _METRIC_META,
         }
 
-    def _vs_previous(self, s, current_round, current_slots, history, baseline) -> dict:
+    def _vs_previous(self, current_round, current_slots, history, baseline) -> dict:
         out = {}
         for slot, cur in current_slots.items():
             if cur.get("job_status") != "done":
@@ -306,7 +276,6 @@ class CompareService:
 
     def _trend(self, history) -> dict:
         trend = {}
-        keys = ("mAP", "f1", "correction_rate", "latency")
         for slot, items in history.items():
             ordered = sorted(items, key=lambda x: x.get("round") or 0)
             trend[slot] = {
@@ -368,42 +337,11 @@ class CompareService:
             "evaluated_images": m.get("evaluated_images"),
             "failed_images": m.get("failed_images"),
         }
-    
-    def _series_compare(self, sid, rounds):
-        s = self.series.get(sid)
-        out_rounds = []
-        for r in s["rounds"]:
-            if rounds and r["round"] not in rounds:
-                continue
-            slots = {}
-            for jid in r.get("job_ids") or []:
-                j = self.jobs._jobs.get(jid)
-                if not j: continue
-                metrics = self._job_metrics(j) if j["status"] == "done" else None
-                if metrics is not None:
-                    metrics["job_status"] = j["status"]
-                    slots[j.get("slot") or "A"] = metrics
-                else:
-                    slots[j.get("slot") or "A"] = {"job_id": jid,
-                                                "job_status": j["status"],
-                                                "slot": j.get("slot")}
-            statuses = [self.jobs._jobs[jid]["status"] for jid in r.get("job_ids") or []
-                        if jid in self.jobs._jobs]
-            round_status = "running" if any(s in ("queued", "running") for s in statuses) else \
-                        ("done" if all(s == "done" for s in statuses) else statuses[0])
-            out_rounds.append({"round": r["round"], "group_id": r["group_id"],
-                            "label": r.get("label"), "note": r.get("note"),
-                            "status": round_status, "slots": slots,
-                            "ab_compare": None, "vs_previous": None})
-        return {"series": self.series.public(s, with_rounds=False),
-                "rounds": out_rounds, "trend": self._trend(out_rounds),
-                "warnings": [], "metric_meta": _METRIC_META}
+
 
 def _same(key: str, left: Any, right: Any) -> bool:
     if key == "classes":
         return _class_key(left) == _class_key(right)
-    if key == "class_map":
-        return left == right
     return left == right
 
 
@@ -411,83 +349,3 @@ def _class_key(value: Any) -> frozenset:
     if not value:
         return frozenset()
     return frozenset(str(item).strip().lower() for item in value)
-
-
-def _num(summary: dict, key: str) -> Optional[float]:
-    value = summary.get(key)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def _build(rows: list[tuple[dict, dict]]) -> dict:
-    names: set[str] = set()
-    devices: list[Any] = []
-    for _, summary in rows:
-        per_class = summary.get("per_class") if isinstance(summary.get("per_class"), dict) else {}
-        names.update(str(key) for key in per_class)
-        devices.append(summary.get("device"))
-    ordered = sorted(names)
-    items = []
-    for job, summary in rows:
-        per_class = summary.get("per_class") if isinstance(summary.get("per_class"), dict) else {}
-        latency = summary.get("latency") if isinstance(summary.get("latency"), dict) else {}
-        counts = summary.get("detection_counts") if isinstance(summary.get("detection_counts"), dict) else {}
-        correction = summary.get("correction") if isinstance(summary.get("correction"), dict) else {}
-        ops = correction.get("ops") if isinstance(correction.get("ops"), dict) else {}
-        items.append(
-            {
-                "job_id": job["job_id"],
-                "model": job["model"],
-                "mAP": _num(summary, "mAP"),
-                "mAP_50": _num(summary, "mAP_50"),
-                "mAP_75": _num(summary, "mAP_75"),
-                "mAP_small": _num(summary, "mAP_small"),
-                "mAP_medium": _num(summary, "mAP_medium"),
-                "mAP_large": _num(summary, "mAP_large"),
-                "precision": _num(counts, "precision"),
-                "recall": _num(counts, "recall"),
-                "f1": _num(counts, "f1"),
-                "latency_ms": _num(summary, "latency_ms"),
-                "latency_median_ms": _num(latency, "median_ms"),
-                "latency_p95_ms": _num(latency, "p95_ms"),
-                "fps": _num(latency, "fps"),
-                "correction_rate": _num(summary, "correction_rate"),
-                "correction_ops": {
-                    "class_fix": ops.get("class_fix"),
-                    "box_fix": ops.get("box_fix"),
-                    "delete": ops.get("delete"),
-                    "add": ops.get("add"),
-                },
-                "total_time_sec": _num(summary, "total_time_sec"),
-                "target_classes": summary.get("target_classes")
-                if isinstance(summary.get("target_classes"), list)
-                else None,
-                "per_class": {name: per_class.get(name) for name in ordered},
-                "_class_keys": set(per_class),
-            }
-        )
-    base = items[0]
-    delta = {}
-    for item in items[1:]:
-        delta[item["job_id"]] = {
-            key: finite_or_none(None if base[key] is None or item[key] is None else item[key] - base[key])
-            for key in _DELTA_KEYS
-        }
-    warnings = []
-    if len({device for device in devices}) > 1:
-        warnings.append(warning("device_mismatch", "summary.device khác nhau giữa các job"))
-    base_keys = items[0]["_class_keys"]
-    mismatched = []
-    for item in items[1:]:
-        if item["_class_keys"] != base_keys:
-            only_base = sorted(base_keys - item["_class_keys"])
-            only_item = sorted(item["_class_keys"] - base_keys)
-            mismatched.append(f"{item['job_id']}: thiếu {only_base}, thừa {only_item}")
-    if mismatched:
-        warnings.append(
-            warning("class_set_mismatch", "Tập per_class khác job đầu: " + "; ".join(mismatched))
-        )
-    for item in items:
-        item.pop("_class_keys", None)
-    return {"jobs": items, "delta": delta, "warnings": warnings}

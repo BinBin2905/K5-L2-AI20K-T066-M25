@@ -500,67 +500,9 @@ python script/install_torch.py --dry-run   # in kế hoạch
 
 ---
 
-## 11. Gợi ý thiết kế UI
+## 11. Tích hợp frontend
 
-### Màn hình cấu hình
-
-- **Model picker**: file `.pt`, hiển thị model type (YOLO/RTDETR) + `model.names` list
-- **Images**: folder/ZIP picker
-- **GT**: folder/file picker + dropdown `--ann-format`
-- **Classes** _(mới)_:
-  - Multi-select dropdown, **gợi ý từ `model.names`**
-  - Placeholder: `"Để trống = tất cả class"`
-  - Cảnh báo inline nếu class nhập không có trong `model.names`
-- **Thresholds**: slider `conf-threshold`, `eval-conf`, `iou-threshold`, `correction-iou`
-- **Device**: cuda/cpu radio
-- Nút **Run**
-
-### Màn hình tiến trình
-
-- Progress bar `processed / total`
-- Live counters (đọc `pipe.counters`): `processed`, `failed`, `missing_gt`
-- Live log filter theo level (`INFO`, `WARNING`, `ERROR`)
-- Nút **Cancel** → gọi `cancel_event.set()`
-
-### Màn hình kết quả
-
-**Header cards**:
-
-- mAP, mAP_50, mAP_75 (metric chính)
-- correction_rate (`correction.rate`)
-- latency (`latency.mean_ms`)
-- filtered_by_user (preds bị loại bởi `--classes`)
-
-**Panel class resolution** (từ `class_resolution.json`):
-
-- Mode: `all` / `selected`
-- Classes đánh giá: `target_class_names`
-- Classes thiếu (`missing_in_model`) — hiển thị cảnh báo
-
-**Bảng per-class** (`summary.per_class`):
-
-- Cột: class, num_gt, num_pred, tp, fp, fn, precision, recall, f1, AP
-- Highlight class có AP = null
-
-**Confusion matrix**: heatmap từ `summary.confusion_matrix`
-
-**Threshold sweep**: chart precision/recall/f1 vs conf, đánh dấu `best_f1_conf`
-
-**Detection counts**: tp/misclassified/mislocalized/fp/fn + precision/recall/f1
-
-**Correction ops**: pie chart class_fix/box_fix/delete/add
-
-**Links tải**: 4 JSON + log
-
-### Màn hình preview
-
-- Grid ảnh từ `<model>_preview_label/` (đã vẽ box prelabel)
-- Nếu có `--preview-with-prelabel`: grid ảnh side-by-side GT | Prelabel
-- Filter theo `status` từ `report.json.per_image`:
-  - `ok` (xanh), `failed` (đỏ), `missing_gt` (vàng)
-- Click ảnh → xem chi tiết per-image stats
-
----
+Xem [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md).
 
 ## 12. GT chuẩn hóa và tích hợp Preview
 
@@ -573,13 +515,18 @@ python script/install_torch.py --dry-run   # in kế hoạch
 
 Pipeline báo số ảnh đã xử lý và tổng số ảnh qua `progress_cb(done, total)`. `JobService` lưu ảnh chụp tiến độ theo nhịp hiện có, sau đó phát event `job:<job_id>` với trạng thái, % và ETA nếu đã đo được tốc độ. Trình duyệt có thể mở lại Benchmark và lấy trạng thái job từ API. Pipeline chạy CLI độc lập không mở luồng SSE.
 
-## 13. Kiểm thử và lịch sử
+## 13. Kiểm thử
 
-Chạy từ gốc repo với môi trường Python của dự án:
+Kịch bản, lệnh chạy, kết quả và lịch sử kiểm thử tập trung tại [TEST_PIPELINE.md](TEST_PIPELINE.md).
 
-```powershell
-python -m pytest -q --basetemp audit/tmp/pytest-pipeline script/test/test_metrics.py backend_api/test_upload_flow.py
-```
+## 14. Kế hoạch thiết kế lại pipeline
 
-- 2026-12-10: Chuẩn hóa đường dẫn tương đối cho `per_image.file`, cập nhật test confusion matrix theo `class_ids_used`, kiểm tra pipeline có và không có GT bằng model thật.
-- 2026-12-11: Kiểm tra GT ZIP COCO, DatasetNinja và YOLO có thư mục bọc. Kết quả gần nhất là 13 test đạt. Trên trình duyệt đã xác nhận preview trong Workspace và mở canvas chỉnh nhãn. Xem [bảng nghiệm thu](audit/CHANGES.md).
+1. **Cố định đối chứng.** Dùng cùng ảnh, GT, checksum checkpoint, device, phiên bản thư viện và ngưỡng. Lưu prediction, preview, mAP và correction trước refactor. Giữ tương thích CLI, `PipelineConfig`, `prepare()`, `run()` và các artifact tại mục 5–6.
+2. **Resolve lớp trước inference.** Sau chuẩn hóa GT, giữ nguyên ID theo dòng trong `classes.txt`. Ưu tiên mapping thủ công hợp lệ, tự khớp phần còn lại theo tên duy nhất sau strip/casefold. Báo lớp mơ hồ hoặc chưa ghép trong scope. Một model ID chỉ ánh xạ một GT ID. Tái dùng logic này khi backend preflight và khi CLI chạy độc lập.
+3. **Dùng chung mapping đầu ra.** Giữ cấu hình theo job. Lọc scope và đổi ID prediction một lần trước khi tách export với metrics. TXT, preview và metrics dùng tên/ID GT khi có GT. Xuất đủ `classes.txt` theo thứ tự gốc kể cả lớp ngoài scope. Giữ `eval_conf` riêng với ngưỡng xuất nhãn. Với job chỉ có ảnh, giữ ID model và xuất null cho chỉ số cần GT.
+4. **Giữ Ultralytics hiện có.** Tách chỗ load và dùng model đủ để worker tái sử dụng một model, đồng thời giữ pipeline CLI tự load. Theo dõi thời gian load, inference và tổng thời gian riêng. Dữ liệu mapping, progress, cancel và output thuộc từng job. Chạy đối chứng trước khi bật tái sử dụng.
+
+### Backlog
+
+- **Custom runner và ONNX Runtime**. Giữ đề xuất chuẩn hóa output inference thành box xyxy trên ảnh gốc, score và model class ID. Thử YOLO26x ONNX xuất từ cùng checkpoint PT và kiểm tra preprocess, decode, tọa độ, lớp, score và mAP trước khi thêm profile.
+- **Docker**. Giữ bản thử nghiệm trong [docker/yolo26x](docker/yolo26x/). Tiếp tục đóng gói và xác nhận cấu hình triển khai ở đợt sau.

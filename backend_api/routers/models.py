@@ -39,3 +39,13 @@ async def upload_model(
 @router.delete("/models/{name}", response_model=OkResponse)
 def delete_model(name: str, svc=Depends(get_services)) -> dict:
     return svc.models.delete(name)
+
+
+@router.get("/models/{name}/classes")
+def model_classes(name: str, svc=Depends(get_services)) -> dict[int, str]:
+    from ultralytics import RTDETR, YOLO
+    from backend_api.services.model_service import model_type
+
+    path = svc.models.resolve(name)
+    loader = RTDETR if model_type(name) == "rtdetr" else YOLO
+    return dict(loader(path).names)

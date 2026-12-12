@@ -1,3 +1,4 @@
+import { useQueries } from "@tanstack/react-query";
 import { labels } from "../content/labels";
 import { Tabs } from "../components/ui/Tabs";
 import { UploadForm } from "../components/ui/UploadForm";
@@ -6,7 +7,7 @@ import { SeriesResults } from "../components/SeriesResults";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  useUploads,
+  useUploads, useUploadDetail,
   useModels,
   useCreateJobs,
   useCancelJob,
@@ -31,7 +32,7 @@ import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { getJobLogs } from "../api/jobs";
 import { useToast } from "../components/ui/Toast";
 import type { JobCreateRequest, JobDetailResponse } from "../api/schema";
-import { ApiError } from "../api/client";
+import { ApiError, http } from "../api/client";
 import { PageGuide } from "../components/ui/PageGuide";
 import { WorkflowStepper } from "../components/ui/WorkflowStepper";
 import { HintText } from "../components/ui/HintText";
@@ -234,7 +235,7 @@ export default function BenchmarkPage() {
   const [imagesId, setImagesId] = useState("");
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [classes, setClasses] = useState<string[]>([]);
-  const [classMapJson, setClassMapJson] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [confThreshold, setConfThreshold] = useState(0.25);
   const [evalConf, setEvalConf] = useState(0.001);
   const [iouThreshold, setIouThreshold] = useState(0.7);
@@ -248,6 +249,47 @@ export default function BenchmarkPage() {
   const selectedImagesId = seriesId ? seriesDetail.data?.dataset.images_upload_id ?? "" : imagesId;
   const gtId = seriesId ? seriesDetail.data?.dataset.gt_upload_id ?? "" : linkedGtId;
 
+  const gt = useUploadDetail(gtId || null);
+  const catalog = selectedModels.map(name => models.data?.models.find(m => m.name === name));
+  const metadata = useQueries({ queries: selectedModels.map((name, i) => ({
+    queryKey: ["model-classes", name, catalog[i]?.sha256],
+    queryFn: () => http.get<Record<string, string>>(`/models/${encodeURIComponent(name)}/classes`),
+    enabled: Boolean(gtId && !catalog[i]?.classes),
+    staleTime: Infinity,
+    retry: false,
+  })) });
+  const scope = seriesId
+    ? (seriesDetail.data?.config as { classes?: string[] } | undefined)?.classes ?? []
+    : classes;
+  const rows = (gt.data?.classes ?? []).filter(name =>
+    !scope.length || scope.some(item => item.toLowerCase() === name.toLowerCase()));
+  const panels = selectedModels.map((model, i) => {
+    const key = JSON.stringify([seriesId, gtId, gt.data?.revision, model, catalog[i]?.sha256]);
+    const names = catalog[i]?.classes ?? metadata[i].data ?? {};
+    const json = drafts[key] ?? "{}";
+    let mapping: Record<string, number> = {};
+    let error = "";
+    try {
+      const parsed = JSON.parse(json);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error();
+      mapping = parsed;
+      const used = new Set<number>();
+      for (const [name, id] of Object.entries(mapping)) {
+        if (!gt.data?.classes?.includes(name) || !Number.isInteger(id) || !(id in names) || used.has(id)) throw Error();
+        used.add(id);
+      }
+    } catch { error = "Kiểm tra JSON, tên lớp GT và ID model. Mỗi ID chỉ được dùng một lần."; }
+    const resolved = rows.map(name => {
+      const matches = Object.entries(names).filter(([, label]) => label.trim().toLowerCase() === name.trim().toLowerCase());
+      const id = mapping[name] ?? (matches.length === 1 ? Number(matches[0][0]) : undefined);
+      return { name, id };
+    });
+    const ids = resolved.map(row => row.id);
+    if (!error && ids.some(id => id === undefined)) error = "Chọn lớp model cho các dòng còn trống.";
+    if (!error && new Set(ids).size !== ids.length) error = "Hai lớp GT đang dùng cùng một ID model.";
+    return { key, model, names, mapping, resolved, json, error };
+  });
+  const mappingReady = !gtId || (rows.length > 0 && panels.every(panel => !panel.error));
   const [params, setParams] = useSearchParams();
   const [lastGroup, setLastGroup] = useState(() => {
     try { return localStorage.getItem("benchmark:last-group"); }
@@ -311,31 +353,22 @@ export default function BenchmarkPage() {
       push("Chọn 1 hoặc 2 model", "error");
       return;
     }
-    let classMap: Record<string, number> | undefined;
-    if (classMapJson.trim()) {
-      try {
-        classMap = JSON.parse(classMapJson);
-      } catch {
-        push("class_map JSON không hợp lệ", "error");
-        return;
-      }
-    }
+    if (!mappingReady) return;
+    const specs = panels.map(({model, mapping}, i) => ({
+      model, slot: selectedModels.length === 1 && seriesId ? singleSlot : i === 0 ? "A" : "B",
+      class_map: gtId ? mapping : null,
+    }));
     try {
       const body: JobCreateRequest = seriesId
         ? {
             series_id: seriesId,
-            models: selectedModels.map((model, i) => ({
-              model,
-              slot: selectedModels.length === 1 ? singleSlot : i === 0 ? "A" : "B",
-              class_map: classMap ?? null,
-            })),
+            models: specs,
           }
         : {
-            models: selectedModels,
+            models: specs,
             images_upload_id: imagesId,
             gt_upload_id: gtId || null,
             classes: classes.length ? classes : null,
-            class_map: classMap ?? null,
             conf_threshold: confThreshold,
             eval_conf: evalConf,
             iou_threshold: iouThreshold,
@@ -482,21 +515,42 @@ export default function BenchmarkPage() {
                     <div className="form-label">
                       <MetricLabel k="classes" />
                     </div>
-                    <ClassChips classes={classes} onChange={setClasses} />
+                    {seriesId ? <p>{scope.join(", ") || "Tất cả lớp của series"}</p> : <ClassChips classes={classes} onChange={setClasses} />}
                   </div>
-                  <label className="block">
-                    <span className="form-label">
-                      <MetricLabel k="class_map" />
-                      <span className="font-normal text-muted">JSON · tuỳ chọn</span>
-                    </span>
-                    <textarea
-                      value={classMapJson}
-                      onChange={(e) => setClassMapJson(e.target.value)}
-                      placeholder='{"pedestrian": 0}'
-                      spellCheck={false}
-                      className="h-24 w-full resize-y field font-mono text-[12px]"
-                    />
-                  </label>
+                  {gtId && <section className="space-y-3" aria-label="Đối chiếu lớp">
+                    {gt.isLoading && <p>Đang đọc lớp GT…</p>}
+                    {gt.isError && <button onClick={() => gt.refetch()}>Thử tải lại lớp GT</button>}
+                    {gt.data && !rows.length && <p>Không có lớp GT trong phạm vi đã chọn.</p>}
+                    {panels.map((panel, i) => <fieldset key={panel.key} className="space-y-2">
+                      <legend className="font-semibold">Mapping · {panel.model}</legend>
+                      {metadata[i].isFetching && <p>Đang đọc lớp model…</p>}
+                      {metadata[i].isError && <button onClick={() => metadata[i].refetch()}>Thử tải lại lớp model</button>}
+                      {panel.resolved.map(({ name, id }) => <label key={name} className="grid grid-cols-2 items-center gap-2">
+                        <span>{gt.data?.classes?.indexOf(name)} · {name}</span>
+                        <select aria-label={`${panel.model}: ${name}`} className="field min-w-0" value={id ?? ""}
+                          onChange={e => {
+                            const next = { ...panel.mapping };
+                            if (e.target.value) next[name] = Number(e.target.value);
+                            else delete next[name];
+                            setDrafts(prev => ({ ...prev, [panel.key]: JSON.stringify(next) }));
+                          }}>
+                          <option value="">Chọn lớp model</option>
+                          {Object.entries(panel.names).map(([k,v]) => <option key={k} value={k}>{k} · {v}</option>)}
+                        </select>
+                      </label>)}
+                      {!seriesId && panel.resolved.some(row => row.id === undefined) && rows.length > 1 &&
+                        panel.resolved.filter(row => row.id === undefined).map(({ name }) =>
+                          <button type="button" key={name} className="block text-xs underline"
+                            onClick={() => setClasses(rows.filter(item => item !== name))}>
+                            Bỏ qua {name} cho cả benchmark
+                          </button>)}
+                      <details><summary>Nhập mapping bằng JSON</summary>
+                        <textarea className="field w-full font-mono" aria-label={`JSON · ${panel.model}`} value={panel.json}
+                          onChange={e => setDrafts({ ...drafts, [panel.key]: e.target.value })} />
+                      </details>
+                      {panel.error && <p role="status" className="text-xs text-warn">{panel.error}</p>}
+                    </fieldset>)}
+                  </section>}
                 </div>
 
                 {/* Cột phải: model + tham số */}
@@ -659,7 +713,7 @@ export default function BenchmarkPage() {
                   variant="primary"
                   onClick={run}
                   disabled={
-                    create.isPending || (!seriesId && !imagesId) || selectedModels.length < 1
+                    create.isPending || !mappingReady || (seriesId !== "" && !seriesDetail.data) || (!seriesId && !imagesId) || selectedModels.length < 1
                   }
                   className="min-w-[120px]"
                 >

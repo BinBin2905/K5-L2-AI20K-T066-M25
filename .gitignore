@@ -10,6 +10,8 @@
 script/test/*
 !script/test/test_metrics.py
 *test*
+# !/TEST_PIPELINE.md
+docker
 !backend_api/test_upload_flow.py
 !backend_api/test_logs.py
 !backend_api/test_events.py

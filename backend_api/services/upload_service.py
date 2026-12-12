@@ -15,7 +15,7 @@ from typing import BinaryIO, Callable, Optional
 from fastapi import UploadFile
 
 from backend_api.core import (
-    ApiError, Settings, check_id, now_iso, paginate, read_json,
+    ApiError, Settings, check_id, now_iso, read_json,
     safe_join, stream_to_disk, swap_dir, write_json,
 )
 from script.convert import convert_to_yolo
@@ -94,8 +94,9 @@ class UploadService:
     def list_files(self, upload_id: str, offset: int, limit: int) -> dict:
         self.get(upload_id)
         root = (self.uploads_root / upload_id).resolve()
+        files = self._iter_files(root)
         rows = []
-        for path in self._iter_files(root):
+        for path in files[offset : offset + limit]:
             rel = path.relative_to(root).as_posix()
             rows.append(
                 {
@@ -104,7 +105,7 @@ class UploadService:
                     "url": f"/uploads/{upload_id}/files/{rel}",
                 }
             )
-        return paginate(rows, offset, limit)
+        return {"total": len(files), "items": rows}
 
     def resolve_file(self, upload_id: str, rel_path: str) -> Path:
         self.get(upload_id)

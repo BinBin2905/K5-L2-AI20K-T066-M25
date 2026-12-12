@@ -38,7 +38,7 @@ class PreviewService:
             raise ApiError(409, "conflict", "Job chưa có thư mục prelabel")
         job_dir = self.settings.jobs_root / job_id
         names_path = job_dir / "class_names.json"
-        write_json(names_path, class_resolution["model_classes"])
+        write_json(names_path, class_resolution.get("output_classes", class_resolution["model_classes"]))
         out_dir = job_dir / "preview_compare"
         out_dir.mkdir(parents=True, exist_ok=True)
         script = self.settings.script_dir / "preview_gt.py"
