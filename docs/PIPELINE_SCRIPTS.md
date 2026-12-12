@@ -1,5 +1,8 @@
 # Pipeline Pre-label & Evaluation — Tổng hợp Scripts
 
+> [Runner 2D](RUNNERS.md) · Hướng dẫn cũ về lớp model áp dụng khi không có GT. Với GT, phạm vi, ID xuất và metrics theo classes.txt.
+
+
 ## 1. Kiến trúc project
 
 ```text
@@ -34,7 +37,7 @@ script/
 | `--class-map`          | Path  | None            | JSON `{classTitle: model_class_id}`. Override auto-map từ `model.names`                                             |
 | `--skip-missing-gt`    | flag  | **on**          | Ảnh không có GT → bỏ khỏi metric (vẫn prelabel)                                                                     |
 | `--include-missing-gt` | flag  | —               | Ngược lại: mọi prediction trên ảnh không GT = False Positive                                                        |
-| `--framework`          | enum  | `ultralytics`   | Chỉ `ultralytics` được implement                                                                                    |
+| `--framework`          | enum  | `ultralytics`   | ultralytics, onnx, torchvision, custom |
 | `--conf-threshold`     | float | 0.25            | Ngưỡng confidence giữ prediction                                                                                    |
 | `--iou-threshold`      | float | 0.7             | Ngưỡng IoU cho NMS                                                                                                  |
 | `--correction-iou`     | float | 0.5             | Ngưỡng IoU để prediction được coi là "khớp GT" (không cần sửa)                                                      |

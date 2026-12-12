@@ -1,61 +1,44 @@
 # Thiết kế Backend: PreLabel Eval API
 
+> [Runner 2D](RUNNERS.md) · Một worker tuần tự giữ tối đa một detector. Cache metadata lớp tách khỏi cache trọng số. Lỗi inference hủy cache trước job kế tiếp.
+
+
 ## 1. Mục tiêu
 
-REST API (FastAPI) cho phép: upload ảnh và ground truth (GT), chạy model phát hiện đối tượng (YOLO, RT-DETR) trên ảnh BDD100K, đo mAP / AP theo class / latency / correction rate, rồi so sánh nhiều model. Frontend (Streamlit) chạy riêng và gọi qua HTTP.
+REST API (FastAPI) cho phép: upload ảnh và ground truth (GT), chạy model phát hiện đối tượng (YOLO, RT-DETR) trên ảnh BDD100K, đo mAP / AP theo class / latency / correction rate, rồi so sánh nhiều model. Frontend (React/Vite) chạy riêng và gọi qua HTTP.
 
-## 2. Công nghệ
+## 2. Triển khai
 
-- Python 3.10+, FastAPI, uvicorn, python-multipart, pydantic. Không database, không Celery/Redis.
-- 1 GPU, 1 worker process: `uvicorn api.main:app --host 0.0.0.0 --port 8000` (không dùng `--reload` khi chạy thật).
-- Chạy được trên Windows và Linux. Bật CORS cho `localhost` (cổng 8501 và 3000).
+Chạy một backend và một sandbox cho mỗi workspace. [Compose](../compose.yaml) chỉ công bố frontend và backend trên loopback. Frontend gọi API công khai. Backend gọi sandbox qua `SANDBOX_URL` bằng httpx. Hai dịch vụ Python mount cùng dữ liệu. Xem [README](README.md) để chạy local hoặc Docker.
 
-## 3. Engine (module tách riêng, API chỉ gọi, không viết lại logic)
+## 3. Thực thi
 
-Engine nằm trong thư mục `script/`, do chủ dự án cung cấp. **Khi chưa có, hãy viết stub đúng interface dưới đây để dựng API trước**; khi có engine thật thì thay vào và đối chiếu lại tên trường.
+Backend giữ hàng đợi và ghi cấu hình vào `jobs/<id>/job.json`. Sandbox nhận ID, tự xác định đường dẫn trong workspace và dựng `PipelineConfig`. Worker chạy `PreLabelPipeline`, trả tiến độ và nhận yêu cầu hủy. Backend lưu trạng thái và phát SSE. Job bị gián đoạn khi backend khởi động lại được đánh dấu thất bại. Backend trả 503 nếu không kết nối được sandbox khi gọi đồng bộ.
 
-Interface (tên dự kiến, cần khớp với engine thật):
-
-- `config.py`: `PipelineConfig` chứa các tham số: model, thư mục ảnh đầu vào, output, đường dẫn GT, `ann_format`, `gt_geometry`, đường dẫn file class_map, `skip_missing_gt`, `framework`, `conf_threshold`, `iou_threshold`, `correction_iou`, `device`.
-- `pipeline.py`: `PreLabelPipeline(config).run(progress_cb=None, cancel_event=None)` trả về dict summary.
-  - `progress_cb(done:int, total:int)` được gọi sau mỗi ảnh.
-  - `cancel_event` là `threading.Event`. Khi bị set, pipeline dừng nhưng vẫn ghi báo cáo.
-- `preview_gt.py`: CLI tạo ảnh side-by-side GT vs Prelabel. Tham số: `--gt`, `--images`, `--output`, `--preview-with-prelabel`, `--prelabel`, `--class-names` (tùy chọn). Chỉ đọc GT dạng Supervisely.
-
-Output của một lần chạy nằm trong `workspace/jobs/<job_id>/` (`<stem>` là tên model bỏ đuôi `.pt`):
-
-- `<stem>_output/summary.json`: mAP, mAP_50, mAP_75, AP_per_class, latency_ms, correction_rate, total_time_sec, gt_stats
-- `<stem>_output/report.json`: gồm per_image
-- `<stem>_output/error_report.json`
-- `<stem>_prelabel/*.txt`: nhãn dự đoán
-- `<stem>_preview_label/`: ảnh preview
-- `<stem>_pipeline.log`
-
-Stub chỉ cần sinh các file trên với dữ liệu giả hợp lệ, gọi `progress_cb` và tôn trọng `cancel_event`.
-
-Import trong API: thêm `SCRIPT_DIR` vào `sys.path`, rồi `from config import PipelineConfig` và `from pipeline import PreLabelPipeline` ở đầu `job_service.py`.
+Sandbox ghi nhãn, preview, log và báo cáo trong thư mục job. Backend đọc báo cáo tại đây và hỗ trợ cả thư mục `<stem>_output` cũ. CLI dùng chung pipeline nhưng không tham gia hàng đợi. Chỉ dùng model tin cậy. Header nội bộ không thay thế xác thực.
 
 ## 4. Cấu trúc dự án
 
 ```
-api/
-  main.py            # tạo app, middleware, exception handlers, include_router, khởi tạo service
-  core.py            # Settings, check_id, ApiError, dependency
-  schemas.py         # pydantic models
-  logging_conf.py    # logging + middleware log request
-  routers/           # health.py, models.py, uploads.py, jobs.py, compare.py (chỉ nhận request, gọi service)
-  services/          # upload_service.py, job_service.py (có worker thread),
-                     # compare_service.py, preview_service.py (toàn bộ logic)
-script/              # engine: config.py, pipeline.py, preview_gt.py
-workspace/           # env WORKSPACE, mặc định ./workspace (tạo nếu chưa có)
-  models/            # file .pt đặt sẵn
-  uploads/<upload_id>/          # nội dung upload, file trực tiếp, giữ thư mục con
-  uploads_meta/<upload_id>.json # meta nằm NGOÀI thư mục upload
-  jobs/<job_id>/                # output engine + job.json
+backend_api/
+  main.py             # app, middleware, router
+  core.py             # settings, lỗi và đường dẫn
+  schemas/            # hợp đồng API
+  routers/            # endpoint công khai
+  services/           # job, model, upload, preview, compare, series
+    sandbox_client.py # HTTP nội bộ
+script/
+  worker_api.py       # adapter HTTP cho pipeline
+  main.py             # CLI
+workspace/
+  models/
+  uploads/
+  uploads_meta/
+  jobs/
+  series/
   api.log
 ```
 
-- `SCRIPT_DIR`: env, mặc định `<project_root>/script`.
 - Meta nằm ngoài thư mục upload để không lẫn file lạ vào thư mục GT (định dạng coco yêu cầu đúng 1 file `.json`).
 - Router chỉ nhận request, validate và gọi service. Service chứa toàn bộ logic và `raise ApiError(status, error, message, **extra)`. Một exception handler duy nhất chuyển `ApiError` thành JSON.
 - Tránh import vòng: `UploadService` nhận callback `jobs_using(upload_id) -> list[str]` do `JobService` cung cấp, khởi tạo trong `main.py`.
@@ -142,7 +125,7 @@ Thư mục `output` do server tự sinh (`workspace/jobs/<job_id>/`), client kh�
 | `GET /jobs/{id}/logs?tail=200`                                            | `{lines:[...]}` từ `<stem>_pipeline.log`                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `GET /jobs/{id}/images?kind=preview\|prelabel\|compare&offset=0&limit=50` | `{total, items:[{name,url}]}`. preview: ảnh trong `<stem>_preview_label/`; prelabel: `*.txt` trong `<stem>_prelabel/`; compare: ảnh trong `preview_compare/`. Mỗi `kind` chỉ trỏ đúng 1 thư mục để không trùng ảnh                                                                                                                                                                                                                                                   |
 | `GET /jobs/{id}/files/{path}`                                             | Tải file trong thư mục job (ảnh, txt, json, log); chặn traversal                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `POST /jobs/{id}/preview-compare`                                         | Body tùy chọn `class_names` (`{"0":"person",...}`, ghi ra `class_names.json` trong thư mục job). Chạy `preview_gt.py` bằng `subprocess` (`sys.executable`, timeout 600s) để tạo ảnh vào `jobs/<id>/preview_compare/`. Chỉ khi `ann_format` là `supervisely/datasetninja` và job có GT, ngược lại 400. Thư mục upload đã bị xóa: 409 `upload_missing`. Script lỗi: 500 `preview_failed` (message là 200 ký tự cuối của stderr). Trả danh sách ảnh như endpoint images |
+| `POST /jobs/{id}/preview-compare` | Backend lấy tên lớp từ kết quả và yêu cầu sandbox chạy preview_gt.py với GT. Timeout 600 giây. |
 
 ## 8. So sánh: `GET /compare?job_ids=a,b,...`
 
@@ -153,10 +136,8 @@ Thư mục `output` do server tự sinh (`workspace/jobs/<job_id>/`), client kh�
 ## 9. Khác
 
 - `GET /health` trả `{status, cuda_available, gpu_name, version}`.
-- `GET /models` trả `{models:[{name, size_mb, type:"rtdetr"|"yolo"}]}` (liệt kê `workspace/models/*.pt`, `type` suy ra từ tên file).
+- `GET /models` trả `{models:[{name, size_mb, type:"rtdetr"|"yolo"}]}` (liệt kê file .pt và .onnx trong `workspace/models`, `type` suy ra từ tên file).
 
-## 10. Việc cần xác nhận với chủ dự án
+## 10. Dữ liệu và khả năng tái lập
 
-1. Tên trường `PipelineConfig` và tên thư mục output ở mục 3 là dự kiến; đối chiếu khi có engine thật.
-2. Replace/xóa upload mà job `done` đã dùng vẫn được phép. Sau đó `preview-compare` của job đó trả 409 `upload_missing` và kết quả có thể không còn tái lập được.
-3. Upload từ phiên bản cũ (nếu có) không có meta nên không hiện trong `GET /uploads`; xóa sạch workspace là cách đơn giản nhất.
+Giữ lại model, bộ ảnh, GT và metadata của job cần tái lập. Preview cần các upload gốc. Khi nâng cấp, sao lưu workspace trước và kiểm tra danh sách upload cùng lịch sử job qua API. Xem [hợp đồng đang chạy](http://127.0.0.1:8000/docs) để đối chiếu schema.

@@ -1,5 +1,8 @@
 # Nghiệm thu Q1–Q6
 
+> [Runner 2D](../docs/RUNNERS.md) · Đã kiểm thử đối chiếu PT và ONNX, cache worker và giao thức Docker. Kết quả mới nằm trong [TEST_PIPELINE.md](../docs/TEST_PIPELINE.md).
+
+
 ## Phạm vi và tiêu chí
 
 Áp dụng prompt trên `backend_api.main:app`, React trong `frontend/` và script chuyển GT hiện có. Backend dùng một Uvicorn worker theo README. Kiểm thử ghi vào `audit/tmp/`. Kết quả phân biệt PASS (đã chạy), STATIC (đã đọc code) và BLOCKED (chưa có điều kiện hoặc quyền duyệt).

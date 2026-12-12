@@ -1,5 +1,8 @@
 # Hướng dẫn chạy & làm việc với Frontend (bản giao diện mới)
 
+> [Runner 2D](../docs/RUNNERS.md) · Chọn runner đúng cho từng checkpoint trong Benchmark, kiểm tra từng dòng GT và loại lớp không hỗ trợ khỏi phạm vi chung trước khi chạy.
+
+
 Tài liệu này dành cho mọi người trong nhóm khi pull nhánh giao diện mới về. Đọc phần **1–3** trước khi chạy; phần **4** tra cứu khi gặp lỗi.
 
 ---
@@ -25,14 +28,13 @@ npm install        # BẮT BUỘC chạy lại vì nhánh này thêm 2 gói font
 npm run dev        # mở http://127.0.0.1:3000
 ```
 
-Backend chạy riêng ở thư mục gốc dự án (xem `README.md`):
+Backend chạy riêng ở thư mục gốc dự án (xem [README.md](../docs/README.md)):
 
 ```bash
-uvicorn backend_api.main:app --host 0.0.0.0 --port 8000 --workers 1
+python -m backend_api
 ```
 
-Frontend gọi backend tại `http://127.0.0.1:8000`. Muốn đổi địa chỉ: tạo file `frontend/.env.local` với nội dung
-`VITE_API_URL=http://<ip-may-backend>:8000` rồi chạy lại `npm run dev`.
+Đặt `VITE_API_URL` và `FRONTEND_URL` trong `.env` tại gốc repo. Khởi động lại backend và Vite sau khi đổi. Lệnh `npm run gen:types` đọc cùng địa chỉ API khi chạy trong frontend/.
 
 ---
 

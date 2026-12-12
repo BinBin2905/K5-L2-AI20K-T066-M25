@@ -1,5 +1,8 @@
 # Q1 — Chẩn đoán upload
 
+> [Runner 2D](../docs/RUNNERS.md) · Upload thành công chỉ xác nhận file được lưu. Kiểm tra tiếp endpoint lớp với đúng framework để phát hiện sai định dạng và kiến trúc.
+
+
 Baseline chạy trước thay đổi bằng `python audit/upload_probe.py before`: Uvicorn localhost, một worker, asyncio debug, workspace `audit/tmp/before` và client HTTP ở tiến trình riêng. Poll đồng thời `/health` và `/jobs`.
 
 - PASS — Starlette 1.10.0 và python-multipart 0.0.34. `Request.form()` mặc định 1.000 file, 1.000 field, 1 MiB mỗi part văn bản. Request 2.000 file nhận HTTP 400 trước khi vào service (log `audit/tmp/before.log`).

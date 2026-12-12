@@ -1,5 +1,8 @@
 # Pipeline scripts v2 — M25
 
+> [Runner 2D](RUNNERS.md) · Khi có GT, --classes chọn tên hoặc ID GT. Không GT giữ lớp model. Xem mục 14 và kết quả đối chứng.
+
+
 Tài liệu hiện trạng pipeline pre-label/evaluation — dùng làm input cho thiết kế UI.
 
 ---
@@ -42,12 +45,12 @@ script/
 | `--gt`                 | Path  | None            | Folder GT (yolo/voc/supervisely) hoặc file COCO `.json`. Không có → mAP = null  |
 | `--ann-format`         | enum  | `yolo`          | `yolo` / `coco` / `voc` / `supervisely` / `datasetninja`                        |
 | `--gt-geometry`        | list  | `["rectangle"]` | Supervisely: geometry nào tính là GT (`rectangle`/`polygon`/`line`)             |
-| **`--classes`**        | list  | None            | **Class filter**. Không truyền = tất cả class model. Có = chỉ các class liệt kê |
+| **`--classes`**        | list  | None            | **Class filter**. Không truyền = mọi lớp GT hoặc model nếu thiếu GT. Có = chỉ các class liệt kê |
 | `--class-map`          | Path  | None            | JSON `{gt_name: model_id}` — override auto-map                                  |
 | `--categories`         | list  | None            | Thứ tự / danh sách class cho convert (thường dùng kèm `--classes`)              |
 | `--skip-missing-gt`    | flag  | **on**          | Ảnh không có file GT → bỏ khỏi metric                                           |
 | `--include-missing-gt` | flag  | —               | Ngược lại                                                                       |
-| `--framework`          | enum  | `ultralytics`   | Chỉ `ultralytics` được implement                                                |
+| `--framework`          | enum  | `ultralytics`   | ultralytics, onnx, torchvision, custom |
 | `--conf-threshold`     | float | 0.25            | Ngưỡng giữ prediction cho **prelabel + preview**                                |
 | `--eval-conf`          | float | 0.001           | Ngưỡng inference cho **mAP** (COCO standard)                                    |
 | `--iou-threshold`      | float | 0.7             | NMS IoU                                                                         |
@@ -82,21 +85,21 @@ prepare():
   2. Tạo 3 thư mục output (prelabel / preview_label / output)
   3. resolve_input() — giải nén ZIP nếu cần (chống zip-slip)
   4. find_images() — list ảnh
-  5. _load_model() — YOLO/RTDETR, fallback CPU
-  6. _resolve_target_classes() — đọc --classes → ghi class_resolution.json
+  5. _load_model() — chọn runner, cache và thiết bị
+  6. _resolve_target_classes() — chỉ dùng khi không có GT
   7. _load_or_convert_gt() — nếu ann_format != yolo → convert 1 lần vào <output>/gt_yolo/
   8. _scan_gt_classes() — quét GT thật, giao với target → valid_class_ids
 
 run(progress_cb=None, cancel_event=None):
   for each image:
-    ├─ infer(conf=eval_conf) → all_preds
+    ├─ infer(conf=eval_conf) → kiểm tra output → đổi model ID về GT ID nếu có GT
     ├─ lọc class ∈ target_class_ids + conf ≥ conf_threshold → prelabel + preview
     ├─ lọc class ∈ valid_class_ids → dùng cho metric
     ├─ load GT + lọc class ∈ target_class_ids
     ├─ nếu thiếu file GT → tăng missing_gt; bỏ qua khi gt_skip_missing=True
     ├─ match_image(preds_metric, target, correction_iou) → tp/mc/ml/fp/fn
     ├─ progress_cb(done, total) + log [PROGRESS]
-    └─ lỗi → counters.failed++, tiếp tục ảnh khác
+    └─ lỗi ảnh → tiếp tục, lỗi runner → dừng job
 
   tính toán cuối:
     ├─ compute_map (trên preds @ eval_conf, chỉ class valid)
@@ -112,11 +115,11 @@ run(progress_cb=None, cancel_event=None):
 
 | Input                                                    | Cách resolve                                                  |
 | -------------------------------------------------------- | ------------------------------------------------------------- |
-| Không `--classes`                                        | Toàn bộ `model.names` → `mode: "all"`                         |
-| `--classes car truck`                                    | Match case-insensitive với `model.names` → `mode: "selected"` |
+| Không `--classes`                                        | Toàn bộ lớp GT nếu có GT, còn lại dùng lớp model → `mode: "all"`                         |
+| `--classes car truck`                                    | Khớp tên GT hoặc tên model khi thiếu GT → `mode: "selected"` |
 | `--classes pedestrian` + `--class-map {"pedestrian": 0}` | Dùng map                                                      |
-| `--classes 2 7`                                          | Dùng ID model trực tiếp                                       |
-| Class khai báo không có trong model                      | Log `[WARNING]`, thêm vào `missing_in_model`                  |
+| `--classes 2 7`                                          | ID GT nếu có GT, còn lại là ID model                                       |
+| Class khai báo không có trong model                      | Có GT thì yêu cầu mapping hoặc loại khỏi scope                  |
 
 `valid_class_ids = class có GT thực tế ∩ target_class_ids` — metric chỉ tính trên tập này.
 
@@ -519,14 +522,14 @@ Pipeline báo số ảnh đã xử lý và tổng số ảnh qua `progress_cb(do
 
 Kịch bản, lệnh chạy, kết quả và lịch sử kiểm thử tập trung tại [TEST_PIPELINE.md](TEST_PIPELINE.md).
 
-## 14. Kế hoạch thiết kế lại pipeline
+## 14. Runner và backlog
 
-1. **Cố định đối chứng.** Dùng cùng ảnh, GT, checksum checkpoint, device, phiên bản thư viện và ngưỡng. Lưu prediction, preview, mAP và correction trước refactor. Giữ tương thích CLI, `PipelineConfig`, `prepare()`, `run()` và các artifact tại mục 5–6.
-2. **Resolve lớp trước inference.** Sau chuẩn hóa GT, giữ nguyên ID theo dòng trong `classes.txt`. Ưu tiên mapping thủ công hợp lệ, tự khớp phần còn lại theo tên duy nhất sau strip/casefold. Báo lớp mơ hồ hoặc chưa ghép trong scope. Một model ID chỉ ánh xạ một GT ID. Tái dùng logic này khi backend preflight và khi CLI chạy độc lập.
-3. **Dùng chung mapping đầu ra.** Giữ cấu hình theo job. Lọc scope và đổi ID prediction một lần trước khi tách export với metrics. TXT, preview và metrics dùng tên/ID GT khi có GT. Xuất đủ `classes.txt` theo thứ tự gốc kể cả lớp ngoài scope. Giữ `eval_conf` riêng với ngưỡng xuất nhãn. Với job chỉ có ảnh, giữ ID model và xuất null cho chỉ số cần GT.
-4. **Giữ Ultralytics hiện có.** Tách chỗ load và dùng model đủ để worker tái sử dụng một model, đồng thời giữ pipeline CLI tự load. Theo dõi thời gian load, inference và tổng thời gian riêng. Dữ liệu mapping, progress, cancel và output thuộc từng job. Chạy đối chứng trước khi bật tái sử dụng.
+- Đã triển khai Ultralytics, ONNX Runtime cho YOLO26 raw 640, Faster R-CNN Torchvision, custom TorchScript. Xem [hợp đồng và flow](RUNNERS.md).
+- Khi có GT, pipeline đọc classes.txt sau convert rồi gọi resolve_gt_mapping. Model ID được đổi về GT ID trước lọc ngưỡng, xuất nhãn, preview và metrics. Khi không có GT, pipeline gọi _resolve_target_classes theo model.
+- ONNX ưu tiên CUDAExecutionProvider, kiểm tra provider thực tế. Ghi fallback CPU trong summary nếu thiếu GPU.
+- Cache thuộc worker, một model tại một thời điểm. CLI load riêng. Thời gian load và trạng thái cache nằm trong summary. So sánh PT mặc định với PT padding vuông và ONNX tại [TEST_PIPELINE](TEST_PIPELINE.md).
+- Phạm vi tiếp theo cần đối chứng riêng gồm ONNX dynamic, end-to-end/NMS nhúng, model có kiến trúc mới. Không tự đổi checkpoint khi thiết bị không dùng được.
 
-### Backlog
+## Cập nhật workflow 12/12/2026
 
-- **Custom runner và ONNX Runtime**. Giữ đề xuất chuẩn hóa output inference thành box xyxy trên ảnh gốc, score và model class ID. Thử YOLO26x ONNX xuất từ cùng checkpoint PT và kiểm tra preprocess, decode, tọa độ, lớp, score và mAP trước khi thêm profile.
-- **Docker**. Giữ bản thử nghiệm trong [docker/yolo26x](docker/yolo26x/). Tiếp tục đóng gói và xác nhận cấu hình triển khai ở đợt sau.
+Giữ nguyên thứ tự lớp GT khi chuyển đổi. --classes chỉ giới hạn phạm vi. Điều kiện chạy là 0 ≤ eval_conf ≤ conf_threshold ≤ 1. exported_predictions đếm box xuất ở ngưỡng pre-label. Không có GT vẫn có số box và latency, không suy ra mAP. Sau warmup, đo thời gian thực quanh predict cho mọi runner. P95 dùng phần tử thứ ceil(0,95 × N) trong dãy tăng dần, đếm từ 1. Stage thiếu số đo trả null. Không so trực tiếp latency này với số cũ chỉ đo inference nội bộ.

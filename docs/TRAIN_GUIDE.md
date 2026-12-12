@@ -1,7 +1,10 @@
 # Hướng dẫn Script Train Models (`script/train.py`)
 
+> [Runner 2D](RUNNERS.md) · Train vẫn dùng Ultralytics. Để đánh giá best.pt chọn ultralytics. Với RT-DETR đặt tên chứa rtdetr. ONNX chỉ dùng sau export và đối chứng.
+
+
 ## 1. Mục đích
-[train.py](file:///c:/Users/Nitro/Documents/GitHub/K5-L2-AI20K-T066-M25/script/train.py) dùng để **fine-tune (huấn luyện lại)** các model Object Detection của Ultralytics (**RT-DETR** và **YOLO**) trên bộ dữ liệu riêng của dự án (như BDD100K hoặc nhãn đã chỉnh sửa từ Workspace). Sau khi train xong, file trọng số `best.pt` có thể đưa trực tiếp vào hệ thống Benchmark/Prelabel để đánh giá và so sánh với model gốc.
+[train.py](../script/train.py) dùng để **fine-tune (huấn luyện lại)** các model Object Detection của Ultralytics (**RT-DETR** và **YOLO**) trên bộ dữ liệu riêng của dự án (như BDD100K hoặc nhãn đã chỉnh sửa từ Workspace). Sau khi train xong, file trọng số `best.pt` có thể đưa trực tiếp vào hệ thống Benchmark/Prelabel để đánh giá và so sánh với model gốc.
 
 ## 2. Các thành phần chính trong `script/train.py`
 - `TrainConfig`: Dataclass lưu toàn bộ cấu hình huấn luyện (model, dữ liệu, hyperparameters, phần cứng, augmentation, output).
@@ -9,7 +12,7 @@
 - `load_model(model_path)`: Tự động chọn `ultralytics.RTDETR` nếu tên model chứa `rtdetr`, ngược lại dùng `ultralytics.YOLO`.
 - `prepare_yolo_dataset(cfg)`:
   - Nếu có `--data`: dùng thẳng file `data.yaml`.
-  - Nếu truyền `--images` + `--gt`: gọi `convert_to_yolo()` từ [convert.py](file:///c:/Users/Nitro/Documents/GitHub/K5-L2-AI20K-T066-M25/script/convert.py) để chuyển đổi nhãn (`supervisely`, `datasetninja`, `coco`, `voc`, `yolo`) sang YOLO `.txt`, chia tập `train`/`val` theo `--val-split`, và tự sinh file `data.yaml`.
+  - Nếu truyền `--images` + `--gt`: gọi `convert_to_yolo()` từ [convert.py](../script/convert.py) để chuyển đổi nhãn (`supervisely`, `datasetninja`, `coco`, `voc`, `yolo`) sang YOLO `.txt`, chia tập `train`/`val` theo `--val-split`, và tự sinh file `data.yaml`.
 - `build_train_kwargs(cfg, data_yaml, device)`: Gom tham số để truyền vào `model.train(...)`.
 - `run_training(cfg)`: Điều phối toàn bộ quá trình train và in ra đường dẫn `best.pt` / `last.pt`.
 

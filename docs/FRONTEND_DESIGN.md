@@ -1,5 +1,8 @@
 # Thiết kế Frontend PreLabel Eval
 
+> [Runner 2D](RUNNERS.md) · Đặt selector runner dưới danh sách model. Khóa truy vấn lớp và bản nháp mapping chứa runner để tránh dùng lại lớp khi đổi adapter.
+
+
 ## 1. Mục tiêu
 
 Giao diện để người dùng upload ảnh và ground truth (GT), chạy đánh giá model phát hiện đối tượng, theo dõi tiến độ, xem kết quả và so sánh nhiều model. Frontend chỉ gọi Backend qua HTTP; đặc tả API đầy đủ nằm trong `BACKEND_DESIGN.md`. Trong lúc Backend chưa xong, có thể mock response theo đặc tả đó.
