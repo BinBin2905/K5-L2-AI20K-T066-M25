@@ -1,5 +1,62 @@
 # Chạy detector 2D trong M25
 
+Người dùng website có thể [thử gửi ảnh bằng Bruno và Webhook.site](HUONG_DAN_SU_DUNG.md#custom-api). Người dùng nhập URL đã duyệt trên web. Quản trị viên quản lý danh sách URL, token và file .api ở máy chủ.
+
+## 1. Tải model
+
+1. [Khởi động M25](README.md). Trong **Thư viện → Ảnh và nhãn**, tải một bộ ảnh nhỏ. Bật **Kèm GT** và chọn hai ZIP tương ứng nếu cần đánh giá. Dùng cùng tên gốc và thư mục tương đối giữa ảnh và nhãn YOLO.
+2. Vào **Thư viện → Mô hình** hoặc **Benchmark → + Tải mô hình lên**. Tên hiển thị có thể bỏ trống. Chọn một file tin cậy rồi bấm **Tải lên**. Dùng tên như `yolo26n-v1.pt`, không có khoảng trắng. Giới hạn mặc định 1 GiB cho checkpoint, 32 MiB cho ZIP dự đoán. Gặp `model_exists` thì dùng bản đã có hoặc đổi tên file trên đĩa.
+3. Mở **Benchmark mới**, chọn bộ ảnh và đánh dấu model. Kiểm tra **Runner** theo bảng bên dưới. File .pt có thể thuộc ba kiến trúc. **Custom** dùng TorchScript, **external** gọi dịch vụ HTTP. File .api và .tar có luồng riêng.
+4. Chờ đọc lớp. Nếu có GT, ghép từng lớp cần đánh giá với ID tương ứng của model. Ví dụ GT 4 và model 0 cùng là person thì nhãn xuất dùng 4. Kiểm tra lớp bị bỏ qua trước khi chạy vì phạm vi áp dụng cho cả nhóm.
+5. Chạy một model trước. Đợi job hoàn tất rồi mở preview, kiểm tra khung, tên lớp và số ảnh. Nếu đã có GT, kiểm tra số GT trong báo cáo trước khi so sánh. Upload thành công chỉ xác nhận đã nhận file. Lỗi khi đọc lớp thường cần kiểm tra runner, định dạng và chính sách SHA của worker.
+
+## Chọn nguồn theo dữ liệu đang có
+
+| Bạn đã có | Cách đưa vào M25 | Kiểm tra trước khi chạy |
+|---|---|---|
+| Model lưu trên máy | Tải .pt hoặc .onnx | Đúng kiến trúc, chữ ký đầu ra, tên lớp và nguồn tin cậy |
+| Dự đoán lưu sẵn | ZIP theo một định dạng | Đủ file, đúng đường dẫn ảnh, có confidence |
+| Dịch vụ HTTP | Thêm URL đã duyệt ở Custom API | Worker gọi được health, classes và predict. Trình duyệt truy cập được chưa đủ |
+| Mẫu do manager cấp | Docker Images → Sẵn sàng → Mở Benchmark | Đúng digest, lớp và khóa người gửi. Mục managed là tên ảo, không tạo bằng tay |
+
+Với tên runner, **custom** luôn là TorchScript. Cả Custom API và mẫu Docker đã duyệt đều đi qua **external**. Giới hạn 8 model trong một lượt độc lập với số worker.
+
+## Đăng ký qua giao diện
+
+Đặt `M25_APPROVED_APIS` cho backend, ví dụ `M25_APPROVED_APIS="demo-local=http://127.0.0.1:19100 traffic-v1=https://model.example.org/v1"`. Thay bằng dịch vụ thực, phân tách bằng khoảng trắng, bỏ dấu / cuối URL. Tên gồm chữ ASCII, số, gạch ngang hay gạch dưới, bắt đầu bằng chữ hoặc số, tối đa 63 ký tự. Tiền tố managed- dành cho Docker. Chỉ duyệt dịch vụ tin cậy và không đặt token trong URL. Khởi động lại backend để nhận cấu hình. Compose truyền biến này vào backend, không dùng địa chỉ loopback của host cho worker trong container.
+
+**Thư viện → Custom API → Kiểm tra và thêm** gọi POST /models/connect-api với JSON gồm trường url. Máy chủ so khớp chính xác danh sách trên, kiểm tra dịch vụ qua worker rồi mới lưu file .api dùng chung. Danh sách rỗng chặn đăng ký mới, vẫn dùng được các file .api hiện có. Xóa URL khỏi danh sách không thu hồi file đã đăng ký. Khi cần thu hồi, dừng job liên quan và gỡ cấu hình .api tại máy chủ. Không đăng ký hai dịch vụ cùng tên.
+
+## 2. Thử API local
+
+Ví dụ chạy trực tiếp bằng Python trên Windows với workspace mặc định. Chỉ dùng ảnh thử. [Server mẫu](../examples/custom_model_api/server.py) trả khung cố định để kiểm tra đường truyền. Chuỗi demo dưới đây chỉ dùng trên loopback.
+
+**Terminal 1** tại gốc repo, giữ server mở.
+
+```powershell
+.\.venv\Scripts\python.exe -c "import uvicorn; from examples.custom_model_api.server import model_api; uvicorn.run(model_api('demo-local'), host='127.0.0.1', port=9100)"
+```
+
+**Terminal 2** tại gốc repo, kiểm tra token, tạo cấu hình mới và chạy worker thay cho worker cũ.
+
+```powershell
+$headers = @{Authorization='Bearer demo-local'}
+Invoke-RestMethod http://127.0.0.1:9100/health -Headers $headers
+Invoke-RestMethod http://127.0.0.1:9100/classes -Headers $headers
+New-Item -ItemType Directory -Force workspace/models | Out-Null
+New-Item -ItemType File workspace/models/demo-local.api -Value 'http://127.0.0.1:9100'
+$env:M25_API_TOKENS = '{"http://127.0.0.1:9100":"demo-local"}'
+.\.venv\Scripts\python.exe -X utf8 script/worker_api.py
+```
+
+Nếu file đã tồn tại, kiểm tra URL trước khi dùng lại. Nếu WORKSPACE đã đổi, tạo file trong thư mục models của workspace thực tế. Lệnh đặt token chỉ dành cho worker thử riêng, giữ lại các mục hiện có nếu đang dùng API khác.
+
+Mở backend và FE theo [bước 2–3](README.md). Tải lại **Benchmark**, chọn demo-local.api và lớp person. Đặt confidence 0.25, xác nhận gửi ảnh khi chạy. Với hai ảnh PNG 100 × 100 trắng và đen, ảnh trắng phải có một khung [10,20,90,80] điểm 0.99, ảnh đen không có khung. Nếu gặp 401, kiểm tra URL trong bảng token và khởi động lại worker. Nếu không đọc được lớp, kiểm tra cả hai GET từ môi trường worker.
+
+**Compose** dùng `M25_DATA/models` trên host (mặc định `workspace/models`). 127.0.0.1 trong sandbox trỏ tới chính container. Compose chuyển M25_API_TOKENS cho worker. Dùng URL HTTPS truy cập được từ sandbox. Xem [workflow chính](WORKFLOW.md).
+
+## 3. Chọn runner
+
 [Dynamic Container cho mẫu nội bộ](DYNAMIC_CONTAINER.md) dùng lại ExternalAPIRunner. Tên managed-{id}.api là mục ảo dành riêng cho mẫu đã duyệt. Worker xác minh lớp và digest khi kết nối. Chỉ số latency và FPS vẫn để trống như API bên ngoài.
 
 Cài môi trường theo [README](README.md). Chỉ dùng model tin cậy. Tên file chỉ giúp lọc định dạng. Chọn runner theo kiến trúc và hợp đồng đầu ra.
@@ -66,6 +123,34 @@ Xem [fixture](../script/test/test_runners.py) để thử giao thức. Với ki�
 
 **ONNX** dùng cùng checkpoint YOLO26x và giữ metadata Ultralytics. Runner letterbox 114, BGR sang RGB, chia 255, giải mã [1,4+C,8400] xywh + xác suất, NMS theo lớp và đưa box về ảnh gốc. Không hỗ trợ end2end=True hay NMS nhúng.
 
+
+### Thử custom trong một phút
+
+Từ gốc dự án, kích hoạt venv và chạy đoạn sau trong Python. Mẫu chỉ trả một khung cố định để kiểm tra giao thức. Dùng thư mục trống để tránh ghi đè ví dụ cũ.
+
+```python
+from pathlib import Path
+import torch
+from PIL import Image
+from audit.sandbox_smoke import Detector
+
+root = Path("workspace/custom-example")
+(root / "images").mkdir(parents=True, exist_ok=True)
+Image.new("RGB", (100, 100), "white").save(root / "images/sample.png")
+torch.jit.script(Detector().eval()).save(
+    str(root / "demo.pt"), _extra_files={"names.json": '["person"]'}
+)
+```
+
+Thoát Python rồi chạy trong terminal.
+
+```sh
+python script/main.py --framework custom --model workspace/custom-example/demo.pt --input workspace/custom-example/images --device cpu --output workspace/custom-example/out
+```
+
+File `workspace/custom-example/out/demo_prelabel/sample.txt` cần có một dòng `0 0.500000 0.500000 0.800000 0.600000`. Không có GT nên mAP trống.
+
+Để thử trên web, tải sample.png ở **Thư viện → Ảnh và nhãn**, tải demo.pt ở **Thư viện → Mô hình**. Mở **Benchmark**, chọn bộ ảnh, demo.pt, runner **custom** và CPU. Xem khung trong **Duyệt nhãn**. Khi dùng model thật, thay Detector bằng module đã bọc tiền xử lý, giải mã và NMS, sửa names.json theo thứ tự ID. Nếu chỉ có file Python hoặc model cần thư viện riêng, dùng dịch vụ external đã đăng ký hoặc nhập dự đoán ZIP.
 
 ## Chạy CLI
 

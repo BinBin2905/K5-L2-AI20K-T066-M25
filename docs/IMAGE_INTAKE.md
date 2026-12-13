@@ -1,5 +1,13 @@
 # Docker image do người dùng cung cấp · thiết kế đề xuất
 
+| Nguồn | Có thể làm hiện nay | Giới hạn |
+|---|---|---|
+| Mẫu nội bộ | Kiểm thử → duyệt digest → tạo runtime theo job → thu hồi | Chỉ mẫu đã ghim tại manager |
+| TAR tải lên | Kiểm tra cấu trúc → báo cáo → cách ly hoặc từ chối | Không load, chạy lệnh, duyệt thực thi hoặc đưa vào Benchmark |
+| Image riêng đã cung cấp dịch vụ HTTP | Kiểm tra hợp đồng và [đăng ký Custom API](RUNNERS.md) | Máy chủ của người cung cấp vận hành model và phải được phép nhận ảnh |
+
+Để tự chạy thử, dùng [quy trình Windows, kiểm tra TAR và duyệt mẫu](DYNAMIC_CONTAINER.md). Không dùng các bước đề xuất bên dưới làm hướng dẫn vận hành.
+
 [Runtime hiện tại](DYNAMIC_CONTAINER.md) chạy được mẫu nội bộ bằng Python hoặc Docker với ID do người vận hành ghim. Người dùng chỉ gửi được TAR vào vùng cách ly. Các bước kiểm duyệt và chạy image bên ngoài dưới đây là thiết kế cho tương lai.
 
 ## Từ upload đến duyệt
