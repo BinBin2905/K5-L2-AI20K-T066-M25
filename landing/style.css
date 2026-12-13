@@ -36,3 +36,12 @@ h1,h2{line-height:1.13;letter-spacing:-.06em;margin:24px 0}h1{font-size:min(5.04
 .story{padding:70px 0;display:grid;grid-template-columns:1fr 1fr;gap:6%;align-items:center;border-bottom:1px solid var(--line)}
 .story h2{font-size:clamp(28px,3vw,47px);margin-bottom:0}
 @media(max-width:850px){.story{display:block;padding:48px 0}}
+
+#review{margin-top:6px;font-size:14px;padding:12px 0 0;border:0;color:white}
+#review summary,#review p{color:white}
+#review p{font-size:14px;margin:10px 0}
+#choices{display:flex;gap:8px;flex-wrap:wrap}
+#choices button{background:#c3fb70;color:#10382f;border-radius:6px;padding:7px 10px}
+#choices [aria-pressed=false]{background:#eef1ed;text-decoration:line-through}
+#restore{margin-top:14px;text-decoration:underline}
+#restore:disabled{opacity:.55;cursor:default}

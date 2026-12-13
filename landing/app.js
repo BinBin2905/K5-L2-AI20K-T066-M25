@@ -1,12 +1,31 @@
 const launch=document.querySelector('.launch')
 if(window.M25_FRONTEND) launch.href=new URL('/benchmark',window.M25_FRONTEND).href
-else launch.onclick=()=>{document.getElementById('start').open=true}
+else {
+ launch.textContent='Duyệt ảnh mẫu'
+ launch.href='#review'
+ launch.onclick=()=>{$('review').open=true}
+}
 const $=id=>document.getElementById(id)
 const ids=[31,16,7], classes={person:0,bicycle:1,car:2,motorcycle:3,bus:5,truck:7,'traffic light':9}
+const excluded=new Set()
 let current=31, visible=true, rows=[]
 function draw(animate=false){
  const limit=$('threshold').value/100
- rows=predictions[current].filter(r=>r[1]>=limit)
+ const candidates=predictions[current].filter(r=>r[1]>=limit)
+ rows=candidates.filter(row=>!excluded.has(row))
+ $('choices').replaceChildren(...candidates.map((row,index)=>{
+   const b=document.createElement('button')
+   b.textContent=(index+1)+' · '+row[0]+' '+Math.round(row[1]*100)+'%'
+   b.setAttribute('aria-pressed',String(!excluded.has(row)))
+   b.onclick=()=>{
+     if(excluded.has(row))excluded.delete(row)
+     else excluded.add(row)
+     draw()
+     $('choices').children[index].focus({preventScroll:true})
+   }
+   return b
+ }))
+ $('restore').disabled=!predictions[current].some(row=>excluded.has(row))
  $('score').textContent=limit.toFixed(2).replace('.',',')
  $('count').textContent=rows.length+' khung'
  $('toggle').textContent=visible?'Ẩn nhãn':'Hiện nhãn'
@@ -41,6 +60,10 @@ $('download').onclick=()=>{
  a.download='m25-'+current+'.txt'
  a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('restore').onclick=()=>{
+ for(const row of predictions[current])excluded.delete(row)
+ draw()
 }
 choose(31)
 const steps=[

@@ -17,7 +17,10 @@
 <div class="scene"><img id="photo" width="1280" height="720" alt="Đường phố với các phương tiện giao thông"><div id="boxes"></div></div>
 <div class="panel"><div class="row"><label for="threshold">Ngưỡng tin cậy <output id="score"></output></label><span id="count" aria-live="polite"></span></div>
 <input id="threshold" type="range" min="25" max="97" value="85">
-<div class="row"><div id="thumbs"></div><button id="download">Tải nhãn YOLO ↓</button></div></div></div>
+<div class="row"><div id="thumbs"></div><button id="download">Tải nhãn YOLO ↓</button></div>
+<details id="review"><summary>Duyệt từng khung</summary>
+<p>Chọn khung để loại khỏi tệp YOLO. Mỗi ảnh giữ lựa chọn đến khi tải lại trang.</p>
+<div id="choices"></div><button id="restore">Khôi phục nhãn ảnh này</button></details></div></div>
 </section>
 <section id="solution" aria-labelledby="solution-title"><div class="wrap">
 <div class="eyebrow"><i></i> Bài toán &amp; giải pháp</div>
