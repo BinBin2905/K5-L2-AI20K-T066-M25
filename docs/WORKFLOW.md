@@ -21,7 +21,7 @@ flowchart LR
   M --> Q[(Kho cách ly TAR)]
 ```
 
-Đường liền là luồng thông thường. Đường đứt là mô phỏng tùy chọn. Landing ở 4100 dùng dữ liệu tính sẵn và dẫn sang ứng dụng. CLI có thể chạy trực tiếp, bỏ qua hàng đợi của API.
+Đường liền là luồng thông thường. Đường đứt là [runtime tùy chọn](DYNAMIC_CONTAINER.md). Manager phục vụ mẫu bằng Python hoặc chuyển ảnh sang container Docker qua stdin và nhận JSON từ stdout. Landing ở 4100 dùng dữ liệu tính sẵn và dẫn sang ứng dụng. CLI có thể chạy trực tiếp, bỏ qua hàng đợi của API.
 
 1. Người dùng tải ảnh, GT tùy chọn và model. Backend lưu metadata. Worker chuẩn hóa GT.
 2. Backend kiểm tra phiên bản, phạm vi và mapping. Một lần bấm Chạy tạo một nhóm gồm một hoặc hai job, mỗi job ứng với một model.

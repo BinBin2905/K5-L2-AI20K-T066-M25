@@ -1,6 +1,6 @@
 # Kiểm thử M25 · 13/12/2026
 
-Phạm vi là working tree trên Windows, Python 3.13, Chrome headless, worker và API local. Dữ liệu tổng hợp nằm trong thư mục tạm. Mỗi bài HTTP dùng cổng và workspace riêng. Không chạy Docker.
+Phạm vi là working tree trên Windows, Python 3.13, Chrome headless, worker và API local. Dữ liệu tổng hợp nằm trong thư mục tạm. Mỗi bài HTTP dùng cổng và workspace riêng. Các lượt Compose CPU và Docker mẫu chạy riêng, kết quả ở dưới.
 
 ## Cách chạy lại
 
@@ -24,7 +24,7 @@ Bài cuối cần Chrome và Python Playwright trong môi trường kiểm thử
 
 | Phạm vi | Kịch bản và bằng chứng | Kết quả |
 |---|---|---|
-| Python | script/test, backend_api và image_manager. Metrics, mapping, cache, định dạng, upload, giới hạn quyền, vòng đời | 80 đạt với CHECK_CUDA=1 |
+| Python | script/test, backend_api và image_manager. Metrics, mapping, cache, định dạng, upload, giới hạn quyền, vòng đời | 83 đạt với CHECK_CUDA=1 |
 | React | 5 file Vitest. Định dạng, YOLO, trạng thái, glossary và robot | 17 đạt. Lint, TypeScript và build thành công |
 | CLI | main.py với ZIP dự đoán một ảnh, có và thiếu GT | mAP 1,0 và null theo thứ tự |
 | Worker | TorchScript CPU hai lượt cùng checkpoint, preview, hủy khi predict | Cache miss rồi hit. Hủy sau 63/250 ảnh ở lần đo này |
@@ -35,6 +35,17 @@ Bài cuối cần Chrome và Python Playwright trong môi trường kiểm thử
 | Browser mở rộng | Tải ảnh và ZIP model riêng, chuyển preview, đổi sáng/tối và 4 vị trí điều hướng, hướng dẫn, mở cài đặt, so hai job, mở 6 nhóm số liệu có dữ liệu, tải CSV Series, tìm log theo ID | Đạt. Tạo thêm Series và job so sánh bằng API |
 | Bố cục | /, /library và 3 tab, /benchmark, /workspace, /reports, /logs ở 1366×844 và 390×844. Thao tác ở 1280×880 | Không thấy trang trắng hay lỗi JS chưa xử lý. Trường chọn file ẩn nằm ngoài phép đo hiển thị |
 | Landing | Ba ảnh, ẩn/hiện, ngưỡng, tải TXT, bốn bước, guide | Đạt. Kiểm tra chiều rộng ví dụ tại 320, 390, 768 và 1366 px |
+
+## Kiểm chứng bổ sung ngày 13/12
+
+- **Hồi quy**. Chạy lại pytest với CHECK_CUDA=1, 83 đạt. Ba test mới kiểm tra chặn tag thay đổi, thu hồi phê duyệt khi đổi ID và chỉ dọn đúng tên cùng nhãn lease. Vitest 17/17, lint và build thành công. Chrome qua ba nhóm upload và worker offline, duyệt mẫu đến thu hồi, sửa từng ảnh và thử lại tải TXT.
+- **Compose CPU**. Build lại [ba dịch vụ](README.md) với thư mục sạch. Sandbox và backend báo healthy, FE trả 200, health báo ok và cuda_available=false. Chạy `python audit/sandbox_smoke.py --port 13832`. Job 46baababd0c7 chưa dùng cache, 00c03c88e389 dùng cache, cả hai mAP 1 trên ảnh tổng hợp. Có sample_compare.png. Hủy 2df8a8547c96 sau 16/250 ảnh. Đã dừng stack thử.
+- **Docker mẫu**. [Lệnh tái hiện](DYNAMIC_CONTAINER.md). Image ID `sha256:1f17306faf9c2079af33d9266e258e1544a6bade6a2794ea35133584b0730968` thuộc lần build đã kiểm tra. Inspect container f6dea5d05da5 cho thấy user 65532:65532, mạng none, rootfs chỉ đọc, bỏ ALL capabilities, không mount, 1 CPU, 256 MiB và 64 PID. Smoke TorchScript và Docker qua duyệt, mAP 1 trên dữ liệu giả, preview, so sánh, hủy, thu hồi và kiểm tra khóa trong job.
+- **Demo web**. Kiểm tra trên bản đóng gói ở 1440 và 390 px. Loại một khung, tệp YOLO từ 15 còn 14 dòng, khôi phục về 15. Truy cập ẩn danh trang công khai, intro.mp4, thumbnail.png và M25.pptx nhận HTTP 200.
+- **[Bản quay](demo/README.md)**. CLI xử lý 3 ảnh, 0 lỗi, xuất 38 khung. Hai ZIP lọc từ cùng bộ dự đoán ở 0,25 và 0,70 cho mAP 0,433 và 0,3732 (8082f4d6218b và 4d9aed0602ed). Ảnh street-31 còn 14 dòng sau khi loại một khung. Đây là minh họa tác động lọc trước, không phải hai model khác nhau. Job Docker ebcade325620 hoàn tất và thu hồi, mAP 0 trên ảnh đường phố vì mẫu trả khung cố định.
+- **Nhật ký khi quay**. Kịch bản đầu tìm sai tên có đuôi ZIP. Kịch bản sau chưa giới hạn lớp person cho mẫu một lớp. Đã sửa hai bước và quay lại. Chrome tự hỏi favicon.ico khi mở JSON trực tiếp và nhận 404, hai endpoint health và runners đều trả 200.
+
+Bằng chứng local trong workspace gồm final-py.log, final-test.log, final-lint.log, final-build.log, final-ui.log, compose-final.log, final-compose-smoke.log, test-docker.log, runtime-proof.log, publish-check.log, film/first.log và film.log. Các log có thể chứa đường dẫn máy và không đưa vào Git.
 
 ## Lỗi đã sửa và cách kiểm tra
 
@@ -53,7 +64,7 @@ Hai lỗi console 503 và 500 trong bài Chrome được chủ động tạo đ�
 ## Giới hạn
 
 - Có cảnh báo Starlette về httpx. Vite cảnh báo phần biểu đồ dùng chung 596,14 kB. Sau tách trang và thu hẹp import ECharts, JS đầu vào giảm từ 1.914,28 xuống 364,46 kB trước gzip. Đây là kích thước file, chưa đo thời gian tải trên mạng thật.
-- Chưa kiểm thử mọi tổ hợp thiết bị, model, định dạng và trình duyệt. Chưa kiểm chứng kéo giãn khung bằng cảm ứng, mất mạng dài, tải đồng thời lớn, train lại, triển khai production, Docker hay VM. Bộ pytest hiện không bao gồm be/ cũ.
+- Chưa kiểm thử mọi tổ hợp thiết bị, model, định dạng và trình duyệt. Chưa kiểm chứng kéo giãn khung bằng cảm ứng, mất mạng dài, tải đồng thời lớn, train lại, triển khai production, Compose GPU hay VM. Bộ pytest hiện không bao gồm be/ cũ.
 - mAP 1 trên dữ liệu giả chỉ chứng minh đường xử lý nhận đúng đáp án đã dựng.
 
 ## Dữ liệu lịch sử

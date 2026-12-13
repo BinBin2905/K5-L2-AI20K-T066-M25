@@ -2,7 +2,9 @@
 
 M25 tạo khung gợi ý trên ảnh, giúp người duyệt sửa nhãn và so sánh mô hình phát hiện đối tượng. Nếu có nhãn chuẩn (GT), bạn còn xem được số khung đúng, bỏ sót và số thao tác sửa ước tính.
 
-**Muốn xem trước?** Chạy `python landing/serve_landing.py` sau khi cài môi trường. Mở [trang trải nghiệm](http://127.0.0.1:4100/), thử đổi ngưỡng và tải nhãn. Ba ảnh này dùng dự đoán có sẵn. [Hướng dẫn minh họa](../landing/M25.pdf).
+**[Thử ngay trên web](https://m25-studio-ai20k.caringflare16.chatgpt.site/)** · [Video 9 phần](demo/README.md) · [Lịch sử](HISTORY.md)
+
+**Muốn xem trước trên máy?** Chạy `python landing/serve_landing.py` sau khi cài môi trường. Mở [trang trải nghiệm](http://127.0.0.1:4100/), thử đổi ngưỡng và tải nhãn. Ba ảnh này dùng dự đoán có sẵn. [Hướng dẫn minh họa](../landing/M25.pdf).
 
 ## Chạy ứng dụng trên Windows
 
@@ -25,6 +27,20 @@ Mỗi lần dùng, mở **ba terminal** tại gốc dự án. Chạy lần lư�
 
 **Gặp 503 với sandbox_unavailable?** Kiểm tra bước 1 trước. Nếu worker trả 200, kiểm tra SANDBOX_URL trong môi trường của API. Khi đổi .env hãy khởi động lại dịch vụ. Image Manager chỉ cần khi [thử Docker Images](DYNAMIC_CONTAINER.md).
 
+## Chạy ba dịch vụ bằng Compose trên CPU
+
+Nếu đã có Docker, dùng một terminal tại thư mục gốc. Ví dụ này chọn cổng riêng để tránh trùng phiên local. Dùng một thư mục dữ liệu riêng và trống khi thử lần đầu.
+
+```powershell
+$env:M25_WEB_PORT = "13831"
+$env:M25_API_PORT = "13832"
+$env:M25_DATA = "./workspace/compose-demo"
+docker compose -p m25-demo up -d --build --wait
+docker compose -p m25-demo ps
+```
+
+Mở [ứng dụng](http://127.0.0.1:13831/) và [health](http://127.0.0.1:13832/health). Dừng bằng `docker compose -p m25-demo down` ở cùng terminal. Dữ liệu vẫn nằm trong thư mục trên. Đây là ba dịch vụ cố định. Để thử mẫu Docker theo từng job, dùng [hướng dẫn riêng](DYNAMIC_CONTAINER.md).
+
 ## Thử một lượt
 
 1. **Thư viện → Ảnh và nhãn.** Chọn ảnh và bấm Tải lên. Có GT thì bật Kèm GT, chọn ZIP ảnh và ZIP GT. Ví dụ ảnh `a.jpg` đi với `a.txt` và `classes.txt` liệt kê tên lớp từ ID 0. Giữ bản gốc vì GT được chuẩn hóa.
@@ -39,6 +55,6 @@ Thiếu GT thì chỉ đánh giá được kết quả trực quan và tốc đ�
 
 - [Sơ đồ hệ thống và từng module](WORKFLOW.md) · [Prompt bàn giao](AGENT.md) · [Lịch sử quyết định](M25_CHAT_MEMORY.md)
 - [CLI và runner](RUNNERS.md) · [API và cấu hình](BACKEND.md) · [Giao diện](FRONTEND.md)
-- [Kiểm thử và giới hạn](TEST_PIPELINE.md) · [Mô phỏng runtime](DYNAMIC_CONTAINER.md) · [Thiết kế cho image thật](IMAGE_INTAKE.md)
+- [Kiểm thử và giới hạn](TEST_PIPELINE.md) · [Runtime mẫu](DYNAMIC_CONTAINER.md) · [Thiết kế cho TAR ngoài](IMAGE_INTAKE.md)
 
 Chỉ dùng trong môi trường tin cậy. Các API thông thường chưa có cơ chế phân quyền từng người dùng. Không đưa khóa, dữ liệu riêng hay checkpoint không rõ nguồn vào bản demo.

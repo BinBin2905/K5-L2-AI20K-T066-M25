@@ -30,7 +30,7 @@ Với GT, thêm gt_upload_id. Mapping nằm trong models[].class_map, khóa là 
 
 - **400/422** kiểm tra dữ liệu, loại tệp, lớp, ngưỡng và tham số. Trường rounds dùng các số cách nhau bằng dấu phẩy.
 - **409** kiểm tra job còn chạy, liên kết, phiên bản, dữ liệu hoặc ngưỡng khác nhau. So sánh job cần cùng ID và hash ảnh/GT, phạm vi lớp, chính sách thiếu GT và bốn ngưỡng. Khi so tốc độ hãy tự kiểm tra thiết bị thực tế.
-- **503** đọc trường error. Với sandbox_unavailable, gọi trực tiếp cổng 9000. Với manager_unavailable, kiểm tra dịch vụ 9010 và cấu hình mô phỏng.
+- **503** đọc trường error. Với sandbox_unavailable, gọi trực tiếp cổng 9000. Với manager_unavailable, kiểm tra dịch vụ 9010 và cấu hình [Image Manager](DYNAMIC_CONTAINER.md).
 - Nếu job failed, lấy ID, đọc log và error_report.json. Sau restart, kiểm tra job bị gián đoạn trước khi tạo lại. Không coi tiến độ 100% là bằng chứng đã tổng hợp xong.
 
 ## Cấu hình

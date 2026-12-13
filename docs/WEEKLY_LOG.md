@@ -19,6 +19,7 @@ Tổng hợp theo ngày trong Git của nhánh phoebin-fullstack và kết quả
 | 11/12 | Cập nhật giao diện, 10 theme và logic đánh giá | 7042e26, 4e217aa |
 | 12/12 | Bổ sung script train và định dạng tải model | acd404f, a8f96e7 |
 | 13/12 | Tách worker, hỗ trợ nhiều nguồn dự đoán, đổi Dashboard và tổ chức docs | 2cd351d, 6b7a4a4, 2987a39, b2d12d5 |
-| 13/12 | Mô phỏng runtime theo job, sửa lỗi UI, kiểm thử liên dịch vụ và chuẩn bị demo | [Báo cáo local](TEST_PIPELINE.md), chưa commit tại lúc viết |
+| 13/12 | Mô phỏng runtime theo job, sửa lỗi UI, kiểm thử liên dịch vụ và chuẩn bị demo | f9b3cdc, ec14cf1, db8ac95 |
+| 13/12 | Xác minh Compose CPU, chạy mẫu Docker theo job, đưa demo tương tác lên web và quay hướng dẫn | [Kiểm thử](TEST_PIPELINE.md) · [Demo](demo/README.md) |
 
 **Việc tiếp theo đề xuất** là đo thời gian duyệt nhãn thật, kiểm tra các cấu hình model trên dữ liệu độc lập và đánh giá điều kiện cách ly trước khi cân nhắc chạy image bên ngoài.

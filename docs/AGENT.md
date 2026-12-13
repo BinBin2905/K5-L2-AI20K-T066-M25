@@ -9,9 +9,9 @@
 ## Bản đồ đọc code
 
 1. React ở frontend/src/App.tsx → pages → hooks → api. Xem api/client.ts, api/schema.d.ts và api/events.ts nếu lỗi khi đổi API. UI có sáu trang. Landing là site riêng.
-2. FastAPI ở backend_api/main.py → routers → schemas và services. core.py quản lý WORKSPACE. Đường chạy chính dùng backend_api. Thư mục be/ là code cũ có entrypoint và test riêng, chưa xác minh bên nào còn dùng.
+2. FastAPI ở backend_api/main.py → routers → schemas và services. core.py quản lý WORKSPACE. Đường chạy chính dùng backend_api. Thư mục be/ là code cũ có entrypoint và test riêng, còn trong cấu hình VS Code. Không sửa nếu chưa có yêu cầu riêng.
 3. Luồng chạy đi qua job_service.py → sandbox_client.py → script/worker_api.py → pipeline.py → runners.py hoặc prediction_sources.py → metrics.py. CLI vào qua script/main.py. Khi thêm runner, đối chiếu Framework trong backend_api/schemas/jobs.py, GET /runners, model_service, lựa chọn FE và test hợp đồng.
-4. Docker Images đi qua routers/images.py và services/image_manager_client.py tới image_manager/main.py. validation.py kiểm tra tĩnh. runtime.py chỉ mở server Python của examples/custom_model_api. TAR không được thực thi.
+4. Docker Images đi qua routers/images.py và services/image_manager_client.py tới image_manager/main.py. validation.py kiểm tra tĩnh. runtime.py chạy mẫu examples/custom_model_api bằng Python hoặc Docker theo M25_FIXTURE_IMAGE của manager. TAR không được thực thi.
 
 ## Các bất biến cần giữ
 
@@ -21,4 +21,4 @@
 - Khi sửa Workspace, kiểm tra chuyển qua lại hai ảnh, Reject, Accept, file rỗng, lỗi 500, thử lại và nội dung TXT. Bản sửa không được ghi đè dự đoán gốc.
 - Khi sửa API, so schema OpenAPI với alias FE. Khi sửa runtime, kiểm tra hủy, thu hồi và không lộ khóa.
 
-[Khởi động](README.md) · [Sơ đồ](WORKFLOW.md) · [Lịch sử quyết định](M25_CHAT_MEMORY.md) · [Cách kiểm thử](TEST_PIPELINE.md)
+[Khởi động](README.md) · [Sơ đồ](WORKFLOW.md) · [Lịch sử dự án](HISTORY.md) · [Cách kiểm thử](TEST_PIPELINE.md)

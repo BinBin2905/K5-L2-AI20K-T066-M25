@@ -1,6 +1,6 @@
 # Chạy detector 2D trong M25
 
-[Mô phỏng Dynamic Container](DYNAMIC_CONTAINER.md) dùng lại ExternalAPIRunner. Tên managed-{id}.api là mục ảo dành riêng cho mẫu đã duyệt. Worker xác minh lớp và digest khi kết nối. Chỉ số latency và FPS vẫn để trống như API bên ngoài.
+[Dynamic Container cho mẫu nội bộ](DYNAMIC_CONTAINER.md) dùng lại ExternalAPIRunner. Tên managed-{id}.api là mục ảo dành riêng cho mẫu đã duyệt. Worker xác minh lớp và digest khi kết nối. Chỉ số latency và FPS vẫn để trống như API bên ngoài.
 
 Cài môi trường theo [README](README.md). Chỉ dùng model tin cậy. Tên file chỉ giúp lọc định dạng. Chọn runner theo kiến trúc và hợp đồng đầu ra.
 

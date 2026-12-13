@@ -1,27 +1,34 @@
-# Hồ sơ Demo Day · AI20K Build Phase
+# M25 Studio · Hồ sơ Demo Day
 
-Hạn theo thông báo đã cung cấp là **23 giờ ngày 13/12/2026**. Đây là checklist chuẩn bị local. Chưa gửi hồ sơ.
+**M25 Studio** giúp nhóm gán nhãn ảnh giao thông tạo nhãn nháp, so sánh hai nguồn dự đoán cùng điều kiện, tìm khung sai và xuất nhãn YOLO. Nếu có GT, nhóm xem được số đối tượng bỏ sót và lượng thao tác sửa ước tính.
 
-## Nội dung có thể điền
+Hạn theo thông báo là 23 giờ ngày 13/12/2026, giờ Việt Nam. Đây là bộ tài liệu để nộp. Chưa gửi biểu mẫu cho ban tổ chức.
 
-**Tên dự án**  M25 Studio
+| Hạng mục | Liên kết và phạm vi |
+|---|---|
+| Trải nghiệm trực tuyến | [Mở demo](https://m25-studio-ai20k.caringflare16.chatgpt.site/). Đổi ảnh, lọc điểm, loại hoặc khôi phục khung, tải YOLO từ ba ảnh mẫu. [Bản local](../README.md) mới có nhập dữ liệu riêng, chạy model và báo cáo. |
+| Video thao tác | [Tải MP4 9 chương](https://raw.githubusercontent.com/BinBin2905/K5-L2-AI20K-T066-M25/main/docs/demo/M25-walkthrough.mp4) · [File trong repo](M25-walkthrough.mp4). Dài 2 phút 31 giây, có chú thích tiếng Việt, không có âm thanh. |
+| Giới thiệu ngắn | [Video 43 giây](https://m25-studio-ai20k.caringflare16.chatgpt.site/intro.mp4) |
+| Thuyết trình | [5 slide PowerPoint](https://m25-studio-ai20k.caringflare16.chatgpt.site/M25.pptx) · [Bản lưu](M25.pptx) |
+| Ảnh đại diện | [PNG 1280 × 720](https://m25-studio-ai20k.caringflare16.chatgpt.site/thumbnail.png) · [Bản lưu](thumbnail.png) |
+| Mã nguồn | [Nhánh main](https://github.com/BinBin2905/K5-L2-AI20K-T066-M25/tree/main) · [README](../../README.md) |
+| Kiến trúc, đặc tả | [Sơ đồ](../WORKFLOW.md) · [Script](../RUNNERS.md) · [Backend](../BACKEND.md) · [Frontend](../FRONTEND.md) |
+| Bằng chứng | [Kiểm thử](../TEST_PIPELINE.md) · [Nhật ký tuần](../WEEKLY_LOG.md) · [Lịch sử](../HISTORY.md) |
 
-**Mô tả**  M25 Studio hỗ trợ tạo nhãn nháp cho ảnh, so sánh hai mô hình phát hiện đối tượng và xác định những khung người duyệt cần sửa. Nhóm có thể kiểm tra trên ảnh, tải nhãn YOLO và xuất báo cáo CSV.
+## Xem theo từng phần
 
-| Yêu cầu | Tài sản đã có | Việc còn lại |
+Mốc dưới đây làm tròn đến giây. File MP4 có chương để chuyển nhanh bằng trình phát hỗ trợ. Phần 1–7 và 8–9 được quay trong hai phiên Chrome dùng dữ liệu thử riêng. Các thẻ lệnh trình bày cấu hình, kết quả CLI đã lưu và trợ giúp train.
+
+| Mốc | Tài liệu | Thao tác |
 |---|---|---|
-| MVP live | [Ứng dụng local](http://127.0.0.1:3000/) | Chưa có URL công khai được xác minh. Không dùng localhost để nộp. |
-| Video tối đa 3 phút | [intro.mp4](../../landing/intro.mp4), 1920×1080, 43,2 giây | Chưa có link chia sẻ công khai đã kiểm tra quyền xem. |
-| Slide | [5 slide PowerPoint](M25.pptx) | Có bài toán, giải pháp, kết quả, hướng phát triển. |
-| Thumbnail | [PNG 1280×720](thumbnail.png) | Cần link ảnh mà ban tổ chức truy cập được. |
-| Source code | [GitHub cấu hình trong origin](https://github.com/BinBin2905/K5-L2-AI20K-T066-M25) | Nhánh làm việc phoebin-fullstack. Danh sách ref local có master, chưa thấy main. Chưa đồng bộ bản này lên GitHub. |
-| README, kiến trúc | [README](../../README.md) và [sơ đồ](../WORKFLOW.md) | Đã chuẩn bị local. |
-| Đặc tả, thiết kế | [Runner](../RUNNERS.md), [BE](../BACKEND.md), [FE](../FRONTEND.md), [image](../IMAGE_INTAKE.md) | Đã tách phạm vi mô phỏng khỏi đề xuất tương lai. |
-| Kiểm thử, nhật ký | [Kiểm thử](../TEST_PIPELINE.md), [nhật ký tuần](../WEEKLY_LOG.md) | Tổng hợp từ test, lịch sử Git và dữ liệu đã lưu. |
+| 00:00 | [README](../../README.md) | Mở M25, chuyển giữa các ảnh đường phố |
+| 00:09 | [Cài đặt](../README.md) | Xem ba lệnh khởi động worker, API và FE sau khi cài thư viện |
+| 00:13 | [INTRO](../INTRO.md) | Ẩn và hiện khung, đổi ngưỡng, loại một khung và tải TXT |
+| 00:28 | [WORKFLOW](../WORKFLOW.md) | Tải ZIP ảnh cùng GT rồi thêm hai bộ dự đoán |
+| 00:46 | [RUNNERS](../RUNNERS.md) | Xem kết quả CLI chạy 3 ảnh và tham số train, không huấn luyện lại |
+| 00:55 | [BACKEND](../BACKEND.md) | Mở health và runners trực tiếp qua HTTP |
+| 01:01 | [FRONTEND](../FRONTEND.md) | Chọn hai nguồn, xem mapping, chạy benchmark, duyệt, tải nhãn và so sánh |
+| 01:40 | [DYNAMIC_CONTAINER](../DYNAMIC_CONTAINER.md) | Gửi mẫu, duyệt đúng ID, chọn lớp person, chạy Docker và kiểm tra thu hồi |
+| 02:14 | [IMAGE_INTAKE](../IMAGE_INTAKE.md) | Gửi TAR mẫu vào vùng cách ly, mở báo cáo kiểm tra tĩnh |
 
-## Gợi ý trình bày trong 3 phút
-
-- **0–35 giây**. Cho xem ảnh có 27 đối tượng. Mô hình đưa ra 15 khung, 13 đúng. Người duyệt vẫn cần tìm thêm 14 đối tượng.
-- **35–100 giây**. Minh họa nhập dữ liệu, ghép tên lớp, chạy Benchmark, duyệt và xuất TXT. Có thể dùng video 43 giây có sẵn.
-- **100–145 giây**. Giải thích vì sao precision 79,73% vẫn đi cùng recall 48,98% trên 5.000 ảnh. Đối tượng bỏ sót là phần lớn công sửa ước tính.
-- **145–175 giây**. Đề xuất đo thời gian gán nhãn thực tế. Nếu nói về Docker Images, ghi rõ chỉ mô phỏng bằng mẫu đi kèm.
+Demo dùng ID COCO. Khi chạy với GT, ID xuất theo GT. Hai ZIP trong video lấy từ cùng nguồn YOLO26x với ngưỡng lọc trước khác nhau. Mẫu Docker chỉ kiểm tra giao thức. Không dùng điểm của mẫu để kết luận chất lượng detector.

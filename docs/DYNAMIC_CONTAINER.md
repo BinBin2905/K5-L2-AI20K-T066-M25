@@ -63,7 +63,7 @@ npm.cmd --prefix frontend run dev
 
 4. Mở [Thư viện → Docker Images](http://127.0.0.1:3000/library?tab=docker). Nhập khóa người gửi. Chọn **Mẫu M25 · person**, nhập tên và phiên bản, bấm **Kiểm thử mẫu**.
 5. Chờ **Chờ duyệt**, bấm **Đổi khóa**, nhập khóa người duyệt và mở báo cáo. Bấm **Duyệt mẫu**. Chỉ trạng thái **Sẵn sàng** mới xuất hiện trong Benchmark.
-6. Mở Benchmark, chọn bộ ảnh thử và mẫu đã duyệt. Chọn thêm checkpoint tin cậy để so sánh nếu muốn. Nhập khóa người gửi, xác nhận gửi ảnh rồi chạy. Xem trạng thái runtime trên tab tiến trình. Mẫu trả một box cố định trên ảnh có pixel sáng và không trả box với ảnh đen. Không dùng kết quả mẫu để đánh giá chất lượng model thật.
+6. Mở Benchmark, chọn bộ ảnh thử và mẫu đã duyệt. Với GT nhiều lớp, nhập `person` ở **Lớp cần đánh giá** và nhấn Enter vì mẫu chỉ trả lớp này. Chọn thêm checkpoint tin cậy để so sánh nếu muốn. Nhập khóa người gửi, xác nhận gửi ảnh rồi chạy. Xem trạng thái runtime trên tab tiến trình. Mẫu trả một box cố định trên ảnh có pixel sáng và không trả box với ảnh đen. Không dùng kết quả mẫu để đánh giá chất lượng model thật.
 7. Dùng khóa người duyệt để thu hồi. Để tắt tính năng, đặt M25_IMAGE_SIMULATION=0, dừng Image Manager và khởi động lại Backend cùng worker. Dữ liệu trạng thái vẫn còn trên đĩa.
 
 ## Cách ly và dữ liệu
