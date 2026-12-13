@@ -1,4 +1,4 @@
-"""Optional loopback-only client for the trusted fixture simulator."""
+"""Internal client for the trusted fixture manager."""
 import os
 import re
 import secrets
@@ -29,9 +29,12 @@ def authorize(token, role=None):
 def manager(method, path, **kwargs):
     if not enabled():
         raise ApiError(403, "simulation_disabled", "Mô phỏng chưa bật")
+    host = os.getenv("M25_MANAGER_HOST", "127.0.0.1")
+    if host not in ("127.0.0.1", "sandbox"):
+        raise ApiError(503, "manager_config", "Invalid manager host")
     port = int(os.getenv("M25_MANAGER_PORT", "9010"))
     try:
-        response = httpx.request(method, f"http://127.0.0.1:{port}{path}", trust_env=False,
+        response = httpx.request(method, f"http://{host}:{port}{path}", trust_env=False,
                                  headers={"X-Manager-Key": os.getenv("M25_MANAGER_KEY", "")},
                                  timeout=httpx.Timeout(30, connect=2), **kwargs)
         data = response.json()

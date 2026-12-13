@@ -45,9 +45,9 @@ def approve(manager):
     return Lease(image_id=row["id"], digest=row["digest"])
 
 
-def tar(path, extra=None):
+def tar(path, extra=None, arch='amd64'):
     entries = {"manifest.json": json.dumps([{"Config":"config.json","Layers":["layer.tar"]}]),
-               "config.json": '{"os":"linux","architecture":"amd64"}', "layer.tar":"placeholder"}
+               "config.json": json.dumps({"os":"linux","architecture":arch}), "layer.tar":"placeholder"}
     if extra:
         entries[extra] = "not executed"
     with tarfile.open(path, "w") as f:
@@ -57,16 +57,41 @@ def tar(path, extra=None):
             f.addfile(item, io.BytesIO(content.encode()))
 
 
-def test_untrusted_tar_never_runs(manager, tmp_path, monkeypatch):
+def test_runtime_flags(monkeypatch):
+    from image_manager.runtime import resource_flags
+    monkeypatch.setenv("M25_RUNTIME_CPUS", "0.5")
+    monkeypatch.setenv("M25_RUNTIME_MEMORY_MB", "384")
+    assert resource_flags() == ["--cpus=0.5", "--memory=384m", "--memory-swap=384m"]
+
+
+def test_unsupported_arch(tmp_path):
+    p = tmp_path / "bad.tar"
+    tar(p, arch="s390x")
+    with pytest.raises(ValueError):
+        inspect_tar(p)
+
+
+@pytest.mark.parametrize("cpu,mb", [("nan", "256"), ("3", "256"), ("1", "127"), ("1", "3073")])
+def test_runtime_limits(monkeypatch, cpu, mb):
+    from image_manager.runtime import resource_flags
+    monkeypatch.setenv("M25_RUNTIME_CPUS", cpu)
+    monkeypatch.setenv("M25_RUNTIME_MEMORY_MB", mb)
+    with pytest.raises(ValueError):
+        resource_flags()
+
+
+@pytest.mark.parametrize("arch", ["amd64", "arm64"])
+def test_untrusted_tar_never_runs(manager, tmp_path, monkeypatch, arch):
     def forbidden():
         pytest.fail("No runtime permitted")
     monkeypatch.setattr(main, "Runtime", forbidden)
     p = tmp_path/"sample.tar"
-    tar(p)
+    tar(p, arch=arch)
     spec = Submission(name="Demo", version="1")
     uid = manager.submit(spec, p, "1"*64)["id"]
     manager.validate(uid)
     assert manager.get(uid)["state"] == "quarantined"
+    assert arch.upper() in manager.get(uid)["report"]
     with pytest.raises(HTTPException):
         manager.review(uid, "approve", "")
     with pytest.raises(HTTPException):

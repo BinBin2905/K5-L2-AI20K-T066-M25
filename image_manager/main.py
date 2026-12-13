@@ -1,4 +1,4 @@
-"""Single-process local mock manager. The only executable is our bundled fixture."""
+"""Single-process trusted image manager. The only executable is our bundled fixture."""
 import asyncio
 import hashlib
 import json
@@ -15,7 +15,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from .runtime import Runtime, DockerRuntime, docker
+from .runtime import Runtime, DockerRuntime, docker, resource_flags
 from .validation import LIMIT, inspect_tar
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +44,7 @@ class Manager:
         self.ttl = ttl
         self.image = os.getenv("M25_FIXTURE_IMAGE", "").strip()
         if self.image:
+            resource_flags()
             if not re.fullmatch(r"sha256:[0-9a-f]{64}", self.image):
                 raise RuntimeError("M25_FIXTURE_IMAGE must be a full local image ID")
             if docker("image", "inspect", "--format", "{{.Id}}", self.image) != self.image:
@@ -112,8 +113,8 @@ class Manager:
             self.save(row, "scanning")
         try:
             if not row["fixture"]:
-                count = inspect_tar(self.root / (uid + ".tar"))
-                self.save(row, "quarantined", report=f"Linux AMD64 · {count} layer. Chỉ kiểm tra cấu trúc, chưa quét bảo mật. Cấm thực thi.")
+                arch, count = inspect_tar(self.root / (uid + ".tar"))
+                self.save(row, "quarantined", report=f"Linux {arch.upper()} · {count} layer. Chỉ kiểm tra cấu trúc, chưa quét bảo mật. Cấm thực thi.")
                 return
             self.save(row, "testing")
             runtime = self.runtime(uid)

@@ -42,8 +42,8 @@ def inspect_tar(path):
         item = manifest[0]
         config = metadata(item["Config"])
         layers = item["Layers"]
-        if (config["os"] != "linux" or config["architecture"] != "amd64"
+        if (config["os"] != "linux" or config["architecture"] not in ("amd64", "arm64")
                 or not isinstance(layers, list) or not layers or len(layers) > 128
                 or any(layer not in files for layer in layers)):
             raise ValueError("Invalid platform or layers")
-        return len(layers)
+        return config["architecture"], len(layers)

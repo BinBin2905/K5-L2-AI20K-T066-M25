@@ -33,6 +33,8 @@ def run(client, env):
     submit = {"X-Image-Key": env["M25_SUBMIT_KEY"]}
     review = {"X-Image-Key": env["M25_REVIEW_KEY"]}
     route = "/image-submissions"
+    mode = "docker" if env.get("M25_FIXTURE_IMAGE") else "simulation"
+    assert client.get(route + "/availability").json() == {"mode": mode}
     assert client.get(route).status_code == 403
     version = dict(name="Sample", version="1")
     payload = io.BytesIO()

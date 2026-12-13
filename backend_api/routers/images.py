@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from backend_api.core import ApiError, get_services
-from backend_api.services.image_manager_client import authorize, manager
+from backend_api.services.image_manager_client import authorize, enabled, manager
 
 router = APIRouter(prefix="/image-submissions")
 
@@ -22,6 +22,11 @@ def image_path(uid):
     if not re.fullmatch("[a-f0-9]{16}", uid):
         raise ApiError(404, "unknown_image", "ID không hợp lệ")
     return "/images/" + uid
+
+
+@router.get("/availability")
+def availability():
+    return {"mode": manager("GET", "/health")["mode"] if enabled() else "disabled"}
 
 
 @router.get("")

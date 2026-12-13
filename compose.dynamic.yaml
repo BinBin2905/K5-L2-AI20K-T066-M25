@@ -1,0 +1,53 @@
+# Trusted fixture only. Use with compose.yaml and a single sandbox.
+x-runtime: &runtime
+  M25_IMAGE_SIMULATION: "1"
+  M25_MANAGER_KEY: ${M25_MANAGER_KEY:?Set a separate manager secret}
+
+services:
+  sandbox:
+    environment:
+      <<: *runtime
+      M25_TRUSTED_SHA256: "${M25_TRUSTED_SHA256:-}"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    mem_limit: 4g
+  image_manager:
+    build:
+      context: .
+      dockerfile: image_manager/Dockerfile
+    # Worker reaches ephemeral prediction ports on loopback. No published ports.
+    network_mode: service:sandbox
+    depends_on:
+      sandbox:
+        condition: service_healthy
+        restart: true
+    environment:
+      <<: *runtime
+      M25_FIXTURE_IMAGE: ${M25_FIXTURE_IMAGE:?Set the full trusted local image ID}
+      M25_IMAGE_STORE: /store
+      M25_RUNTIME_CPUS: ${M25_RUNTIME_CPUS:-1}
+      M25_RUNTIME_MEMORY_MB: ${M25_RUNTIME_MEMORY_MB:-256}
+    volumes:
+      - image_store:/store
+      - ${M25_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:9010/health', timeout=4)"]
+      interval: 5s
+      retries: 10
+  backend:
+    environment:
+      <<: *runtime
+      M25_MANAGER_HOST: sandbox
+      M25_SUBMIT_KEY: ${M25_SUBMIT_KEY:?Set a separate submit secret}
+      M25_REVIEW_KEY: ${M25_REVIEW_KEY:?Set a separate reviewer secret}
+    depends_on:
+      image_manager:
+        condition: service_healthy
+    mem_limit: 1g
+  frontend:
+    mem_limit: 256m
+
+volumes:
+  image_store:

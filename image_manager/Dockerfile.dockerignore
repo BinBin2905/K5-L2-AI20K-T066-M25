@@ -1,0 +1,11 @@
+**
+!requirements.txt
+!image_manager/
+image_manager/**
+!image_manager/*.py
+!examples/
+examples/**
+!examples/custom_model_api/
+examples/custom_model_api/**
+!examples/custom_model_api/server.py
+**/test*.py

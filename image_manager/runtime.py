@@ -80,6 +80,14 @@ def docker(*args):
                           capture_output=True, text=True).stdout.strip()
 
 
+def resource_flags():
+    cpus = float(os.getenv("M25_RUNTIME_CPUS", "1"))
+    memory = int(os.getenv("M25_RUNTIME_MEMORY_MB", "256"))
+    if not (0.25 <= cpus <= 2 and 128 <= memory <= 3072):
+        raise ValueError("Expected 0.25–2 CPUs and 128–3072 MiB")
+    return [f"--cpus={cpus:g}", f"--memory={memory}m", f"--memory-swap={memory}m"]
+
+
 class DockerRuntime(Runtime):
     """Operator-pinned fixture. No network, user mounts or uploaded code."""
     def __init__(self, digest, uid):
@@ -96,7 +104,7 @@ class DockerRuntime(Runtime):
             "docker", "run", "-i", "--pull=never", "--rm", "--name", self.name,
             "--label", "m25.lease=" + self.name, "--network=none", "--read-only",
             "--user=65532:65532", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--pids-limit=64", "--memory=256m", "--memory-swap=256m", "--cpus=1",
+            "--pids-limit=64", *resource_flags(),
             "--log-driver=none", self.image], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         # Require a round trip through this container before issuing a lease.
         return super().start(timeout=8, test=True)
