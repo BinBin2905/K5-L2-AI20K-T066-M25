@@ -2,10 +2,10 @@ import type { ConfusionMatrix, Summary } from "../api/schema";
 import { fmtDelta } from "./format";
 
 const actions = {
-  misclassified: ["Nhầm lớp", "Kiểm tra ánh xạ ID và nhãn của các lớp dễ nhầm trước khi bổ sung mẫu phân biệt chúng."],
-  mislocalized: ["Lệch khung", "Đối chiếu khung với GT, kiểm tra quy đổi tọa độ sau resize và padding trước khi huấn luyện lại."],
-  fn: ["Bỏ sót", "Thử giảm ngưỡng confidence trên tập validation. Giữ thay đổi nếu recall tăng và số báo dư vẫn chấp nhận được."],
-  fp: ["Báo dư", "Rà các khung trùng và ảnh nền. Thử tăng confidence trên tập validation rồi kiểm tra mức giảm recall."],
+  misclassified: ["Nhầm lớp", "Kiểm tra ánh xạ ID lớp."],
+  mislocalized: ["Lệch khung", "Kiểm tra tọa độ sau khi đổi kích thước ảnh."],
+  fn: ["Bỏ sót", "Thử giảm confidence và kiểm tra báo dư."],
+  fp: ["Báo dư", "Rà khung trùng và vùng nền."],
 } as const;
 
 function valid(cm: ConfusionMatrix) {
@@ -50,22 +50,21 @@ export function explainComparison(base: Summary, model: Summary) {
   const best = changes[changes.length - 1];
   const advice = worst.delta > 0
     ? changes.filter(c => c.delta === worst.delta).map(c =>
-        c.label + " tăng nhiều nhất (" + fmtDelta(c.delta, 0) + " thao tác). " + c.advice)
-    : [cells.some(c => c.delta > 0)
-      ? "Không nhóm lỗi nào tăng tổng số, nhưng có ô tăng. Rà lại các lớp này để tránh che khuất lỗi cục bộ."
-      : "Không thấy nhóm lỗi nào tăng. Kiểm tra trên tập ảnh độc lập trước khi đổi model."];
+        c.label + " tăng (" + fmtDelta(c.delta, 0) + "). " + c.advice)
+    : cells.some(c => c.delta > 0) ? ["Một số ô lỗi tăng. Kiểm tra ma trận theo lớp."] : [];
   if (best.delta < 0) {
     const gains = changes.filter(c => c.delta === best.delta).map(c => c.label.toLowerCase());
-    advice.unshift("Cải thiện nhiều nhất ở " + gains.join(" và ") + " (giảm " + -best.delta + " lần mỗi loại).");
+    advice.unshift("Cải thiện ở " + gains.join(" và ") + " (giảm " + -best.delta + (gains.length > 1 ? " mỗi loại" : "") + ").");
   }
+  if (!advice.length) advice.push("Số lỗi từng nhóm giữ nguyên.");
   // The sweep filters existing predictions. Recheck the threshold in a fresh run.
   const recall = y.recall, rate = model.correction_rate;
   if (y.fp > x.fp && recall != null && rate != null) {
     const point = model.threshold_sweep?.filter(p => p.recall != null && p.recall >= recall
       && p.correction_rate != null && p.correction_rate < rate && p.num_pred != null && p.num_pred < y.num_pred)
       .sort((a,b) => a.correction_rate! - b.correction_rate!)[0];
-    if (point) advice.push("Thử lại với confidence " + point.conf + ". Khi lọc dự đoán có sẵn, số khung giảm từ "
-      + y.num_pred + " xuống " + point.num_pred + " mà recall không giảm và tỷ lệ sửa thấp hơn.");
+    if (point) advice.push("Thử lại với confidence " + point.conf + ". Số khung ước tính từ "
+      + y.num_pred + " xuống " + point.num_pred + ", recall giữ hoặc tăng, tỷ lệ sửa giảm.");
   }
   return { total, changes, advice, cells: cells.sort((l,r) => Math.abs(r.delta) - Math.abs(l.delta)) };
 }

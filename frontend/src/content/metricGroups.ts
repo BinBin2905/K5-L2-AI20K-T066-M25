@@ -12,11 +12,11 @@ export const METRIC_GROUPS: Section[] = [
       ...(["precision", "recall", "f1"] as const).map((key) => ({ label: key, key, value: s.detection_counts?.[key], delta: key })),
       { key: "best_f1_conf", label: "Ngưỡng F1 tốt nhất", value: s.best_f1_conf },
     ] },
-  { id: "correction", title: "Sửa nhãn", key: "correction_rate", sweep: ["correction_rate"], rows: (s) => [
+  { id: "correction", title: "Label Corrections", key: "correction_rate", sweep: ["correction_rate"], rows: (s) => [
     { label: "Tỷ lệ sửa", key: "correction_rate", value: s.correction_rate, delta: "correction_rate" },
     ...(["class_fix", "box_fix", "delete", "add"] as const).map((key) => ({ label: key, key, value: s.correction?.ops?.[key], delta: key })),
   ] },
-  { id: "errors", title: "Lỗi và ma trận", key: "confusion_matrix", confusion: true, rows: (s) => [
+  { id: "errors", title: "Confusion Matrix", key: "confusion_matrix", confusion: true, rows: (s) => [
     ...(["tp", "fp", "fn", "misclassified", "mislocalized"] as const).map((key) => ({ label: key, key, value: s.detection_counts?.[key], delta: key })),
     ...(["tp", "fp", "fn", "tn"] as const).map((key) => ({ label: `Ảnh · ${key.toUpperCase()}`, value: s.image_level?.[key] })),
   ] },
@@ -28,8 +28,8 @@ export const METRIC_GROUPS: Section[] = [
     { label: "FPS", key: "fps", value: s.latency?.fps, delta: "fps" },
     ...Object.entries(s.latency?.stages_ms ?? {}).map(([label, value]) => ({ label: `${label} (ms)`, value })),
   ] },
-  { id: "classes", title: "Theo lớp", key: "ap_per_class", classes: true, rows: () => [] },
-  { id: "run", title: "Thông tin chạy", key: "fps", warnings: true, rows: (s) => [
+  { id: "classes", title: "Per-Class Metrics", key: "ap_per_class", classes: true, rows: () => [] },
+  { id: "run", title: "Run Details", key: "fps", warnings: true, rows: (s) => [
     { label: "Thiết bị", value: s.device }, ...Object.entries(s.environment ?? {}).map(([label, value]) => ({ label, value })),
     { label: "Tổng ảnh", value: s.total_images }, { label: "Đã xử lý", value: s.processed_images },
     { label: "Lỗi", value: s.failed_images }, { label: "Đã đánh giá", value: s.evaluated_images },

@@ -20,7 +20,7 @@ _checks = {
 }
 _prompt = """Phân tích lỗi của detector. Viết JSON tiếng Việt.
 gia_thuyet: chọn một giả thuyết được cung cấp cho nhóm lỗi ưu tiên.
-thu_nghiem: một câu hướng dẫn người duyệt cách kiểm chứng giả thuyết đã chọn trên ảnh và nhãn GT.
+thu_nghiem: một câu tối đa 20 từ hướng dẫn người duyệt cách kiểm chứng giả thuyết đã chọn trên ảnh và nhãn GT.
 Viết ngắn, không ghi con số, không kết luận nguyên nhân, không chỉnh tham số.
 /no_think"""
 
@@ -67,7 +67,7 @@ def evidence(base, candidate):
 def analyze(base, candidate):
     key, facts = evidence(base, candidate)
     if not _lock.acquire(blocking=False):
-        raise ApiError(429, "analysis_busy", "Qwen đang phân tích một cặp khác. Hãy thử lại sau.")
+        raise ApiError(429, "analysis_busy", "AI đang phân tích một cặp khác. Hãy thử lại sau.")
     host = "qwen:8080" if os.getenv("M25_QWEN_COMPOSE") == "1" else "127.0.0.1:18089"
     try:
         prompt = (f"Chỉ kiểm tra lỗi {facts['focus']} ({facts['basis']}). "
@@ -96,7 +96,7 @@ def analyze(base, candidate):
             raise ValueError("unsupported conclusion")
         return {**facts, **text}
     except httpx.HTTPError as exc:
-        raise ApiError(503, "analysis_offline", f"Qwen chưa sẵn sàng. Kiểm tra llama-server tại {host}.") from exc
+        raise ApiError(503, "analysis_offline", f"AI chưa sẵn sàng. Kiểm tra llama-server tại {host}.") from exc
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise ApiError(502, "analysis_invalid", "Bỏ qua phản hồi AI không hợp lệ. Dùng bảng thống kê bên trên.") from exc
     finally:
