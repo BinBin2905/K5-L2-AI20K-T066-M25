@@ -1,3 +1,5 @@
+import { classKeys, metricRows } from "../lib/csv";
+import { CsvButton } from "./CsvButton";
 import { METRIC_GROUPS } from "../content/metricGroups";
 import { useState } from "react";
 import type { CompareJob } from "../api/schema";
@@ -11,7 +13,6 @@ import { Tabs } from "./ui/Tabs";
 import { WarningBadges } from "./ui/Badge";
 
 export type MetricJob = CompareJob & { seriesLabel?: string };
-const classKeys = ["AP", "AP50", "AP75", "num_gt", "tp", "fp", "fn", "precision", "recall", "f1"] as const;
 const title = (job: MetricJob) => [job.seriesLabel, job.slot, job.model].filter(Boolean).join(" · ");
 const color = (job: MetricJob, i: number) => slotColor(job.slot === "A" ? 0 : job.slot === "B" ? 1 : i);
 
@@ -39,6 +40,9 @@ export function MetricTabs({ jobs }: { jobs: MetricJob[] }) {
   return <Tabs label="Thông số" items={visible.map((group) => ({ id: group.id,
     label: <MetricLabel k={group.key} name={group.title} compact /> }))} value={active.id} select={select}>
     <div className="min-w-0 space-y-4">
+      <div className="flex justify-end">
+        <CsvButton filename="ket-qua" rows={() => metricRows(jobs)}>Tải CSV tất cả chỉ số</CsvButton>
+      </div>
       {numeric.length > 0 && jobs.length > 1 && <Chart option={{
         tooltip: { trigger: "axis" }, legend: {}, xAxis: { type: "category", data: numeric, axisLabel: { interval: 0, rotate: numeric.length > 5 ? 30 : 0 } },
         yAxis: { type: "value" }, series: jobs.map((job, i) => ({

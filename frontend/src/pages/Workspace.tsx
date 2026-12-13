@@ -1,3 +1,4 @@
+import { CsvButton } from "../components/CsvButton";
 import { useSearchParams } from "react-router-dom";
 // Workspace: chọn job done, xem ảnh, review annotation.
 import { useEffect, useMemo, useState, useRef } from "react";
@@ -284,6 +285,10 @@ function ImageReview({
                 Chỉ sửa cục bộ
               </Badge>
             )}
+            {labels.isSuccess && <CsvButton filename="duyet-nhan" rows={() => [
+              ["Job ID", "Ảnh", "ID lớp", "cx", "cy", "w", "h", "Confidence", "Trạng thái"],
+              ...predBoxes.map(b => [jobId, file, b.classId, b.cx, b.cy, b.w, b.h, b.conf, b.status]),
+            ]}>Tải CSV ảnh này</CsvButton>}
             <Button size="sm" onClick={exportYolo} disabled={!labels.isSuccess}>
               <Icon name="download" size={14} />
               Tải YOLO .txt

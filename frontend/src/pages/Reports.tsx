@@ -1,3 +1,4 @@
+import { CsvButton } from "../components/CsvButton";
 import { useSearchParams } from "react-router-dom";
 import { Tabs } from "../components/ui/Tabs";
 import { SeriesResults } from "../components/SeriesResults";
@@ -335,6 +336,10 @@ function JobsTab() {
         }
       >
         <div className="mb-4 flex flex-wrap gap-2">
+          {!!jobs.data?.items.length && <CsvButton filename="lich-su-job" rows={() => [
+            ["Job ID", "Model", "Trạng thái", "mAP", "Latency (ms)"],
+            ...jobs.data.items.map(j => [j.job_id, j.model, j.status, j.metrics_brief?.mAP, j.metrics_brief?.latency_ms]),
+          ]}>Tải CSV trang này</CsvButton>}
           {filters.map((f) => (
             <div key={f.key} className="relative">
               <Icon
