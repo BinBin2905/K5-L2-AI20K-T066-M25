@@ -85,7 +85,3 @@ steps.forEach(([title,desc],i)=>{
  $('steps').append(b)
 })
 show(0)
-const modal=document.querySelector('dialog'),video=document.querySelector('video')
-$('play').onclick=()=>{modal.showModal();video.play()}
-$('close').onclick=()=>modal.close()
-modal.onclose=()=>video.pause()

@@ -14,11 +14,11 @@ M25 bắt đầu bằng câu hỏi có thể dùng detector để tạo nhãn nh
 | 10/12 | Pipeline v2 và backend_api đưa việc chạy model từ script sang ứng dụng. Hoàn thiện bước tích hợp đầu tiên và hướng dẫn. | fac956d, ffe2d3c, aadd46d, 8fc297d |
 | 11/12 | Chỉnh giao diện, bổ sung theme và tiếp tục sửa logic đánh giá. | 7042e26, 4e217aa |
 | 12/12 | Bổ sung train và định dạng model, tích hợp thay đổi từ master. Giao diện Noir từng được thử rồi rút khỏi hướng bàn giao. | acd404f, a8f96e7, 7340b93. Noir nằm trên nhánh riêng 6e0af48 |
-| Trước đợt tách dịch vụ | Chuẩn hóa mapping, đo YOLO26x trên 5.000 ảnh và làm hướng dẫn, PDF, video cùng demo ba ảnh. Bộ nhớ cũ mô tả trạng thái có thay đổi chưa commit. Không suy ra ngày chạy job từ ngày đưa file vào Git. | [Bản ghi cũ](https://github.com/BinBin2905/K5-L2-AI20K-T066-M25/blob/b2d12d5/docs/M25_CHAT_MEMORY.md), job 7bb4898039c2 |
+| Trước đợt tách dịch vụ | Chuẩn hóa mapping, đo YOLO26x trên 5.000 ảnh và làm hướng dẫn, PDF cùng demo ba ảnh. Bộ nhớ cũ mô tả trạng thái có thay đổi chưa commit. Không suy ra ngày chạy job từ ngày đưa file vào Git. | [Bản ghi cũ](https://github.com/BinBin2905/K5-L2-AI20K-T066-M25/blob/b2d12d5/docs/M25_CHAT_MEMORY.md), job 7bb4898039c2 |
 | 13/12 · tách hệ thống | Sau khi rà soát phụ thuộc, bỏ DockerRunner cũ, dùng một worker chung cho CLI và web ở tầng pipeline. Đưa m25_env về backend_api, serve_landing về landing. Thêm ZIP dự đoán và API để hỗ trợ framework khác. | 2cd351d, 6b7a4a4 |
 | 13/12 · giao diện | Sau vòng phản hồi chưa thấy thay đổi, cập nhật trực tiếp frontend. Chia tab ảnh và model, giữ chế độ tối và vị trí điều hướng. Tham khảo Linear, PostHog, Twenty và Cogover. | 2987a39, b2d12d5 |
 | 13/12 · vận hành | Lỗi health 503 xuất hiện khi worker 9000 vắng mặt. Khôi phục worker đưa health về 200. UI phân biệt Sandbox ngoại tuyến. Thêm quy trình gửi mẫu, duyệt, cấp và thu hồi, tab Docker Images thành tab thứ ba. Bảo vệ xuất nhãn khi đọc lỗi. | f9b3cdc, ec14cf1, [ca kiểm thử](TEST_PIPELINE.md) |
-| 13/12 · bàn giao | Gom tài liệu và hồ sơ Demo Day, đưa bản đầu lên main. Kiểm tra Compose CPU, chạy container cho mẫu do đội quản lý, cho phép loại khung và tải nhãn trực tiếp trên web. | db8ac95, bc1acc0, af73518, [video](demo/README.md) |
+| 13/12 · bàn giao | Gom tài liệu và hồ sơ Demo Day, đưa bản đầu lên main. Kiểm tra Compose CPU, chạy container cho mẫu do đội quản lý, cho phép loại khung và tải nhãn trực tiếp trên web. | db8ac95, bc1acc0, af73518, [demo](demo/README.md) |
 
 ## 20 nhóm tính năng đã triển khai
 

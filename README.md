@@ -4,7 +4,7 @@ M25 giúp nhóm gán nhãn ảnh giao thông chọn mô hình phát hiện đố
 
 [![M25 Studio, tạo và duyệt nhãn ảnh](docs/demo/thumbnail.png)](https://m25-studio-ai20k.caringflare16.chatgpt.site/)
 
-**[Thử ngay với ba ảnh mẫu](https://m25-studio-ai20k.caringflare16.chatgpt.site/)** · [Video 9 phần](docs/demo/README.md) · **[Chạy local](docs/README.md)** · [Video 43 giây](landing/intro.mp4) · [Slide Demo Day](docs/demo/M25.pptx) · [Hướng dẫn minh họa](landing/M25.pdf)
+**[Thử ngay với ba ảnh mẫu](https://m25-studio-ai20k.caringflare16.chatgpt.site/)** · [Hồ sơ Demo Day](docs/demo/README.md) · **[Chạy local](docs/README.md)** · [Hướng dẫn minh họa](landing/M25.pdf)
 
 Bản web dùng kết quả có sẵn để lọc, loại khung và tải nhãn. Để nhập dữ liệu riêng, chạy model và xem báo cáo, dùng ứng dụng local.
 

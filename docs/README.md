@@ -2,7 +2,7 @@
 
 M25 tạo khung gợi ý trên ảnh, giúp người duyệt sửa nhãn và so sánh mô hình phát hiện đối tượng. Nếu có nhãn chuẩn (GT), bạn còn xem được số khung đúng, bỏ sót và số thao tác sửa ước tính.
 
-**[Thử ngay trên web](https://m25-studio-ai20k.caringflare16.chatgpt.site/)** · [Video 9 phần](demo/README.md) · [Lịch sử](HISTORY.md)
+**[Thử ngay trên web](https://m25-studio-ai20k.caringflare16.chatgpt.site/)** · [Hồ sơ Demo Day](demo/README.md) · [Lịch sử](HISTORY.md)
 
 **Muốn xem trước trên máy?** Chạy `python landing/serve_landing.py` sau khi cài môi trường. Mở [trang trải nghiệm](http://127.0.0.1:4100/), thử đổi ngưỡng và tải nhãn. Ba ảnh này dùng dự đoán có sẵn. [Hướng dẫn minh họa](../landing/M25.pdf).
 
