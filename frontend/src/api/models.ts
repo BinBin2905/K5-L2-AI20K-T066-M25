@@ -4,6 +4,7 @@ import { xhrSend, type UploadTransfer } from "./uploads";
 import type { ModelItem, ModelListResponse, OkResponse } from "./schema";
 
 export const modelKeys = { root: ["models"] as const };
+export const isManagedModel = (name: string) => /^managed-[a-f0-9]{16}\.api$/.test(name);
 
 export const listModels = () => http.get<ModelListResponse>("/models");
 

@@ -30,6 +30,12 @@ export function DockerImages() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const qc = useQueryClient();
+  const availability = useQuery({
+    queryKey: ["image-manager-mode"],
+    queryFn: () => request<{ mode: "docker" | "simulation" | "disabled" }>("GET", path + "/availability"),
+    retry: false,
+  });
+  const mode = availability.data?.mode;
   const headers = { "X-Image-Key": key };
   const query = useQuery({
     queryKey: ["image-submissions", session],
@@ -63,11 +69,16 @@ export function DockerImages() {
     }
   }
   return <div className="space-y-5">
-    <Card title="Docker Images" icon="model" right={<Badge tone="warn">Mẫu nội bộ</Badge>}
-      subtitle="Chỉ mẫu của M25 chạy được. File TAR luôn nằm ở khu cách ly, chưa được quét bảo mật.">
-      {!session && <p className="mb-3 text-xs text-muted">Bật M25_IMAGE_SIMULATION=1 và khởi động Image Manager theo docs/DYNAMIC_CONTAINER.md. Khóa chỉ dùng trong phiên này.</p>}
+    <Card title="Docker Images" icon="model" right={<Badge tone={mode === "docker" ? "ok" : "muted"}>
+      {availability.isError ? "Không kết nối được" : mode === "docker" ? "Docker" : mode === "simulation" ? "Mô phỏng Python" : mode === "disabled" ? "Chưa bật" : "Đang kiểm tra…"}
+    </Badge>} subtitle="Chỉ mẫu nội bộ đã duyệt mới chạy được. TAR tải lên chỉ được kiểm tra cấu trúc và cách ly.">
+      {availability.isError || mode === "disabled" ? <div className="space-y-3 text-sm">
+        <p role="status">{availability.isError ? "Không kết nối được Image Manager." : "Máy chủ chưa bật Image Manager."} Liên hệ người vận hành M25 để mở quyền dùng mẫu. Bạn không cần cài Docker trên máy cá nhân.</p>
+        <Button onClick={() => availability.refetch()} disabled={availability.isFetching}>Kiểm tra lại</Button>
+      </div> : mode && <>
+      {!session && <p className="mb-4 text-sm leading-relaxed text-muted">Xin khóa người gửi từ quản trị viên để kiểm thử mẫu. Sau khi người duyệt xác nhận, chọn Mở Benchmark và nhập lại khóa người gửi. Không nhập khóa nội bộ của máy chủ.</p>}
       {!session ? <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
-        e.preventDefault(); setMessage(""); setSession(crypto.randomUUID());
+        e.preventDefault(); setMessage(""); setKey(key.trim()); setSession(crypto.randomUUID());
       }}>
         <label className="block"><span className="form-label">Khóa người gửi hoặc người duyệt</span>
           <input className="field w-full" type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)} />
@@ -88,11 +99,12 @@ export function DockerImages() {
           <label><span className="form-label">Tên image</span><input className="field w-full" required maxLength={64} value={name} onChange={e=>setName(e.target.value)}/></label>
           <label><span className="form-label">Phiên bản</span><input className="field w-full" required maxLength={32} value={version} onChange={e=>setVersion(e.target.value)}/></label>
         </div>
-        {!fixture && <label className="block"><span className="form-label">TAR Linux AMD64 · tối đa 16 MiB</span>
+        {!fixture && <label className="block"><span className="form-label">TAR Linux AMD64 / ARM64 · tối đa 16 MiB</span>
           <input type="file" accept=".tar" required onChange={e=>setFile(e.target.files?.[0])}/></label>}
         <Button variant="primary" type="submit" disabled={busy}>{busy ? "Đang gửi…" : fixture ? "Kiểm thử mẫu" : "Gửi vào khu cách ly"}</Button>
       </form>}
       {message && <p className="mt-3 text-danger" role="alert">{message}</p>}
+      </>}
     </Card>
     {data && <Card title="Lịch sử kiểm tra" right={<Button size="sm" onClick={()=>query.refetch()}>Làm mới</Button>} bodyClassName="divide-y divide-border">
       {!data.items.length && <p className="p-5 text-sm text-muted">Chưa có image được gửi.</p>}
@@ -109,7 +121,7 @@ export function DockerImages() {
           <p>Lớp · {Object.values(item.classes).join(", ") || "Chưa có"}</p>
         </details>
         <div className="flex flex-wrap items-center gap-2">
-          {item.state==="ready" && <Link className="primary-link" to="/benchmark?new=1">Mở Benchmark</Link>}
+          {item.state==="ready" && <Link className="primary-link" to={`/benchmark?new=1&model=managed-${item.id}.api`}>Mở Benchmark</Link>}
           {data.role==="review" && <>
             {item.state==="pending_review" && item.fixture && <Button disabled={busy} variant="primary" onClick={()=>change("/"+item.id+"/approve?digest="+item.digest)}>Duyệt mẫu</Button>}
             {["pending_review","quarantined"].includes(item.state) && <Button disabled={busy} onClick={()=>change("/"+item.id+"/reject")}>Từ chối</Button>}

@@ -353,7 +353,7 @@ export const GLOSSARY_PARAMS: Record<ParamKey, ParamEntry> = {
   },
   slot: {
     meaning:
-      "Vị trí A/B của model trong một lượt. Lượt sau đặt model mới vào cùng slot để so với lượt trước.",
+      "Vị trí A–H của model trong một lượt. Lượt sau đặt model mới vào cùng slot để so với lượt trước.",
     example: "A = YOLO, B = RT-DETR",
   },
   series: {
@@ -410,7 +410,7 @@ export const GLOSSARY_PARAMS: Record<ParamKey, ParamEntry> = {
     example: "—",
   },
   btn_run: {
-    meaning: "Chạy 1–2 model lần lượt trên cùng dữ liệu.",
+    meaning: "Chạy 1–8 model trên cùng dữ liệu.",
     example: "A = yolo26m, B = rtdetr-l",
   },
   btn_cancel: {
@@ -490,7 +490,7 @@ export const PAGE_GUIDES: Record<
     steps: [
       "Chọn series hoặc chạy lẻ.",
       "Chọn bộ ảnh + GT.",
-      "Chọn 1–2 model, runner từng slot và kiểm tra mapping GT.",
+      "Chọn 1–8 model, runner từng slot và kiểm tra mapping GT.",
       "Bấm Chạy, đợi xong để xem so sánh.",
     ],
     example: "A = yolo26m.pt, B = rtdetr-l.pt",
@@ -535,7 +535,7 @@ export const WORKFLOW_STEPS: WorkflowStep[] = [
   },
   {
     label: "Chạy lượt 1",
-    detail: "2 model (A, B) trên cùng dữ liệu, xem so sánh.",
+    detail: "Nhiều model (A–H) trên cùng dữ liệu, xem so sánh.",
     example: "A = YOLO, B = RT-DETR.",
     link: "/benchmark",
   },

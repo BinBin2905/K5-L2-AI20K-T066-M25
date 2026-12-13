@@ -1,4 +1,4 @@
-// Polling một nhóm job (tối đa 2). Dừng khi mọi job kết thúc.
+// Polling một nhóm job (tối đa 8). Dừng khi mọi job kết thúc.
 import { useQueries } from "@tanstack/react-query";
 import { getJob, jobKeys } from "../api/jobs";
 import type { JobDetailResponse } from "../api/schema";

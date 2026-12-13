@@ -1,8 +1,9 @@
 import { uploadFileUrl } from "../api/uploads";
+import { isManagedModel } from "../api/models";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { labels } from "../content/labels";
 import { Tabs } from "../components/ui/Tabs";
-import { UploadForm } from "../components/ui/UploadForm";
+import { ModelUpload } from "../components/ModelUpload";
 import { SeriesResults } from "../components/SeriesResults";
 // Benchmark: chạy job, hiển thị tiến trình + ComparisonView.
 import { useEffect, useState } from "react";
@@ -13,7 +14,6 @@ import {
   useCreateJobs,
   useCancelJob,
   useCompareGroup,
-  useUploadModel,
   useSeriesList,
   useSeriesDetail,
   useCreateSeries,
@@ -38,6 +38,8 @@ import { MetricLabel } from "../components/ui/MetricLabel";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Icon } from "../components/ui/Icon";
 import { slotColor } from "../lib/colors";
+
+const SLOTS = "ABCDEFGH";
 
 function ClassChips({
   classes,
@@ -250,14 +252,17 @@ export default function BenchmarkPage() {
   const images = useUploads("images", null);
   const models = useModels();
   const cancel = useCancelJob();
-  const uploadModel = useUploadModel();
   const seriesList = useSeriesList(0, 100);
   const createSeries = useCreateSeries();
 
   const [imagesId, setImagesId] = useState("");
-  const [selectedModels, setSelectedModels] = useState<string[]>([]);
+  const [params, setParams] = useSearchParams();
+  const [selectedModels, setSelectedModels] = useState<string[]>(() => {
+    const name = params.get("model");
+    return params.has("new") && name?.endsWith(".api") ? [name] : [];
+  });
   const [imageKey, setImageKey] = useState("");
-  const managed = selectedModels.some(name => /^managed-[a-f0-9]{16}\.api$/.test(name));
+  const managed = selectedModels.some(isManagedModel);
   const create = useCreateJobs(managed ? imageKey : undefined);
   const [classes, setClasses] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -326,9 +331,8 @@ export default function BenchmarkPage() {
     return { key, model, names, mapping, resolved, json, error, manual, missing: ids.filter(id => id === undefined).length };
   });
   const thresholdsValid = 0 <= evalConf && evalConf <= confThreshold && confThreshold <= 1;
-  const mappingReady = selectedModels.every(runnerFor) && (seriesId || thresholdsValid)
+  const mappingReady = catalog.every(Boolean) && selectedModels.every(runnerFor) && (seriesId || thresholdsValid)
     && (!gtId || (gt.isSuccess && panels.every((panel, i) => metadata[i].isSuccess && !metadata[i].isFetching && panel.resolved.length > 0 && !panel.error)));
-  const [params, setParams] = useSearchParams();
   const [lastGroup, setLastGroup] = useState(() => {
     try { return localStorage.getItem("benchmark:last-group"); }
     catch { return null; }
@@ -346,14 +350,12 @@ export default function BenchmarkPage() {
     ? submitted.ids : groupList.data?.items.slice()
       .sort((a, b) => (a.slot ?? "").localeCompare(b.slot ?? "")).map((job) => job.job_id) ?? [];
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [modelDn, setModelDn] = useState("");
   const { jobs, allDone } = useJobPolling(jobIds);
   const compareBenchmark = jobs.find((job) => job.series_id)?.series_id;
   const groupCompare = useCompareGroup(groupId && allDone && jobs.length >= 2
     && jobs.every((job) => job.status === "done") && !compareBenchmark ? groupId : null);
-  const running = jobs.findIndex((job) => job.status === "running");
-  const queued = jobs.findIndex((job) => job.status === "queued");
-  const currentJob = running >= 0 ? running : queued;
+  const running = jobs.filter((job) => job.status === "running").length;
+  const queued = jobs.filter((job) => job.status === "queued").length;
   const active = jobIds.length > 0 && !allDone;
 
   async function startSeries() {
@@ -387,8 +389,8 @@ export default function BenchmarkPage() {
       push("Chọn images upload", "error");
       return;
     }
-    if (selectedModels.length < 1 || selectedModels.length > 2) {
-      push("Chọn 1 hoặc 2 model", "error");
+    if (selectedModels.length < 1 || selectedModels.length > SLOTS.length) {
+      push("Chọn từ 1 đến 8 model", "error");
       return;
     }
     if (!mappingReady) return;
@@ -398,7 +400,7 @@ export default function BenchmarkPage() {
     const specs = panels.map(({model, resolved}, i) => ({
       allow_external: external.includes(model),
       expected_sha256: catalog[i]?.sha256,
-      model, framework: runnerFor(model), slot: selectedModels.length === 1 && seriesId ? singleSlot : i === 0 ? "A" : "B",
+      model, framework: runnerFor(model), slot: slotOf(model)!,
       class_map: gtId ? Object.fromEntries(resolved.map(({name, id}) => [name, id!])) : null,
     }));
     try {
@@ -430,6 +432,7 @@ export default function BenchmarkPage() {
       setParams((previous) => {
         const next = new URLSearchParams(previous);
         next.delete("new");
+        next.delete("model");
         next.set("group", res.group_id);
         return next;
       }, { replace: true });
@@ -453,7 +456,7 @@ export default function BenchmarkPage() {
     const i = selectedModels.indexOf(name);
     if (i < 0) return null;
     if (selectedModels.length === 1) return seriesId ? singleSlot : "A";
-    return i === 0 ? "A" : "B";
+    return SLOTS[i];
   }
 
   return (
@@ -467,8 +470,8 @@ export default function BenchmarkPage() {
           <Tabs label={labels.benchmark} value={pageTab} select={setPageTab} items={[
             { id: "configure", label: labels.configure },
             { id: "progress", label: <span className="inline-flex items-center gap-2">{labels.progress}
-              {active && <span role="img" aria-label={running >= 0 ? "Đang chạy" : "Đang chờ"} className="text-accent">
-                <SvgStatus state={running >= 0 ? "running" : "queued"} size={14} />
+              {active && <span role="img" aria-label={running > 0 ? "Đang chạy" : "Đang chờ"} className="text-accent">
+                <SvgStatus state={running > 0 ? "running" : "queued"} size={14} />
               </span>}
             </span> },
           ]}>
@@ -557,15 +560,17 @@ export default function BenchmarkPage() {
                 </section>
                 <section className="border-t border-border pt-5">
                   <div className="mb-4 flex items-center justify-between gap-2">
-                    <h2 className="section-title">Mô hình <span className="ml-2 text-xs font-normal text-muted">{selectedModels.length} / 2</span></h2>
+                    <h2 className="section-title">Mô hình <span className="ml-2 text-xs font-normal text-muted">{selectedModels.length} / {SLOTS.length}</span></h2>
                     <button className="action" onClick={() => setUploadOpen(true)}>+ Tải mô hình lên</button>
                   </div>
                   {models.error && <ErrorBanner error={models.error}/>}
-                  {models.data?.models?.length === 0 && <p className="text-muted">Chọn model .pt, .onnx hoặc ZIP dự đoán.</p>}
+                  {models.isSuccess && !models.isFetching && catalog.includes(undefined) &&
+                    <p role="alert">Model đã chọn không còn trong thư viện. <button className="action" onClick={() => setSelectedModels(selectedModels.filter((_, i) => catalog[i]))}>Bỏ model không khả dụng</button></p>}
+                  {models.data?.models?.length === 0 && <p className="text-muted">Bấm “+ Tải mô hình lên” để thêm .pt, .onnx hoặc ZIP dự đoán. Nếu đã đăng ký API, hãy tải lại trang.</p>}
                   <div className="divide-y divide-border overflow-hidden rounded-lg bg-surface ring-1 ring-border">
                     {models.data?.models?.map((m) => {
                       const checked = selectedModels.includes(m.name);
-                      const full = !checked && selectedModels.length >= 2;
+                      const full = !checked && selectedModels.length >= SLOTS.length;
                       const slot = slotOf(m.name);
                       return (
                         <label
@@ -583,7 +588,7 @@ export default function BenchmarkPage() {
                             disabled={full}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                if (selectedModels.length >= 2) return;
+                                if (selectedModels.length >= SLOTS.length) return;
                                 setSelectedModels([...selectedModels, m.name]);
                               } else
                                 setSelectedModels(
@@ -595,7 +600,7 @@ export default function BenchmarkPage() {
                             className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border font-mono text-[12px] font-semibold transition-colors ${
                               slot ? "border-transparent text-bg" : "border-transparent bg-accent/10 text-accent"
                             }`}
-                            style={slot ? { background: slotColor(slot === "A" ? 0 : 1) } : undefined}
+                            style={slot ? { background: slotColor(SLOTS.indexOf(slot)) } : undefined}
                           >
                             {slot ?? <Icon name="model" size={14} />}
                           </span>
@@ -603,7 +608,9 @@ export default function BenchmarkPage() {
                             <span className="block truncate font-mono text-[12.5px] text-fg">
                               {m.display_name ?? m.name}
                             </span>
-                            <span className="block text-[11px] text-muted">{m.type.toUpperCase()} · {m.size_mb.toFixed(1)} MB</span>
+                            <span className="block text-[11px] text-muted">{m.type === "external"
+                              ? isManagedModel(m.name) ? "Mẫu nội bộ · Cần khóa người gửi" : "Custom API"
+                              : `${m.type.toUpperCase()} · ${m.size_mb.toFixed(1)} MB`}</span>
                           </span>
                           <span
                             className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors ${
@@ -718,7 +725,7 @@ export default function BenchmarkPage() {
                   {seriesId && <label className="block">
                     <span className="form-label">Slot khi chạy 1 model</span>
                     <select value={singleSlot} onChange={(e) => setSingleSlot(e.target.value)} className="w-full field">
-                      <option value="A">A</option><option value="B">B</option>
+                      {Array.from(SLOTS, s => <option key={s}>{s}</option>)}
                     </select>
                   </label>}
 
@@ -784,7 +791,7 @@ export default function BenchmarkPage() {
             </div>
           ) : <Card title={labels.progress} icon="terminal">
             <div className="mb-4 flex items-center gap-3">
-              {currentJob >= 0 && <p>Job {currentJob + 1}/{jobIds.length}</p>}
+              {active && <p>{running} đang chạy · {queued} chờ · {jobIds.length} tổng cộng</p>}
               {!groupId && <p>Chưa có lượt chạy. Mở tab Cấu hình và chạy để bắt đầu.</p>}
               {groupId && !jobIds.length && <p>{groupList.isFetching ? "Đang nạp lượt chạy…" : "Không tìm thấy job cho lượt này."}</p>}
             </div>
@@ -810,23 +817,7 @@ export default function BenchmarkPage() {
             onClose={() => setUploadOpen(false)}
             title="Tải mô hình lên"
           >
-            <div className="space-y-4">
-              <label className="block">
-                <span className="form-label">Tên hiển thị</span>
-                <input
-                  className="w-full field"
-                  placeholder="Tên mô hình"
-                  value={modelDn}
-                  onChange={(e) => setModelDn(e.target.value)}
-                />
-              </label>
-              <UploadForm pickers={[{ label: "Model (.pt, .onnx) hoặc dự đoán (.zip)", accept: ".pt,.onnx,.zip", limit: 1 }]}
-                send={async ([[file]], transfer) => {
-                  const model = await uploadModel.mutateAsync({ file, displayName: modelDn || null, transfer });
-                  return `${model.name} · 1 file`;
-                }} />
-              <p className="text-xs text-warn">Chỉ tải model từ nguồn tin cậy. Xem quy cách ZIP trong Thư viện → Mô hình.</p>
-            </div>
+            <ModelUpload />
           </Modal>
         </ErrorBoundary>
       </div>

@@ -67,7 +67,7 @@ export function SeriesResults({ benchmarkId, groupId }: { benchmarkId: string; g
       {single && <p>Series này chỉ có một job.</p>}
       {Object.entries(selected.slots).filter(([, job]) => job.job_status !== "done").map(([slot, job]) =>
         <p key={slot}>Slot {slot} · {job.job_status === "failed" ? "Thất bại" : job.job_status === "cancelled" ? "Đã hủy" : job.job_status === "running" ? "Đang chạy" : "Đang chờ"}</p>)}
-      {group.isLoading && <p>Đang nạp kết quả hai job…</p>}
+      {group.isLoading && <p>Đang nạp kết quả nhóm job…</p>}
       {pairs.some((query) => query.isLoading) && <p>Đang đối chiếu từng slot…</p>}
     </div>
     {group.error && <ErrorBanner error={group.error} />}

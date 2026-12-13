@@ -48,7 +48,7 @@ export function Modal({
             <Icon name="x" size={15} />
           </button>
         </header>
-        <div className="p-5">{children}</div>
+        <div className="max-h-[calc(100dvh-7rem)] overflow-y-auto p-5">{children}</div>
       </div>
     </div>
   );

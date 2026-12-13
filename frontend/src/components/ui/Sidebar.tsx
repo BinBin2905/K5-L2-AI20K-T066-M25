@@ -45,7 +45,7 @@ export function Sidebar({ position, collapsed, setPosition, toggle }: {
   return <aside className="rail" data-compact={collapsed}>
     <div className="rail-brand">
       <BrandMark size={28} />
-      <strong>M25 Studio</strong>
+      <strong className="text-sm leading-tight">M25 Prelabel Metrics</strong>
       <button type="button" className="rounded p-1.5 text-slate-400 hover:text-white" aria-expanded={!collapsed}
         aria-controls="main-navigation" aria-label={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
         title={collapsed ? "Mở rộng" : "Thu gọn"} onClick={toggle}>

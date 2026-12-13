@@ -1,12 +1,12 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { DockerImages } from "./DockerImages";
 import { Tabs } from "../components/ui/Tabs";
-// Library: uploads + models.
+import { ModelUpload } from "../components/ModelUpload";
+import { CustomApi } from "../components/CustomApi";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   useModels,
   useUploads,
-  useUploadModel,
   useDeleteModel,
   useDeleteUpload,
   useUploadPair,
@@ -28,7 +28,7 @@ import { fmtTime, shortSha, fmt, fmtInt } from "../lib/format";
 import { uploadFileUrl } from "../api/uploads";
 import { newEventId } from "../api/events";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
-import { MetricLabel } from "../components/ui/MetricLabel"; // <-- Đã sửa đường dẫn import
+import { MetricLabel } from "../components/ui/MetricLabel";
 import { PageHeader } from "../components/ui/PageHeader";
 import { Icon } from "../components/ui/Icon";
 
@@ -533,38 +533,17 @@ function DetailPanel({ id, setId }: { id: string | null; setId: (id: string | nu
 function ModelSection() {
   const toast = useToast();
   const models = useModels();
-  const upload = useUploadModel();
   const del = useDeleteModel();
-  const [displayName, setDisplayName] = useState("");
 
   return (
     <Card
       title="Mô hình"
       icon="model"
-      subtitle="Model, dự đoán đã có và API do quản trị viên kết nối"
-      right={<Badge tone="muted">{models.data?.models?.length ?? 0} mô hình</Badge>}
+      subtitle="Tải model, nhập dự đoán hoặc kết nối API đã được duyệt"
+      right={<Link className="primary-link" to="/library?tab=api">+ Thêm Custom API</Link>}
     >
       <div className="space-y-5">
-        <label className="block max-w-sm">
-          <span className="form-label"><MetricLabel k="display_name" name="Tên hiển thị" /></span>
-          <input className="w-full field" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-        </label>
-        <UploadForm pickers={[{ label: "Model (.pt, .onnx) hoặc dự đoán (.zip)", accept: ".pt,.onnx,.zip", limit: 1 }]}
-          send={async ([[file]], transfer) => {
-            const result = await upload.mutateAsync({ file, displayName: displayName || null, transfer });
-            return `${result.name} · 1 file`;
-          }} />
-        <p className="text-xs text-warn">Chỉ tải mô hình từ nguồn tin cậy.</p>
-        <details className="space-y-2 text-sm text-fg-dim">
-          <summary className="cursor-pointer text-accent">Cách đóng gói dự đoán và kết nối API</summary>
-          <p>ZIP tối đa 32 MiB. Đặt file ở gốc ZIP và giữ tên, thư mục con tương ứng với từng ảnh.</p>
-          <p>YOLO · classes.txt và mỗi ảnh một file .txt gồm class_id cx cy w h confidence, tọa độ chuẩn hóa. Để trống file nếu không có box.</p>
-          <p>COCO · instances.json chứa images, categories và results.json chứa danh sách dự đoán.</p>
-          <p>M25 · predictions.json dùng tọa độ pixel x1, y1, x2, y2, điểm và ID lớp.</p>
-          <code className="block break-all">{'{"classes":["car"],"predictions":{"a.jpg":[[10,20,90,80,0.95,0]]}}'}</code>
-          <p>API · Quản trị viên đặt file tên.api chứa URL dịch vụ trong workspace/models. Chọn dịch vụ ở Benchmark để xác nhận gửi ảnh.</p>
-        </details>
-
+        <ModelUpload />
         {models.error && <ErrorBanner error={models.error} />}
         {models.isLoading && <div className="skeleton h-24" />}
         {models.data?.models?.length === 0 && (
@@ -628,16 +607,19 @@ function ModelSection() {
 export default function LibraryPage() {
   const [params, setParams] = useSearchParams();
   const [id, setId] = useState<string | null>(null);
-  const tab = params.get("tab") === "docker" ? "docker" : params.get("tab") === "models" ? "models" : "images";
+  const requested = params.get("tab");
+  const tab = requested && ["api", "docker", "models"].includes(requested) ? requested : "images";
   return (
     <div className="page">
       <PageHeader title="Thư viện" right={<Link className="primary-link" to="/benchmark?new=1"><Icon name="play" size={14}/>Benchmark mới</Link>} />
       <Tabs label="Loại dữ liệu" value={tab} select={tab => setParams({ tab })} items={[
         { id: "images", label: <span className="flex items-center gap-2"><Icon name="image" size={16}/>Ảnh và nhãn</span> },
         { id: "models", label: <span className="flex items-center gap-2"><Icon name="model" size={16}/>Mô hình</span> },
+        { id: "api", label: "Custom API" },
         { id: "docker", label: "Docker Images" },
       ]}>
         {tab === "docker" && <ErrorBoundary><DockerImages /></ErrorBoundary>}
+        {tab === "api" && <ErrorBoundary><CustomApi /></ErrorBoundary>}
         <div hidden={tab !== "images"} className="space-y-5">
           <ErrorBoundary>
             <UploadSection inspect={value => {
