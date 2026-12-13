@@ -1,5 +1,7 @@
 # Chạy detector 2D trong M25
 
+[Mô phỏng Dynamic Container](DYNAMIC_CONTAINER.md) dùng lại ExternalAPIRunner. Tên managed-{id}.api là mục ảo dành riêng cho mẫu đã duyệt. Worker xác minh lớp và digest khi kết nối. Chỉ số latency và FPS vẫn để trống như API bên ngoài.
+
 Cài môi trường theo [README](README.md). Chỉ dùng model tin cậy. Tên file chỉ giúp lọc định dạng. Chọn runner theo kiến trúc và hợp đồng đầu ra.
 
 | Runner | Khi dùng | Ưu điểm | Giới hạn |
@@ -48,65 +50,6 @@ python script/main.py --framework external --model workspace/models/detector-v1.
 
 Để yêu cầu duyệt trước, đặt M25_TRUSTED_SHA256 thành danh sách các SHA-256 tin cậy cách nhau bằng khoảng trắng trong môi trường worker. Khi bật, worker từ chối tự tải checkpoint và chỉ đọc .pt, .onnx khớp danh sách khi inspect và chuẩn bị job. Mặc định biến rỗng giữ hành vi local cũ. Chính sách này không áp dụng cho CLI chạy trực tiếp. Chỉ nhận model tin cậy và giới hạn quyền ghi workspace. Xem [thiết kế tiếp nhận image](IMAGE_INTAKE.md).
 
-## Từ Library đến Workspace
-
-1. Upload ảnh rồi liên kết GT hoặc gửi hai ZIP cùng lúc. Dùng `classes.txt` theo thứ tự ID từ 0, mỗi dòng một lớp. Với YOLO thiếu tên, bộ chuyển đổi có thể sinh `class_0`, `class_1`… Khi đó phải kiểm tra lại ý nghĩa lớp.
-2. Tải model ở Library, chọn một hoặc hai file khác tên tại Benchmark. Chọn runner dưới danh sách cho từng file. Với .onnx giao diện chỉ đưa ra profile ONNX. API kiểm tra model khi đọc lớp hoặc khi worker chuẩn bị job.
-3. Chọn phạm vi GT chung. Tên khớp duy nhất được tự điền. Với lớp chưa khớp, chọn ID model hoặc bỏ lớp khỏi phạm vi cho cả benchmark. Series giữ phạm vi cố định. Nếu cần thay đổi, tạo series khác. Kiểm tra bảng trước khi bấm chạy.
-4. Worker đọc lại GT và tên model, kiểm tra mapping một-một và ghi `class_resolution.json` trước ảnh đầu. Ví dụ GT gồm helmet, pedestrian, car. Chọn pedestrian và car, map pedestrian sang person ID 0. Prediction person xuất YOLO ID 1. Car tự khớp và xuất ID 2. Lớp ngoài phạm vi bị loại, danh sách GT vẫn giữ đủ ba dòng.
-5. Workspace hiển thị tên lớp đầu ra, runner, thiết bị và việc dùng lại model. Kiểm tra `summary` và preview trước khi dùng nhãn để train. Không có GT thì dùng hệ lớp model và không có mAP.
-
-## API
-
-Đọc lớp qua `GET /models/{name}/classes?framework=custom`. Gửi `POST /jobs` với ID thật thay hai giá trị minh họa.
-
-```json
-{
-  "images_upload_id": "<images_id>",
-  "gt_upload_id": "<gt_id>",
-  "classes": ["pedestrian", "car"],
-  "device": "cpu",
-  "models": [
-    {"model":"detector.pt","framework":"custom","class_map":{"pedestrian":0}},
-    {"model":"yolo26x.onnx","framework":"onnx","class_map":{"pedestrian":0}}
-  ]
-}
-```
-
-`models[].framework` ưu tiên hơn framework chung. Chỉ Ultralytics hỗ trợ tự tải tên trong whitelist. Với GT có metadata lớp, API kiểm tra mapping cả nhóm trước khi xếp hàng và trả 422 nếu sai. HTTP 202 xác nhận xếp hàng. Xem `GET /jobs/{id}` để kiểm tra lỗi và `GET /jobs/{id}/result` khi hoàn tất. Mapping sai, file hỏng hoặc tensor không hợp lệ làm job failed. Worker không tự đổi sang model khác.
-
-Backend giữ hàng đợi. Sandbox chạy tuần tự từng job qua HTTP nội bộ. Mỗi workspace dùng một backend và một sandbox. Cache giữ một model theo runner, đường dẫn, thiết bị thực tế và thông tin file. A → A dùng lại, A → B → A tải lại. Lỗi job xóa cache. CLI load riêng. Sandbox lưu tên lớp theo phiên bản checkpoint và runner trong models/.metadata. Khi chưa có metadata, worker có thể tiếp nhận model Ultralytics đã nạp lúc kiểm tra lớp. Custom đọc tên lớp từ extra/names.json trong TorchScript.
-
-Đối chiếu `runner`, `requested_device`, `actual_device`, `fallback`, `cache_hit`, `runner_load_ms` và `latency_ms` trong summary. CUDA không khả dụng hoặc sai index chuyển về CPU. OOM khi đang chạy vẫn báo lỗi. Đối chiếu scope và mapping từng model trước khi kết luận về metrics.
-
-## Chọn thiết bị
-
-Trong Benchmark điền `cuda` hoặc `cuda:0` vào device, hoặc truyền cùng giá trị vào `--device`. Chọn `cpu` để ép chạy CPU. CUDA ở đây dành cho GPU NVIDIA. Kiểm tra `actual_device` sau khi chạy, kể cả khi máy nhận GPU.
-
-**ONNX Runtime.** Bản cài mặc định dùng torch cu124 và onnxruntime-gpu 1.22.0. Nếu nâng cấp từ môi trường CPU, gỡ gói cũ trước vì hai bản cùng cung cấp module onnxruntime. Chỉ chạy các lệnh sau trong .venv của M25.
-
-```powershell
-python -m pip uninstall -y onnxruntime
-python -m pip install onnxruntime-gpu==1.22.0
-python -c "import torch, onnxruntime as ort; print(torch.cuda.is_available(), ort.get_available_providers())"
-python script/check_yolo26.py yolo26x.pt cuda
-```
-
-Runner ưu tiên CUDAExecutionProvider theo index, có CPUExecutionProvider dự phòng. Torch được import trước để nạp thư viện CUDA. Nếu PyTorch thiếu CUDA hoặc session chỉ có CPU, job ghi lý do và chạy CPU. Tiền xử lý ảnh và NMS vẫn chạy trên CPU. Lệnh đối chứng có chủ ý dừng nếu thực tế dùng sai thiết bị, tránh báo nhầm hiệu năng.
-
-## Chuẩn bị model
-
-Từ thư mục gốc, kích hoạt .venv và thay đường dẫn mẫu. Mỗi lệnh dùng output riêng để tránh ghi đè model trùng stem.
-
-```powershell
-. .\.venv\Scripts\Activate.ps1
-python script/main.py --model workspace/models/yolo26m.pt --input images --output workspace/pt --device cpu
-python script/main.py --framework torchvision --model detector.pt --input images --output workspace/rcnn --device cpu
-python script/main.py --framework custom --model custom.pt --input images --output workspace/custom --device cpu
-```
-
-Thêm `--gt workspace/uploads/<gt_id>/gt_yolo --classes pedestrian car --class-map map.json` để đánh giá. Nội dung map.json là `{"pedestrian":0}`. Khi có GT, số trong --classes là ID GT. Không có GT, số là ID model.
-
 **Torchvision** lưu bằng `torch.save({"names":["car"],"state_dict":model.state_dict()}, "detector.pt")`. Khởi tạo fasterrcnn_resnet50_fpn với num_classes bằng số lớp cộng một. Runner trừ 1 khỏi ID foreground trước khi map.
 
 **Custom** nhận tensor RGB FP32 [1,3,H,W] trong [0,1]. Model trả [N,6] sau NMS, mỗi hàng là x1,y1,x2,y2 pixel ảnh gốc, score [0,1], ID lớp nguyên từ 0. Ảnh trống trả [0,6]. Khi dùng CUDA, tránh trace hằng số cố định trên CPU. Dùng register_buffer cho tensor hằng để model chuyển thiết bị đồng bộ. Gói tên lớp trong TorchScript.
@@ -123,29 +66,33 @@ Xem [fixture](../script/test/test_runners.py) để thử giao thức. Với ki�
 
 **ONNX** dùng cùng checkpoint YOLO26x và giữ metadata Ultralytics. Runner letterbox 114, BGR sang RGB, chia 255, giải mã [1,4+C,8400] xywh + xác suất, NMS theo lớp và đưa box về ảnh gốc. Không hỗ trợ end2end=True hay NMS nhúng.
 
-```powershell
-python -m pip install onnx
-python -c "from ultralytics import YOLO; YOLO('yolo26x.pt').export(format='onnx', imgsz=640, dynamic=False, simplify=False, opset=17, end2end=False, device='cpu')"
-python script/main.py --framework onnx --model yolo26x.onnx --input images --output workspace/onnx --device cpu
-python script/check_yolo26.py yolo26x.pt
-```
 
-Lệnh cuối cần 5 ảnh JPG đầu tiên trong images với GT DatasetNinja tương ứng trong gt, có lớp car. [Kịch bản và kết quả](TEST_PIPELINE.md) phân biệt PT mặc định với PT dùng cùng padding.
+## Chạy CLI
 
-**Docker YOLO26x độc lập** đóng gói toàn bộ CLI. Mỗi lần docker run sẽ nạp lại trọng số.
+Trong venv từ gốc repo, ví dụ có GT YOLO đã chuẩn hóa và checkpoint có sẵn.
 
 ```powershell
-docker build --build-arg TORCH_VARIANT=cu124 -f docker/yolo26x/Dockerfile -t m25-yolo26x:cuda .
-$mounts = @("-v", "${PWD}/images:/data/images:ro", "-v", "${PWD}/workspace/docker-output:/output")
-docker run --rm --gpus all @mounts m25-yolo26x:cuda
-if ($LASTEXITCODE -eq 125) { docker run --rm @mounts m25-yolo26x:cuda }
+python script/main.py --framework ultralytics --model workspace/models/yolo26x.pt --input images --gt gt --ann-format yolo --output workspace/cli-demo --device cpu
 ```
 
-Để đối chứng sau khi build, dùng `python script/check_yolo26.py yolo26x.pt docker`. Script chạy hai lần cùng checkpoint và cùng bộ GT mẫu, có GPU rồi không có GPU. Xem [kết quả](TEST_PIPELINE.md).
+Bỏ --gt nếu chưa có nhãn chuẩn. Dùng thư mục output mới cho từng lần. Tùy chọn --classes nhận tên hoặc ID theo GT nếu có, theo model nếu không. --class-map đọc JSON như `{"bike":1}`, nghĩa là lớp GT bike ứng với ID 1 của model. Kiểm tra class_resolution.json trước khi dùng nhãn.
 
-Khi Docker không thể cấp GPU, lệnh thứ hai chạy cùng image không cấp GPU. Pipeline tự chọn CPU. Có thể chỉ build bản CPU nhẹ hơn trên máy không dùng NVIDIA.
+| Ngưỡng mặc định | Ý nghĩa |
+|---|---|
+| eval_conf 0,001 | Giữ dự đoán phục vụ đánh giá |
+| conf_threshold 0,25 | Lọc khung xuất ra cho người duyệt |
+| iou_threshold 0,7 | Ngưỡng NMS cho nguồn hỗ trợ |
+| correction_iou 0,5 | Mức chồng khớp để đối chiếu với GT |
+
+Giữ 0 ≤ eval_conf ≤ conf_threshold ≤ 1. Kết quả nằm trong các thư mục kết thúc bằng _prelabel, _preview_label và _output. Worker có thể bố trí báo cáo ngay dưới job. Khi dùng CUDA, xem actual_device và fallback trong summary. Nếu thiếu CUDA có thể chuyển CPU. Hết VRAM khi đang chạy vẫn có thể làm job thất bại. Chỉ cài một trong onnxruntime và onnxruntime-gpu.
+
+## Huấn luyện tùy chọn
+
+[train.py](../script/train.py) chạy độc lập với web. Dùng model Ultralytics tin cậy và một data.yaml, hoặc dùng --images, --gt và --ann-format để chuẩn bị lại dữ liệu. Chia train và validation tách biệt. Giữ tập đánh giá độc lập.
 
 ```powershell
-docker build -f docker/yolo26x/Dockerfile -t m25-yolo26x:cpu .
-docker run --rm -v "${PWD}/images:/data/images:ro" -v "${PWD}/workspace/docker-output:/output" m25-yolo26x:cpu
+python script/train.py --model rtdetr-l.pt --data dataset/data.yaml --epochs 50 --batch 8
+python script/train.py --model runs/train/exp/weights/last.pt --resume
 ```
+
+Thay đường dẫn last.pt theo lượt thực tế. Dùng best.pt cho Benchmark, kiểm tra metadata lớp. Xem --help với [main.py](../script/main.py), [convert.py](../script/convert.py), [preview_gt.py](../script/preview_gt.py) và train.py để biết tùy chọn hiện hành.
