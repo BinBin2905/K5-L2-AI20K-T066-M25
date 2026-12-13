@@ -1,6 +1,6 @@
-# Docker image thật · thiết kế đề xuất
+# Docker image do người dùng cung cấp · thiết kế đề xuất
 
-**Hiện chỉ có [mô phỏng local](DYNAMIC_CONTAINER.md).** File TAR không được chạy. Mục tiêu tương lai là mỗi job có một runtime tạm, dùng chung cho tất cả ảnh trong job rồi thu hồi. Chưa triển khai các bước dưới đây.
+[Runtime hiện tại](DYNAMIC_CONTAINER.md) chạy được mẫu nội bộ bằng Python hoặc Docker với ID do người vận hành ghim. Người dùng chỉ gửi được TAR vào vùng cách ly. Các bước kiểm duyệt và chạy image bên ngoài dưới đây là thiết kế cho tương lai.
 
 ## Từ upload đến duyệt
 
@@ -19,4 +19,4 @@ Backend gửi job ID và digest đã duyệt. Bộ điều phối kiểm tra quy
 
 - Giai đoạn 4 thử image nội bộ tin cậy, giới hạn CPU, RAM, dung lượng và thời gian, kiểm tra hủy và dọn tài nguyên.
 - Giai đoạn 5 mới xem xét image bên ngoài. Cần cô lập từng khách hàng và máy ảo riêng cả lúc kiểm thử lẫn lúc chạy. Thử sai quyền, digest thay đổi, upload gián đoạn, timeout, mất kết nối, thu hồi khi đang chạy và cấm đọc dữ liệu ngoài job.
-- Tuyệt đối không đổi trạng thái TAR trong kho mô phỏng để cấp quyền chạy.
+- Tuyệt đối không đổi trạng thái TAR trong kho cách ly để cấp quyền chạy.

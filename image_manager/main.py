@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -14,7 +15,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from .runtime import Runtime
+from .runtime import Runtime, DockerRuntime, docker
 from .validation import LIMIT, inspect_tar
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,13 @@ class Manager:
         root.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.ttl = ttl
+        self.image = os.getenv("M25_FIXTURE_IMAGE", "").strip()
+        if self.image:
+            if not re.fullmatch(r"sha256:[0-9a-f]{64}", self.image):
+                raise RuntimeError("M25_FIXTURE_IMAGE must be a full local image ID")
+            if docker("image", "inspect", "--format", "{{.Id}}", self.image) != self.image:
+                raise RuntimeError("Unexpected fixture image ID")
+        self.digest = self.image[7:] if self.image else FIXTURE_SHA
         self.images = {}
         self.leases = {}
         self.live = {}
@@ -49,10 +57,16 @@ class Manager:
             if "job_id" in row:
                 self.leases[row["job_id"]] = row
                 if row["state"] != "released":
+                    if row.get("docker"):
+                        DockerRuntime.remove(row["id"])
                     self.save(row, "expired")
                     self.save(row, "released")
             else:
                 self.images[row["id"]] = row
+                if row.get("docker") and row["state"] == "testing":
+                    DockerRuntime.remove(row["id"])
+                if row["fixture"] and row["digest"] != self.digest and row["state"] in ("ready", "pending_review"):
+                    self.save(row, "revoked", report="Mẫu đã thay đổi, cần kiểm tra lại.")
                 if row["state"] in ("scanning", "testing", "approved") or row.get("report") == "Chờ kiểm tra":
                     self.save(row, "failed", report="Interrupted validation")
         for path in root.glob("upload-*.part"):
@@ -79,13 +93,16 @@ class Manager:
                 raise HTTPException(413, "Kho cách ly mô phỏng đã đạt giới hạn 128 MiB")
             uid = secrets.token_hex(8)
             row = dict(spec.model_dump(), id=uid, fixture=fixture, archive_sha256=sha,
-                       digest=FIXTURE_SHA if fixture else None,
+                       digest=self.digest if fixture else None, docker=bool(self.image) and fixture,
                        classes={}, created=time.time(), report="Chờ kiểm tra")
             if path:
                 path.replace(self.root / (uid + ".tar"))
             self.save(row, "quarantined")
             self.images[uid] = row
             return row.copy()
+
+    def runtime(self, uid):
+        return DockerRuntime(self.digest, uid) if self.image else Runtime()
 
     def validate(self, uid):
         row = self.images[uid]
@@ -99,12 +116,14 @@ class Manager:
                 self.save(row, "quarantined", report=f"Linux AMD64 · {count} layer. Chỉ kiểm tra cấu trúc, chưa quét bảo mật. Cấm thực thi.")
                 return
             self.save(row, "testing")
-            runtime = Runtime()
+            runtime = self.runtime(uid)
             try:
                 classes = runtime.start(test=True)
             finally:
                 runtime.close()
-            self.save(row, "pending_review", classes=classes, report="Mẫu local đã kiểm tra health, lớp, ảnh có và không có box. Đã dừng server thử.")
+            with self.lock:
+                if row["state"] == "testing":
+                    self.save(row, "pending_review", classes=classes, report="Đã kiểm tra API, lớp, ảnh có và không có box. Đã dừng mẫu thử.")
         except Exception:
             self.save(row, "failed" if row["fixture"] else "rejected",
                       report="Kiểm thử mẫu thất bại" if row["fixture"] else "TAR không hợp lệ hoặc ngoài định dạng hỗ trợ")
@@ -118,7 +137,7 @@ class Manager:
         with self.lock:
             row = self.get(uid)
             if action == "approve" and row["fixture"] and row["state"] == "pending_review":
-                if digest != row["digest"] or digest != FIXTURE_SHA:
+                if digest != row["digest"] or digest != self.digest:
                     raise HTTPException(409, "Phiên bản mẫu đã thay đổi")
                 self.save(row, "approved")
                 return self.save(row, "ready")
@@ -136,7 +155,7 @@ class Manager:
         with self.lock:
             row = self.get(spec.image_id)
             if (not row["fixture"] or row["state"] != "ready" or row["digest"] != spec.digest
-                    or FIXTURE_SHA != spec.digest):
+                    or self.digest != spec.digest):
                 raise HTTPException(409, "Image chưa sẵn sàng hoặc digest sai")
             if job in self.leases:
                 old = self.leases[job]
@@ -145,12 +164,12 @@ class Manager:
                 raise HTTPException(409, "Job đã kết thúc hoặc khác image")
             if self.live:
                 raise HTTPException(429, "Đã hết quota runtime local")
-            lease = dict(id=secrets.token_hex(12), job_id=job, **spec.model_dump())
+            lease = dict(id=secrets.token_hex(12), job_id=job, docker=bool(self.image), **spec.model_dump())
             self.leases[job] = lease
             self.save(lease, "requested")
             try:
                 self.save(lease, "provisioning")
-                runtime = self.live[job] = Runtime()
+                runtime = self.live[job] = self.runtime(lease["id"])
                 self.save(lease, "starting")
                 if runtime.start() != row["classes"]:
                     raise ValueError("Classes changed")
@@ -172,7 +191,7 @@ class Manager:
             lease["expires"] = time.time()+self.ttl
             if connect:
                 runtime = self.live[job]
-                return {"port": runtime.port, "token": runtime.token, "digest": lease["digest"], "image_id": lease["image_id"]}
+                return {"docker": bool(self.image), "port": runtime.port, "token": runtime.token, "digest": lease["digest"], "image_id": lease["image_id"]}
             return lease.copy()
 
     def release(self, job, reason="completed"):
@@ -227,7 +246,7 @@ app = FastAPI(lifespan=lifespan, openapi_url=None)
 @app.middleware("http")
 async def private(request: Request, call_next):
     if request.method == "GET" and request.url.path == "/health":
-        return JSONResponse({"status": "ok", "mode": "simulation"})
+        return JSONResponse({"status": "ok", "mode": "docker" if app.state.manager.image else "simulation"})
     key = os.getenv("M25_MANAGER_KEY", "")
     if (os.getenv("M25_IMAGE_SIMULATION") != "1" or len(key) < 32 or request.headers.get("origin") or
             not secrets.compare_digest(request.headers.get("x-manager-key", "").encode(), key.encode())):

@@ -52,7 +52,7 @@ def run(client, env):
                       headers={**submit, "Content-Type": "application/x-tar"}).raise_for_status().json()
     item = client.post(route+"/fixtures", json=version, headers=submit).raise_for_status().json()
     path = f"{route}/{item['id']}"
-    for _ in range(100):
+    for _ in range(300):
         info = client.get(path, headers=review).raise_for_status().json()
         if info["state"] == "pending_review":
             break
@@ -66,6 +66,7 @@ def run(client, env):
     client.post(path+"/approve", headers=review, params={"digest":info["digest"]}).raise_for_status()
     print("PASS validation, rejection, reviewer permissions, digest")
     model = client.get("/models").json()["models"][0]
+    assert bool(info.get("docker")) == bool(env.get("M25_FIXTURE_IMAGE"))
     assert model["classes"] == {"0": "person"}
     assert not list(Path(env["M25_IMAGE_STORE"]).rglob("????????????????????????.json"))
     img = io.BytesIO()
@@ -98,13 +99,16 @@ def run(client, env):
         if job["model"] == model["name"]:
             assert data["model_meta"]["runtime_state"] == "released"
         if not cancel:
-            assert client.get(job_path+"/result").json()["summary"]["mAP"] == 1
+            summary = client.get(job_path+"/result").json()["summary"]
+            assert summary["mAP"] == 1
+            if job["model"] == model["name"]:
+                assert summary["actual_device"] == ("docker" if info.get("docker") else "simulation")
             assert client.post(job_path+"/preview-compare", json={}).json()["total"] == 1
 
     for job in jobs:
         wait(job)
     client.get("/compare", params={"job_ids":",".join(j["job_id"] for j in jobs)}).raise_for_status()
-    print("PASS built-in TorchScript vs simulation, mAP=1, preview, compare, release")
+    print("PASS TorchScript vs", "Docker" if info.get("docker") else "simulation", "mAP=1, preview, compare, release")
     batch = archive((f"{i}.png", img.getvalue()) for i in range(100))
     dataset = client.post("/uploads", data={"kind":"images"}, files={"files":("batch.zip", batch)}).json()
     cancel = client.post("/jobs", json={"models":[spec], "images_upload_id": dataset["upload_id"]}, headers=submit)

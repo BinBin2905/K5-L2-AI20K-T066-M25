@@ -146,7 +146,7 @@ function JobProgress({
         </Badge>
       </div>
       {typeof job.model_meta?.runtime_state === "string" && <p className="text-xs text-fg-dim" role="status">
-        Runtime mô phỏng · {({provisioning:"Đang cấp", running:"Đang chạy", releasing:"Đang thu hồi", released:"Đã thu hồi", cleanup_failed:"Thu hồi thất bại"} as Record<string,string>)[job.model_meta.runtime_state]}
+        Runtime · {({provisioning:"Đang cấp", running:"Đang chạy", releasing:"Đang thu hồi", released:"Đã thu hồi", cleanup_failed:"Thu hồi thất bại"} as Record<string,string>)[job.model_meta.runtime_state]}
       </p>}
       {job.started_at && <p className="text-xs text-muted">Thời gian chạy: {Math.max(0, Math.floor(((job.finished_at ? Date.parse(job.finished_at) : now) - Date.parse(job.started_at)) / 1000))} giây</p>}
       <div className="rounded-lg border border-border bg-surface p-3">
@@ -725,7 +725,7 @@ export default function BenchmarkPage() {
                   {seriesList.error && <ErrorBanner error={seriesList.error} />}
                 </div>
                 {managed && <label className="block px-5 pb-4">
-                  <span className="form-label">Khóa người gửi · chạy mẫu mô phỏng</span>
+                  <span className="form-label">Khóa người gửi · chạy mẫu nội bộ</span>
                   <input type="password" autoComplete="off" className="field w-full" value={imageKey} onChange={e=>setImageKey(e.target.value)}/>
                 </label>}
                 {/* Thanh hành động */}

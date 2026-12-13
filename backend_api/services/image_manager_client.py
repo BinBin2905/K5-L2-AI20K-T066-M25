@@ -33,7 +33,7 @@ def manager(method, path, **kwargs):
     try:
         response = httpx.request(method, f"http://127.0.0.1:{port}{path}", trust_env=False,
                                  headers={"X-Manager-Key": os.getenv("M25_MANAGER_KEY", "")},
-                                 timeout=httpx.Timeout(12, connect=2), **kwargs)
+                                 timeout=httpx.Timeout(30, connect=2), **kwargs)
         data = response.json()
     except (httpx.HTTPError, ValueError) as exc:
         raise ApiError(503, "manager_unavailable", "Không kết nối được Image Manager") from exc
@@ -50,7 +50,8 @@ def managed(name):
 def model(row):
     if not row["fixture"] or row["state"] != "ready":
         raise ApiError(409, "image_unavailable", "Mẫu chưa được duyệt hoặc đã thu hồi")
-    return {"name": f"managed-{row['id']}.api", "display_name": f"{row['name']} · {row['version']} (mô phỏng)",
+    mode = "Docker" if row.get("docker") else "mô phỏng"
+    return {"name": f"managed-{row['id']}.api", "display_name": f"{row['name']} · {row['version']} ({mode})",
             "type": "external", "size_mb": 0, "sha256": row["digest"], "image_id": row["id"],
             "classes": {int(k): v for k, v in row["classes"].items()}}
 

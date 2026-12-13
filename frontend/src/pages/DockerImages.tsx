@@ -8,7 +8,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 
 type Entry = {
-  id: string; name: string; version: string; fixture: boolean; state: string;
+  id: string; name: string; version: string; fixture: boolean; docker?: boolean; state: string;
   digest: string | null; archive_sha256: string | null; history: string[];
   classes: Record<string, string>; report: string;
 };
@@ -63,7 +63,7 @@ export function DockerImages() {
     }
   }
   return <div className="space-y-5">
-    <Card title="Docker Images" icon="model" right={<Badge tone="warn">Mô phỏng local</Badge>}
+    <Card title="Docker Images" icon="model" right={<Badge tone="warn">Mẫu nội bộ</Badge>}
       subtitle="Chỉ mẫu của M25 chạy được. File TAR luôn nằm ở khu cách ly, chưa được quét bảo mật.">
       {!session && <p className="mb-3 text-xs text-muted">Bật M25_IMAGE_SIMULATION=1 và khởi động Image Manager theo docs/DYNAMIC_CONTAINER.md. Khóa chỉ dùng trong phiên này.</p>}
       {!session ? <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
@@ -100,12 +100,12 @@ export function DockerImages() {
         <div className="flex flex-wrap items-center gap-3">
           <strong className="break-all">{item.name}</strong><code>{item.version}</code>
           <Badge tone={item.state==="ready"?"ok":item.state==="rejected"?"danger":"muted"}>{titles[item.state]}</Badge>
-          <span className="text-xs text-muted">{item.fixture ? "Mẫu mô phỏng" : "TAR"}</span>
+          <span className="text-xs text-muted">{item.docker ? "Docker · mạng tắt" : item.fixture ? "Mẫu mô phỏng" : "TAR"}</span>
         </div>
         <p className="text-sm text-fg-dim">{item.report}</p>
         <details className="space-y-2 text-xs text-muted"><summary className="cursor-pointer text-accent">Báo cáo kiểm tra</summary>
           <p>{item.history.map(s=>titles[s]).join(" → ")}</p>
-          <p className="break-all">{item.fixture?"SHA-256 mã mẫu":"SHA-256 TAR"} · {item.digest ?? item.archive_sha256}</p>
+          <p className="break-all">{item.docker ? "Image ID" : item.fixture ? "SHA-256 mã mẫu" : "SHA-256 TAR"} · {item.digest ?? item.archive_sha256}</p>
           <p>Lớp · {Object.values(item.classes).join(", ") || "Chưa có"}</p>
         </details>
         <div className="flex flex-wrap items-center gap-2">

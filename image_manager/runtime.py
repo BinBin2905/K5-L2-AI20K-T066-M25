@@ -1,5 +1,10 @@
-"""One loopback fixture per lease. No container runtime or shell involved."""
+"""Loopback test service, either in-process or in a pinned local image."""
+import base64
 import io
+import json
+import os
+import re
+import subprocess
 import secrets
 import socket
 import threading
@@ -13,12 +18,12 @@ from examples.custom_model_api.server import model_api
 
 
 class Runtime:
-    def __init__(self):
+    def __init__(self, **options):
         self.token = secrets.token_urlsafe(32)
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.port = self.sock.getsockname()[1]
-        self.server = uvicorn.Server(uvicorn.Config(model_api(self.token), log_level="error",
+        self.server = uvicorn.Server(uvicorn.Config(model_api(self.token, **options), log_level="error",
                                     access_log=False, lifespan="off", timeout_graceful_shutdown=1))
         self.thread = threading.Thread(target=self.server.run, kwargs={"sockets": [self.sock]}, daemon=True)
 
@@ -29,24 +34,7 @@ class Runtime:
             if not self.thread.is_alive() or time.monotonic() >= deadline:
                 raise TimeoutError("Fixture startup timeout")
             time.sleep(.01)
-        with httpx.Client(base_url=f"http://127.0.0.1:{self.port}", trust_env=False, timeout=timeout,
-                          headers={"Authorization": f"Bearer {self.token}"}) as client:
-            if client.get("/health").raise_for_status().json().get("status") != "ok":
-                raise ValueError("Fixture unhealthy")
-            classes = client.get("/classes").raise_for_status().json()["classes"]
-            if classes != {"0": "person"}:
-                raise ValueError("Unexpected fixture classes")
-            if test:
-                for color in ("black", "white"):
-                    data = io.BytesIO()
-                    Image.new("RGB", (100, 100), color).save(data, "PNG")
-                    response = client.post("/predict", files={"image": ("sample.png", data.getvalue())},
-                                           data={"conf": ".1", "iou": ".7"})
-                    rows = response.raise_for_status().json()["predictions"]
-                    expected = [] if color == "black" else [{"bbox": [10,20,90,80], "confidence": .99, "class_id": 0}]
-                    if rows != expected:
-                        raise ValueError("Fixture predictions mismatch")
-            return classes
+        return probe(self, timeout, test)
 
     def close(self):
         self.server.should_exit = True
@@ -55,3 +43,91 @@ class Runtime:
         self.sock.close()
         if self.thread.is_alive():
             raise RuntimeError("Cannot stop fixture")
+
+
+def probe(runtime, timeout, test):
+    with httpx.Client(base_url=f"http://127.0.0.1:{runtime.port}", trust_env=False, timeout=timeout,
+                      headers={"Authorization": f"Bearer {runtime.token}"}) as client:
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                health = client.get("/health").raise_for_status().json()
+                break
+            except httpx.TransportError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.1)
+        if health.get("status") != "ok":
+            raise ValueError("Fixture unhealthy")
+        classes = client.get("/classes").raise_for_status().json()["classes"]
+        if classes != {"0": "person"}:
+            raise ValueError("Unexpected fixture classes")
+        if test:
+            for color in ("black", "white"):
+                data = io.BytesIO()
+                Image.new("RGB", (100, 100), color).save(data, "PNG")
+                response = client.post("/predict", files={"image": ("sample.png", data.getvalue())},
+                                       data={"conf": ".1", "iou": ".7"})
+                rows = response.raise_for_status().json()["predictions"]
+                expected = [] if color == "black" else [{"bbox": [10,20,90,80], "confidence": .99, "class_id": 0}]
+                if rows != expected:
+                    raise ValueError("Fixture predictions mismatch")
+        return classes
+
+
+def docker(*args):
+    return subprocess.run(["docker", *args], check=True, timeout=10,
+                          capture_output=True, text=True).stdout.strip()
+
+
+class DockerRuntime(Runtime):
+    """Operator-pinned fixture. No network, user mounts or uploaded code."""
+    def __init__(self, digest, uid):
+        if not re.fullmatch("[a-f0-9]{64}", digest) or not re.fullmatch("[a-f0-9]{16,24}", uid):
+            raise ValueError("Invalid pinned image or runtime ID")
+        self.image = "sha256:" + digest
+        self.name = "m25-fixture-" + uid
+        self.lock = threading.Lock()
+        self.process = None
+        super().__init__(predict_image=self.predict)
+
+    def start(self, test=False):
+        self.process = subprocess.Popen([
+            "docker", "run", "-i", "--pull=never", "--rm", "--name", self.name,
+            "--label", "m25.lease=" + self.name, "--network=none", "--read-only",
+            "--user=65532:65532", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--pids-limit=64", "--memory=256m", "--memory-swap=256m", "--cpus=1",
+            "--log-driver=none", self.image], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        # Require a round trip through this container before issuing a lease.
+        return super().start(timeout=8, test=True)
+
+    def predict(self, data, conf, iou):
+        payload = json.dumps([base64.b64encode(data).decode(), conf, iou])
+        with self.lock:
+            proc = self.process
+            proc.stdin.write(payload.encode() + b"\n")
+            proc.stdin.flush()
+            line = proc.stdout.readline(2 * 1024**2 + 1)
+            if not line.endswith(b"\n"):
+                raise RuntimeError("Incomplete fixture response")
+            return json.loads(line)
+
+    @staticmethod
+    def remove(uid):
+        if not re.fullmatch("[a-f0-9]{16,24}", uid):
+            raise ValueError("Invalid lease ID")
+        name = "m25-fixture-" + uid
+        cid = docker("ps", "-aq", "--no-trunc", "--filter", "name=^/" + name + "$",
+                     "--filter", "label=m25.lease=" + name)
+        if cid:
+            docker("rm", "-f", cid)
+
+    def close(self):
+        try:
+            if self.process:
+                self.remove(self.name.removeprefix("m25-fixture-"))
+                self.process.wait(timeout=4)
+                self.process.stdin.close()
+                self.process.stdout.close()
+        finally:
+            super().close()

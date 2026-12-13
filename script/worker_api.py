@@ -299,6 +299,7 @@ def start(job_id: str):
                 if lease["digest"] != meta["sha256"] or lease["image_id"] != dynamic:
                     raise ValueError("Digest mismatch")
                 runner = ExternalAPIRunner(None, None, port=lease["port"], token=lease["token"])
+                runner.runtime_device = "docker" if lease.get("docker") else "simulation"
                 if runner.names != meta["classes"]:
                     raise ValueError("Class mismatch")
                 runner.names = normalize_names(runner.names)

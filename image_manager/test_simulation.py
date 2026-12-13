@@ -27,6 +27,11 @@ class Stub:
         pass
 
 
+@pytest.fixture(autouse=True)
+def clear_image(monkeypatch):
+    monkeypatch.delenv("M25_FIXTURE_IMAGE", raising=False)
+
+
 @pytest.fixture
 def manager(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "Runtime", Stub)
@@ -169,3 +174,33 @@ def test_predict_timeout_and_release(monkeypatch):
         with api.runtime(job, Event(), lambda state: None):
             runner.request("/predict", data={})
     assert calls == ["POST", "DELETE"]
+
+
+def test_reject_mutable_tag(tmp_path, monkeypatch):
+    monkeypatch.setenv("M25_FIXTURE_IMAGE", "demo:latest")
+    with pytest.raises(RuntimeError, match="full local image ID"):
+        Manager(tmp_path)
+
+
+def test_changed_image_revokes_approval(manager, tmp_path, monkeypatch):
+    approved = approve(manager)
+    pinned = "sha256:" + "a" * 64
+    monkeypatch.setenv("M25_FIXTURE_IMAGE", pinned)
+    monkeypatch.setattr(main, "docker", lambda *args: pinned)
+    restarted = Manager(tmp_path)
+    assert restarted.get(approved.image_id)["state"] == "revoked"
+    with pytest.raises(HTTPException):
+        restarted.allocate("job", approved)
+
+
+def test_docker_cleanup_matches_lease(monkeypatch):
+    commands = []
+    def run(*args):
+        commands.append(args)
+        return "c" * 64
+    monkeypatch.setattr("image_manager.runtime.docker", run)
+    uid = "a" * 16
+    main.DockerRuntime.remove(uid)
+    assert "name=^/m25-fixture-" + uid + "$" in commands[0]
+    assert "label=m25.lease=m25-fixture-" + uid in commands[0]
+    assert commands[1] == ("rm", "-f", "c" * 64)

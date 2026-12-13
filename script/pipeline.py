@@ -129,7 +129,7 @@ class PreLabelPipeline:
             self.device = self._resolve_device()
         args = self.cfg.framework, self.cfg.model_path, self.device
         if self.model is not None and self.cfg.framework == "external":
-            self.device = "simulation"
+            self.device = getattr(self.model, "runtime_device", "simulation")
         elif self.cache is None or self.cfg.framework == "external":
             self.model = load_runner(*args)
         else:

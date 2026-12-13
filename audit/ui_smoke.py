@@ -60,14 +60,14 @@ def check(page, base, env):
     button("Duyệt mẫu").click()
     page.get_by_text("Mở Benchmark", exact=True).click()
     page.locator("button.dataset").first.click()
-    page.get_by_text("Local Demo · 1.0 (mô phỏng)", exact=True).first.click()
-    page.get_by_label("Khóa người gửi · chạy mẫu mô phỏng").fill(env["M25_SUBMIT_KEY"])
+    page.get_by_text("Local Demo · 1.0 (").first.click()
+    page.get_by_label("Khóa người gửi · chạy mẫu nội bộ").fill(env["M25_SUBMIT_KEY"])
     page.on("dialog", lambda d: d.accept())
     with page.expect_response(lambda r: r.url.endswith("/jobs") and r.request.method == "POST") as response:
         button("Chạy benchmark").click()
     assert response.value.status == 202
     job = response.value.json()["jobs"][0]["job_id"]
-    expect(page.get_by_text("Runtime mô phỏng · Đã thu hồi").first).to_be_visible(timeout=45000)
+    expect(page.get_by_text("Runtime · Đã thu hồi").first).to_be_visible(timeout=45000)
     print("PASS approved fixture, benchmark and release")
 
     url = base + "/workspace?job=" + job
