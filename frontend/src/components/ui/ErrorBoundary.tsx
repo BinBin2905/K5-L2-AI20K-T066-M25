@@ -16,7 +16,7 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="m-2 rounded-xl border border-danger/25 bg-danger/[0.05] p-6">
+        <div className="mx-auto mt-6 max-w-3xl rounded-xl border border-danger/25 bg-danger/[0.05] p-5">
           <div className="flex items-center gap-2 text-danger">
             <Icon name="alert" size={18} />
             <h2 className="text-[15px] font-semibold">

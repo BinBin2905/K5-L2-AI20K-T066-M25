@@ -1,8 +1,8 @@
 // Logo: khung bounding-box với góc đánh dấu — gợi ý pre-annotation.
-export function BrandMark({ size = 30 }: { size?: number }) {
+export function BrandMark({ size = 28 }: { size?: number }) {
   return (
     <span
-      className="relative grid shrink-0 place-items-center rounded-[34%] bg-accent text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.5),0_6px_16px_-6px_rgb(var(--accent)/0.45)]"
+      className="relative grid shrink-0 place-items-center rounded-lg bg-accent text-accent-fg"
       style={{ width: size, height: size }}
     >
       <svg

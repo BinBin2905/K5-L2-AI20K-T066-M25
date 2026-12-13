@@ -26,7 +26,7 @@ export function ProgressBar({
           style={{
             width: `${clamped}%`,
             backgroundImage: active
-              ? "linear-gradient(135deg, rgb(var(--accent-fg) / 0.16) 25%, transparent 25%, transparent 50%, rgb(var(--accent-fg) / 0.16) 50%, rgb(var(--accent-fg) / 0.16) 75%, transparent 75%)"
+              ? "linear-gradient(135deg, rgb(var(--accent-fg) / 0.12) 25%, transparent 25%, transparent 50%, rgb(var(--accent-fg) / 0.12) 50%, rgb(var(--accent-fg) / 0.12) 75%, transparent 75%)"
               : undefined,
             backgroundSize: active ? "16px 16px" : undefined,
           }}

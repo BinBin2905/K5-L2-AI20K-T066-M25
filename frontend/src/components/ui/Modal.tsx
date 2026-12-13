@@ -29,7 +29,7 @@ export function Modal({
   if (!open) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-fade-in"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -37,20 +37,16 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`w-full rounded-[24px] border border-fg/[0.12] bg-surface/95 shadow-pop backdrop-blur-xl animate-scale-in ${width}`}
+        className={`metal-border w-full rounded-xl bg-surface shadow-pop animate-scale-in ${width}`}
       >
-        <header className="flex items-center justify-between border-b border-border/70 px-6 py-4">
-          <h3 className="text-[15px] font-medium tracking-[-0.01em]">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng"
-            className="grid h-8 w-8 place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-300 hover:rotate-90 hover:bg-fg/[0.08] hover:text-fg"
-          >
+        <span aria-hidden="true" className="metal-sheen" />
+        <header className="flex h-12 items-center justify-between border-b border-border pl-5 pr-2.5">
+          <h3 className="text-[14px] font-semibold tracking-[-0.01em]">{title}</h3>
+          <button type="button" onClick={onClose} aria-label="Đóng" className="icon-btn">
             <Icon name="x" size={15} />
           </button>
         </header>
-        <div className="p-6">{children}</div>
+        <div className="p-5">{children}</div>
       </div>
     </div>,
     document.body,

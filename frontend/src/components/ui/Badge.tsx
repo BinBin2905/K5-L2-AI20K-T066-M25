@@ -15,7 +15,7 @@ export function Badge({
   dot?: boolean;
 }) {
   const tones: Record<string, string> = {
-    muted: "bg-fg/[0.05] text-fg-dim border-fg/[0.12]",
+    muted: "bg-fg/[0.05] text-fg-dim border-border-strong/80",
     ok: "bg-ok/10 text-ok border-ok/25",
     warn: "bg-warn/10 text-warn border-warn/25",
     danger: "bg-danger/10 text-danger border-danger/25",
@@ -31,7 +31,7 @@ export function Badge({
   return (
     <span
       title={title}
-      className={`inline-flex h-[22px] max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2 text-[11px] font-medium leading-none tabular-nums ${tones[tone]}`}
+      className={`inline-flex h-5 max-w-full items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 text-[11px] font-medium leading-none tabular-nums ${tones[tone]}`}
     >
       {dot && (
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dots[tone]}`} />

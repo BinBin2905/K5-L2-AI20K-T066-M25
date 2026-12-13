@@ -87,11 +87,11 @@ Frontend vẫn chạy bình thường, chỉ là chưa kết nối được back
 
 ### 4.5. Badge GPU / số liệu hiển thị "lạ"
 
-Thanh trên cùng hiển thị **đúng những gì backend trả về** ở `/health` (tên GPU, CUDA/CPU, version). Nếu thấy giá trị không khớp máy mình → đang kết nối nhầm backend (kiểm tra cổng 8000 đang do chương trình nào chạy).
+Ô **Backend** ở cuối thanh bên trái hiển thị **đúng những gì backend trả về** ở `/health` (tên GPU, CUDA/CPU, version). Nếu thấy giá trị không khớp máy mình → đang kết nối nhầm backend (kiểm tra cổng 8000 đang do chương trình nào chạy).
 
 ### 4.6. Giao diện bị "kẹt" màu lạ / muốn về mặc định
 
-Theme đang chọn được lưu trong trình duyệt. Bấm nút **Giao diện** ở góc trên bên phải để đổi lại, hoặc mở DevTools → Console:
+Theme đang chọn được lưu trong trình duyệt. Bấm mục **Giao diện** ở cuối thanh bên trái để đổi lại, hoặc mở DevTools → Console:
 ```js
 localStorage.removeItem("ui:theme:v2"); location.reload();
 ```
@@ -113,30 +113,27 @@ npm run gen:types
 
 **Không đổi:** route, logic gọi API (`src/api/`), hooks (`src/hooks/`), dữ liệu gửi lên backend. → Backend không cần sửa gì.
 
-**Đổi giao diện (bản "Noir" — tối giản đen/trắng, nền khói động):**
-- Theme mặc định mới **Noir** (đen đơn sắc) và bản sáng **Frost**; 10 bộ màu cũ vẫn còn trong nút **Giao diện**. Tự lưu lựa chọn (key `ui:theme:v2`, nên lần đầu mở bản mới sẽ thấy Noir).
-- Sidebar trái được thay bằng **thanh điều hướng nổi** ở trên, xếp theo thứ tự quy trình: Library → Benchmark → Workspace → Reports. Màn hẹp (< 1024px) có thêm một hàng menu bên dưới.
-- Nền **khói động**: khối sáng mờ trôi chậm, dải sáng cong có đốm sáng chạy dọc, nghiêng nhẹ theo chuột, phủ hạt nhiễu (`SmokeBackdrop.tsx`).
-- Đầu mỗi trang là **hero**: nhãn bước, tiêu đề lớn hiện dần, dòng "Cuộn xuống" (bấm biểu tượng chuột để cuộn tới nội dung).
-- Nút bo tròn: nút chính có chữ cuộn lên + quầng sáng khi hover, nút phụ có vệt sáng lướt qua, nhấn thì co nhẹ.
-- Card bo góc lớn, có đốm sáng theo con trỏ và hiện dần khi cuộn tới. Mọi hiệu ứng tự tắt nếu máy bật "giảm chuyển động".
-- Endpoint API chuyển xuống chân trang.
+**Đổi giao diện (bản "Studio" — kiểu ứng dụng công cụ, gọn và phẳng):**
+- Bố cục ứng dụng: **thanh bên trái** gồm menu theo quy trình (Library → Benchmark → Workspace → Reports, có số bước), ô trạng thái **Backend** (CUDA/CPU, GPU, version, địa chỉ API), mục **Giao diện**, **Hướng dẫn** và **Thu gọn** (thanh bên thu còn icon, nhớ trạng thái). Màn hẹp (< 1024px): thanh trên có nút menu mở thanh bên dạng ngăn kéo.
+- Đầu trang gọn: nhãn bước · tiêu đề · mô tả ngắn, thao tác (vd. tab Series/Jobs) nằm bên phải. Bỏ hero chữ lớn, nền khói động, gợi ý "cuộn xuống".
+- Theme mặc định mới **Studio** (xám trung tính · xanh chàm) và bản sáng **Daylight**; Noir, Frost và 10 bộ màu cũ vẫn còn trong mục **Giao diện**. Ai đã tự chọn theme thì giữ nguyên lựa chọn (key `ui:theme:v2`).
+- Các khung chính (card, Hướng dẫn nhanh, Tiến độ quy trình, modal) có **viền xám kim loại** với vệt sáng lướt chéo qua mỗi ~8 giây; khung lồng trong khung khác giữ viền kim loại tĩnh. Vệt sáng chỉ dùng `transform` nên không làm chậm trang.
+- Card phẳng, nút/ô nhập cao 32px bo góc vừa, bảng gọn hơn. Hiệu ứng động ngắn và nhẹ (chuyển trang, nền mục menu trượt, modal/ngăn kéo, toast); tự tắt nếu máy bật "giảm chuyển động".
+- Workspace: canvas chỉnh nhãn co theo bề rộng khung xem (tối đa 960×540) để không phải cuộn ngang.
 - Biểu đồ đổi màu theo theme; model **A luôn xanh dương, B luôn cam** để dễ so sánh.
-- Sửa lỗi: modal (vd. "Upload model") có lúc hiện lệch khỏi màn hình do hiệu ứng xuất hiện giữ `transform` — nay modal render qua portal và hiệu ứng dùng fill `backwards`.
-- Sửa lỗi hiển thị nhỏ: bảng lệch cột (Library, Reports), cảnh báo `.pt` bị lặp, thanh upload đứng 0%, chú thích biểu đồ đè trục X.
+- Modal và ngăn kéo render qua portal; hiệu ứng xuất hiện dùng fill `backwards` (tránh lỗi modal lệch khỏi màn hình).
 
-**File mới đáng chú ý:**
+**File đáng chú ý:**
 
 | File | Vai trò |
 |---|---|
+| `src/components/ui/AppShell.tsx` | Khung ứng dụng: thanh bên trái, trạng thái backend, thu gọn, ngăn kéo mobile |
 | `src/lib/theme.ts` | Danh sách theme, lưu/đổi theme, hook `useTheme()` |
-| `src/components/ui/ThemePicker.tsx` | Nút & bảng chọn giao diện |
+| `src/components/ui/ThemePicker.tsx` | Mục & bảng chọn giao diện |
+| `src/components/ui/PageHeader.tsx` | Đầu mỗi trang (nhãn bước, tiêu đề, mô tả, thao tác) |
 | `src/components/ui/Icon.tsx` | Bộ icon SVG dùng chung |
-| `src/components/ui/PageHeader.tsx` | Hero đầu mỗi trang (nhãn bước, tiêu đề, gợi ý cuộn) |
-| `src/components/ui/Topbar.tsx` | Thanh điều hướng nổi + trạng thái backend + nút Hướng dẫn |
-| `src/components/ui/SmokeBackdrop.tsx` | Nền khói động phía sau toàn app |
-| `src/components/ui/Footer.tsx`, `BrandMark.tsx` | Chân trang (endpoint API) và logo |
-| `src/index.css` | Biến màu của 12 theme + style dùng chung (`.field`, `.eyebrow`, `.pill`, `.btn-sheen`, …) |
+| `src/components/ui/BrandMark.tsx` | Logo |
+| `src/index.css` | Biến màu của 14 theme + style dùng chung (`.field`, `.eyebrow`, `.stat`, `.icon-btn`, …) |
 
 ---
 
@@ -144,6 +141,7 @@ npm run gen:types
 
 - **Không dùng mã màu cứng** (`#1f2937`, `bg-[#0b203a]`…). Dùng token: `bg-surface`, `bg-surface-2`, `border-border`, `text-fg`, `text-muted`, `text-accent`, `bg-ok/10`, `text-danger`… → tự đổi theo theme.
 - Ô nhập liệu: dùng class **`field`** (`<input className="field w-full" />`).
-- Card có màu: `<Card title="..." icon="model" tone="accent">` — `tone` nhận `accent` | `accent-2` | `accent-3` | `neutral`.
+- Card: `<Card title="..." subtitle="..." icon="model" right={...}>` — card phẳng, không tô màu; dùng màu nhấn cho trạng thái/lựa chọn thay vì trang trí.
+- Khung tự làm có viền kim loại: thêm class `metal-border` (thay cho `border border-border`), muốn có vệt sáng thì đặt `<span aria-hidden="true" className="metal-sheen" />` làm con đầu tiên. Không dùng `overflow-hidden` trên chính phần tử đó (sẽ cắt mất viền) — đặt lên phần tử con bên trong.
 - Icon: `<Icon name="upload" size={14} />` (xem danh sách tên trong `Icon.tsx`).
 - Thêm theme mới: thêm khối `[data-theme="ten-moi"] { ... }` trong `index.css` **và** thêm 1 mục vào `THEMES` trong `src/lib/theme.ts`.

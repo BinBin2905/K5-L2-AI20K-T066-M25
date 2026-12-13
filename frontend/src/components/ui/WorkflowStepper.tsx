@@ -27,57 +27,63 @@ export function WorkflowStepper() {
   ).length;
 
   return (
-    <div className="overflow-hidden rounded-[22px] border border-border/80 bg-surface/[0.88] shadow-card">
-      <div className="flex items-center justify-between border-b border-border/70 px-5 py-3">
-        <span className="eyebrow">Tiến độ quy trình</span>
-        <span className="font-mono text-[11px] text-muted">
-          <span className="text-fg-dim">{doneCount}</span>/{WORKFLOW_STEPS.length} hoàn tất
+    <div className="metal-border rounded-xl bg-surface shadow-card">
+      <span aria-hidden="true" className="metal-sheen" />
+      <div className="flex h-10 items-center justify-between border-b border-border px-4">
+        <span className="text-[13px] font-medium text-fg-dim">Tiến độ quy trình</span>
+        <span className="flex items-center gap-2.5 text-xs text-muted">
+          <span className="hidden h-1 w-24 overflow-hidden rounded-full bg-fg/[0.08] sm:block">
+            <span
+              className="block h-full rounded-full bg-ok transition-[width] duration-500 ease-out-expo"
+              style={{ width: `${(doneCount / WORKFLOW_STEPS.length) * 100}%` }}
+            />
+          </span>
+          <span className="font-mono">
+            <span className="text-fg-dim">{doneCount}</span>/{WORKFLOW_STEPS.length}
+          </span>
         </span>
       </div>
-      <ol className="grid md:grid-cols-5">
+      <ol className="grid overflow-hidden rounded-b-[11px] md:grid-cols-5">
         {WORKFLOW_STEPS.map((s, i) => {
           const isCurrent = i === current;
           const isDone = i < current || (i === 2 && hasDoneJob);
           const isLast = i === WORKFLOW_STEPS.length - 1;
 
           const node = isDone ? (
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-ok/15 text-ok ring-1 ring-ok/40">
-              <Icon name="check" size={13} strokeWidth={2.4} />
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-ok/15 text-ok">
+              <Icon name="check" size={12} strokeWidth={2.6} />
             </span>
           ) : isCurrent ? (
-            <span className="relative grid h-6 w-6 place-items-center rounded-full bg-accent font-mono text-[11px] font-semibold text-accent-fg">
-              <span className="absolute inset-0 rounded-full bg-accent/50 animate-ping-slow" />
-              <span className="relative">{i + 1}</span>
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-accent font-mono text-[10.5px] font-semibold text-accent-fg ring-4 ring-accent/15">
+              {i + 1}
             </span>
           ) : (
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-surface-2 font-mono text-[11px] text-muted ring-1 ring-border-strong">
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-surface-3 font-mono text-[10.5px] text-muted">
               {i + 1}
             </span>
           );
 
           const inner = (
             <div
-              className={`relative h-full px-5 py-4 transition-colors ${
-                isCurrent ? "bg-accent/[0.04]" : ""
-              } ${s.link ? "group-hover:bg-fg/[0.03]" : ""}`}
+              className={`h-full px-4 py-3 transition-colors duration-150 ${
+                s.link ? "group-hover:bg-fg/[0.025]" : ""
+              }`}
+              title={s.example ? `Ví dụ: ${s.example}` : undefined}
             >
-              {isCurrent && (
-                <span className="absolute inset-x-0 top-0 h-[2px] bg-accent" />
-              )}
-              <div className="mb-2.5 flex items-center gap-2">
+              <div className="mb-2 flex items-center gap-2">
                 {node}
                 {/* đường nối sang bước kế */}
                 {!isLast && (
                   <span
                     className={`hidden h-px flex-1 md:block ${
-                      isDone ? "bg-ok/40" : "bg-border-strong"
+                      isDone ? "bg-ok/35" : "bg-border-strong"
                     }`}
                   />
                 )}
               </div>
               <div
-                className={`flex items-center gap-1 text-[13px] font-semibold ${
-                  isCurrent ? "text-accent" : isDone ? "text-fg" : "text-fg-dim"
+                className={`flex items-center gap-1 text-[13px] font-medium ${
+                  isCurrent ? "text-fg" : isDone ? "text-fg-dim" : "text-muted"
                 }`}
               >
                 {s.label}
@@ -85,24 +91,19 @@ export function WorkflowStepper() {
                   <Icon
                     name="chevron-right"
                     size={13}
-                    className="opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-70"
+                    className="opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-x-0.5 group-hover:opacity-70"
                   />
                 )}
               </div>
-              <div className="mt-1 text-xs leading-relaxed text-muted">
+              <div className="mt-0.5 text-xs leading-relaxed text-muted">
                 {s.detail}
               </div>
-              {s.example && (
-                <div className="mt-1.5 text-[11px] text-muted/80">
-                  Ví dụ: {s.example}
-                </div>
-              )}
             </div>
           );
           return (
             <li
               key={i}
-              className={`border-border/70 ${!isLast ? "border-b md:border-b-0 md:border-r" : ""}`}
+              className={`border-border ${!isLast ? "border-b md:border-b-0" : ""}`}
             >
               {s.link ? (
                 <Link to={s.link} className="group block h-full">

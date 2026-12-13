@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RT-DETR Pre-Annotation Dashboard</title>
+    <!-- Đặt theme đã lưu trước khi vẽ trang để không bị nháy màu -->
+    <script>
+      try {
+        var t = localStorage.getItem("ui:theme:v2");
+        if (t) document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body class="bg-bg text-fg">
     <div id="root"></div>

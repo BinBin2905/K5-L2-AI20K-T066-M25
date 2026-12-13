@@ -44,11 +44,11 @@ function ClassChips({
 }) {
   const [input, setInput] = useState("");
   return (
-    <div className="field flex min-h-[36px] flex-wrap items-center gap-1.5 !py-1 focus-within:border-accent/60 focus-within:shadow-glow">
+    <div className="field flex min-h-8 flex-wrap items-center gap-1.5 !py-1 focus-within:border-accent/70 focus-within:shadow-glow">
       {classes.map((c) => (
         <span
           key={c}
-          className="inline-flex h-6 items-center gap-1 rounded-md border border-border-strong bg-surface-3 pl-2 pr-1 font-mono text-[11.5px] text-fg animate-scale-in"
+          className="inline-flex h-[22px] items-center gap-1 rounded-md bg-surface-3 pl-2 pr-1 font-mono text-[11.5px] text-fg animate-scale-in"
         >
           {c}
           <button
@@ -111,7 +111,7 @@ function JobProgress({
   const running = job.status === "queued" || job.status === "running";
 
   return (
-    <div className="space-y-3 rounded-lg border border-border bg-surface-2/40 p-4">
+    <div className="space-y-3 rounded-lg border border-border bg-surface-2/40 p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate font-mono text-[13px] font-medium text-fg">
@@ -144,7 +144,7 @@ function JobProgress({
           { k: "failed", v: job.counters.failed, c: job.counters.failed ? "text-danger" : "text-fg" },
           { k: "missing_gt", v: job.counters.missing_gt, c: job.counters.missing_gt ? "text-warn" : "text-fg" },
         ].map((x) => (
-          <div key={x.k} className="rounded-md border border-border bg-surface/60 px-2 py-1.5">
+          <div key={x.k} className="rounded-md border border-border bg-surface px-2 py-1.5">
             <dd className={`font-mono text-[14px] tabular-nums ${x.c}`}>{x.v}</dd>
             <dt className="font-mono text-[10px] text-muted">{x.k}</dt>
           </div>
@@ -206,8 +206,8 @@ function JobProgress({
 function SectionTitle({ n, children }: { n: string; children: ReactNode }) {
   return (
     <div className="mb-3 flex items-center gap-2">
-      <span className="font-mono text-[10.5px] text-accent">{n}</span>
-      <span className="eyebrow !text-fg-dim">{children}</span>
+      <span className="font-mono text-[11px] text-muted">{n}</span>
+      <span className="text-[13px] font-semibold text-fg">{children}</span>
       <span className="h-px flex-1 bg-border" />
     </div>
   );
@@ -353,7 +353,7 @@ export default function BenchmarkPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1320px] space-y-5 px-4 pb-12 pt-6 sm:px-6 lg:px-8 lg:pt-8">
       <PageHeader
         step="Bước 02 · Đánh giá"
         title="Benchmark"
@@ -367,7 +367,6 @@ export default function BenchmarkPage() {
             <Card
               title="Lượt so sánh"
               icon="compare"
-              tone="accent-2"
               subtitle="Gom các lượt chạy vào một series để theo dõi delta qua từng vòng"
               right={
                 seriesId ? (
@@ -391,7 +390,7 @@ export default function BenchmarkPage() {
                   <span className="form-label">Tên series mới</span>
                   <input value={seriesName} onChange={(e) => setSeriesName(e.target.value)} placeholder="Benchmark series" className="w-full field" />
                 </label>
-                <Button className="h-[34px]" onClick={startSeries} disabled={createSeries.isPending || !imagesId || !linkedGtId || Boolean(seriesId)}>
+                <Button onClick={startSeries} disabled={createSeries.isPending || !imagesId || !linkedGtId || Boolean(seriesId)}>
                   <Icon name="plus" size={14} />
                   Tạo series từ images + GT đã chọn
                 </Button>
@@ -408,13 +407,12 @@ export default function BenchmarkPage() {
             <Card
               title="Chạy benchmark"
               icon="play"
-              tone="accent"
               subtitle="Chọn dữ liệu, model và ngưỡng đánh giá"
               bodyClassName="!p-0"
             >
               <div className="grid lg:grid-cols-2">
                 {/* Cột trái: dữ liệu */}
-                <div className="space-y-4 border-b border-border p-5 lg:border-b-0 lg:border-r">
+                <div className="space-y-4 border-b border-border p-4 lg:border-b-0 lg:border-r">
                   <SectionTitle n="01">Dữ liệu</SectionTitle>
                   <label className="block">
                     <span className="form-label">Images upload</span>
@@ -479,7 +477,7 @@ export default function BenchmarkPage() {
                 </div>
 
                 {/* Cột phải: model + tham số */}
-                <div className="space-y-5 p-5">
+                <div className="space-y-5 p-4">
                   <div>
                     <SectionTitle n="02">Model</SectionTitle>
                     <div className="mb-2 flex items-center justify-between">
@@ -488,7 +486,7 @@ export default function BenchmarkPage() {
                         <span className="font-normal text-muted">· chọn tối đa 2</span>
                       </span>
                       <span className="font-mono text-[11px] text-muted">
-                        <span className={selectedModels.length ? "text-accent" : ""}>{selectedModels.length}</span>/2
+                        <span className={selectedModels.length ? "text-fg" : ""}>{selectedModels.length}</span>/2
                       </span>
                     </div>
                     {models.data?.models?.length === 0 && (
@@ -502,9 +500,9 @@ export default function BenchmarkPage() {
                         return (
                           <label
                             key={m.name}
-                            className={`group relative flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-all duration-150 ${
+                            className={`group relative flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 transition-[border-color,background-color,box-shadow,opacity] duration-150 ${
                               checked
-                                ? "border-accent/50 bg-accent/[0.06] shadow-[0_0_0_3px_rgb(var(--accent)/0.08)]"
+                                ? "border-accent/60 bg-accent/[0.06] shadow-[0_0_0_3px_rgb(var(--accent)/0.1)]"
                                 : "border-border bg-surface-2/40 hover:border-border-strong hover:bg-surface-2"
                             } ${full ? "opacity-45" : ""}`}
                           >
@@ -523,8 +521,8 @@ export default function BenchmarkPage() {
                               }}
                             />
                             <span
-                              className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border font-mono text-[12px] font-semibold transition-colors ${
-                                slot ? "border-transparent text-bg" : "border-border-strong bg-surface-3 text-muted"
+                              className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border font-mono text-[12px] font-semibold transition-colors duration-150 ${
+                                slot ? "border-transparent text-bg" : "border-transparent bg-surface-3 text-muted"
                               }`}
                               style={slot ? { background: slotColor(slot === "A" ? 0 : 1) } : undefined}
                             >
@@ -537,7 +535,7 @@ export default function BenchmarkPage() {
                               <span className="block text-[11px] text-muted">{m.type}</span>
                             </span>
                             <span
-                              className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors ${
+                              className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors duration-150 ${
                                 checked ? "border-accent bg-accent text-accent-fg" : "border-border-strong"
                               }`}
                             >
@@ -549,7 +547,7 @@ export default function BenchmarkPage() {
                       <button
                         type="button"
                         onClick={() => setUploadOpen(true)}
-                        className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong px-3 py-2.5 text-xs font-medium text-muted transition-colors hover:border-accent/50 hover:bg-accent/[0.03] hover:text-accent"
+                        className="flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong px-3 py-2 text-xs font-medium text-muted transition-colors duration-150 hover:border-muted/60 hover:bg-fg/[0.03] hover:text-fg"
                       >
                         <Icon name="upload" size={14} />
                         Upload model
@@ -614,7 +612,7 @@ export default function BenchmarkPage() {
               </div>
 
               {/* Thanh hành động */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-[22px] border-t border-border/70 bg-surface-2/40 px-5 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-surface-2/40 px-4 py-3">
                 <div className="min-w-0 text-xs">
                   {!canRun ? (
                     <HintText tone="warn">
@@ -651,7 +649,7 @@ export default function BenchmarkPage() {
                 </Button>
               </div>
               {create.error && (
-                <div className="px-5 pb-5">
+                <div className="px-4 pb-4">
                   <ErrorBanner
                     error={create.error}
                     onCancelJobs={async (ids) => {
@@ -671,8 +669,7 @@ export default function BenchmarkPage() {
               <Card
                 title="Tiến trình"
                 icon="terminal"
-                tone="accent-3"
-                className="animate-fade-up"
+                className="animate-enter"
                 right={
                   allDone ? (
                     <Badge tone="ok" dot>Hoàn tất</Badge>
@@ -718,15 +715,15 @@ export default function BenchmarkPage() {
                   <div className="mt-4">
                     {singleResult.error && <ErrorBanner error={singleResult.error} />}
                     {singleResult.data && <div className="flex flex-wrap items-stretch gap-3">
-                      <div className="min-w-[160px] rounded-lg border border-border bg-surface-2/50 px-4 py-3">
-                        <div className="eyebrow">mAP</div>
-                        <div className="mt-1 font-mono text-[22px] tabular-nums text-fg">{singleResult.data.summary.mAP ?? "–"}</div>
+                      <div className="stat min-w-[160px] px-4 py-3">
+                        <div className="text-[11px] text-muted">mAP</div>
+                        <div className="mt-1 font-mono text-[20px] tabular-nums text-fg">{singleResult.data.summary.mAP ?? "–"}</div>
                       </div>
-                      <div className="min-w-[160px] rounded-lg border border-border bg-surface-2/50 px-4 py-3">
-                        <div className="eyebrow">Correction rate</div>
-                        <div className="mt-1 font-mono text-[22px] tabular-nums text-fg">{singleResult.data.summary.correction_rate ?? "–"}</div>
+                      <div className="stat min-w-[160px] px-4 py-3">
+                        <div className="text-[11px] text-muted">Correction rate</div>
+                        <div className="mt-1 font-mono text-[20px] tabular-nums text-fg">{singleResult.data.summary.correction_rate ?? "–"}</div>
                       </div>
-                      <Link to="/workspace" className="group flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/[0.05] px-4 py-3 text-[13px] font-medium text-accent transition-colors hover:bg-accent/10">
+                      <Link to="/workspace" className="group flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/[0.06] px-4 py-3 text-[13px] font-medium text-accent transition-colors duration-150 hover:bg-accent/10">
                         Xem prelabel trong Workspace
                         <Icon name="chevron-right" size={14} className="transition-transform group-hover:translate-x-0.5" />
                       </Link>
@@ -744,7 +741,7 @@ export default function BenchmarkPage() {
             <div className="space-y-4">
               <label className="dropzone cursor-pointer">
                 <span className="flex items-center gap-2 text-[13px] font-medium text-fg-dim">
-                  <Icon name="model" size={16} className="text-accent" />
+                  <Icon name="model" size={16} className="text-muted" />
                   File trọng số (.pt)
                 </span>
                 <input

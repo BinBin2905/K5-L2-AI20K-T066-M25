@@ -33,7 +33,7 @@ import { Icon } from "../components/ui/Icon";
 function BusyIndicator({ progress }: { progress: number }) {
   if (progress > 0) return <ProgressBar percent={progress} />;
   return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-accent/20 bg-accent/[0.04] px-3 py-2.5 text-xs text-fg-dim animate-fade-in">
+    <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-2/60 px-3 py-2.5 text-xs text-fg-dim animate-fade-in">
       <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent/25 border-t-accent" />
       Đang tải lên và xử lý…
     </div>
@@ -48,12 +48,13 @@ function SubHeading({
   count?: number;
 }) {
   return (
-    <div className="mb-2.5 flex items-center gap-2">
-      <span className="eyebrow !text-fg-dim">{children}</span>
+    <div className="mb-2 flex items-center gap-2">
+      <span className="text-[12.5px] font-medium text-fg-dim">{children}</span>
       {count !== undefined && (
-        <span className="font-mono text-[11px] text-muted">{count}</span>
+        <span className="rounded bg-surface-3 px-1.5 font-mono text-[10.5px] leading-[18px] text-muted">
+          {count}
+        </span>
       )}
-      <span className="h-px flex-1 bg-border" />
     </div>
   );
 }
@@ -147,7 +148,6 @@ function UploadSection() {
     <Card
       title="Uploads"
       icon="upload"
-      tone="accent"
       subtitle="Bộ ảnh và nhãn ground-truth (ưu tiên .zip)"
       right={
         <div className="flex items-center gap-1.5">
@@ -164,22 +164,22 @@ function UploadSection() {
     >
       <div className="space-y-5">
         {/* Thanh tuỳ chọn */}
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-lg border border-border bg-surface-2/30 p-3">
-          <label className="group flex h-[34px] cursor-pointer select-none items-center gap-2.5">
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-lg border border-border bg-surface-2/40 p-3">
+          <label className="group flex h-8 cursor-pointer select-none items-center gap-2.5">
             <input
               type="checkbox"
               className="peer sr-only"
               checked={withGt}
               onChange={(e) => setWithGt(e.target.checked)}
             />
-            <span className="relative h-5 w-9 rounded-full border border-border-strong bg-surface-3 transition-colors peer-checked:border-accent/60 peer-checked:bg-accent/80 peer-focus-visible:shadow-glow">
-              <span className="absolute left-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-fg-dim shadow transition-transform duration-200 ease-out-expo group-has-[:checked]:translate-x-4 group-has-[:checked]:bg-accent-fg" />
+            <span className="relative h-5 w-9 rounded-full border border-border-strong bg-surface-3 transition-colors duration-150 peer-checked:border-transparent peer-checked:bg-accent peer-focus-visible:shadow-glow">
+              <span className="absolute left-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-fg-dim shadow transition-[transform,background-color] duration-200 ease-out-expo group-has-[:checked]:translate-x-4 group-has-[:checked]:bg-accent-fg" />
             </span>
             <span className="text-[13px] font-medium text-fg-dim">
               <MetricLabel k="btn_kem_gt" name="Kèm GT" />
             </span>
           </label>
-          <span className="hidden h-[34px] w-px bg-border sm:block" />
+          <span className="hidden h-8 w-px bg-border sm:block" />
           <label className="block">
             <span className="form-label">Loại</span>
             <select
@@ -228,14 +228,14 @@ function UploadSection() {
                 <span className="form-label">
                   <MetricLabel k="gt_geometry" />
                 </span>
-                <div className="flex h-[34px] items-center gap-1">
+                <div className="flex h-8 items-center gap-1">
                   {(["rectangle", "polygon", "line"] as const).map((g) => (
                     <label
                       key={g}
-                      className={`flex h-full cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors ${
+                      className={`flex h-full cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors duration-150 ${
                         geometry[g]
-                          ? "border-accent/40 bg-accent/[0.07] text-fg"
-                          : "border-border text-muted hover:border-border-strong"
+                          ? "border-accent/40 bg-accent/[0.08] text-fg"
+                          : "border-border-strong text-muted hover:text-fg-dim"
                       }`}
                     >
                       <input
@@ -258,7 +258,7 @@ function UploadSection() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={`dropzone ${pairImages ? "!border-ok/40 !bg-ok/[0.03]" : ""}`}>
               <span className="flex items-center gap-2 text-[13px] font-medium text-fg-dim">
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-surface-3 font-mono text-[11px] text-fg">1</span>
+                <span className="grid h-5 w-5 place-items-center rounded-md bg-surface-3 font-mono text-[10.5px] text-fg">1</span>
                 Images ZIP
                 {pairImages && (
                   <Badge tone="ok" dot>
@@ -278,7 +278,7 @@ function UploadSection() {
             </label>
             <label className={`dropzone ${!pairImages ? "opacity-60" : ""}`}>
               <span className="flex items-center gap-2 text-[13px] font-medium text-fg-dim">
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-surface-3 font-mono text-[11px] text-fg">2</span>
+                <span className="grid h-5 w-5 place-items-center rounded-md bg-surface-3 font-mono text-[10.5px] text-fg">2</span>
                 GT ZIP
                 <span className="text-[11px] font-normal text-muted">
                   — tải lên ngay khi chọn
@@ -301,7 +301,7 @@ function UploadSection() {
         ) : (
           <label className="dropzone">
             <span className="flex items-center gap-3">
-              <span className="grid h-9 w-9 place-items-center rounded-lg border border-border-strong bg-surface-3 text-accent">
+              <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface-3 text-fg-dim">
                 <Icon name="archive" size={18} />
               </span>
               <span>
@@ -544,7 +544,6 @@ function DetailPanel() {
     <Card
       title="Chi tiết upload"
       icon="search"
-      tone="accent-2"
       subtitle="Tra cứu metadata và danh sách file theo upload_id"
       right={
         <div className="relative">
@@ -579,8 +578,8 @@ function DetailPanel() {
                 { k: "classes", v: (detail.data.classes ?? []).join(", ") || "–" },
                 { k: "sample", v: <span className="font-mono text-[11.5px]">{(detail.data.sample_files ?? []).slice(0, 3).join(", ")}</span> },
               ].map((row, i) => (
-                <div key={i} className="rounded-lg border border-border bg-surface-2/40 px-3.5 py-2.5">
-                  <dt className="eyebrow mb-0.5 normal-case tracking-normal">{row.k}</dt>
+                <div key={i} className="stat">
+                  <dt className="mb-0.5 text-[11px] text-muted">{row.k}</dt>
                   <dd className="break-words text-[13px] text-fg">{row.v}</dd>
                 </div>
               ))}
@@ -657,19 +656,18 @@ function ModelSection() {
     <Card
       title="Models"
       icon="model"
-      tone="accent-3"
       subtitle="Trọng số .pt dùng để chạy benchmark"
       right={<Badge tone="muted">{models.data?.models?.length ?? 0} model</Badge>}
     >
       <div className="space-y-5">
-        <div className="grid items-end gap-3 rounded-lg border border-border bg-surface-2/30 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,240px)_auto]">
+        <div className="grid items-end gap-3 rounded-lg border border-border bg-surface-2/40 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,240px)_auto]">
           <label className="block">
             <span className="form-label">File .pt</span>
             <input
               type="file"
               accept=".pt"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="h-[34px] w-full"
+              className="h-8 w-full"
             />
           </label>
           <label className="block">
@@ -684,7 +682,6 @@ function ModelSection() {
           </label>
           <Button
             variant="primary"
-            className="h-[34px]"
             disabled={!file || upload.isPending}
             onClick={async () => {
               if (!file) return;
@@ -775,7 +772,7 @@ function ModelSection() {
 
 export default function LibraryPage() {
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1320px] space-y-5 px-4 pb-12 pt-6 sm:px-6 lg:px-8 lg:pt-8">
       <PageHeader
         step="Bước 01 · Dữ liệu"
         title="Library"

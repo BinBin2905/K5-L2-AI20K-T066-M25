@@ -1,5 +1,5 @@
 // Workspace: chọn job done, xem ảnh, review annotation.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useJobResult,
   useJobs,
@@ -67,6 +67,20 @@ function ImageReview({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewFlat, setPreviewFlat] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  // Canvas co theo bề rộng khung xem (tối đa 960×540) để không phải cuộn ngang.
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const [stageW, setStageW] = useState(960);
+
+  useEffect(() => {
+    const el = viewerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.floor(entries[0]?.contentRect.width ?? 0);
+      if (w > 0) setStageW(Math.min(960, w));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const currentFile =
     selectedIdx !== null ? files.data?.items?.[selectedIdx] : undefined;
@@ -129,7 +143,7 @@ function ImageReview({
     <div className="grid lg:grid-cols-[280px_minmax(0,1fr)]">
       {/* Danh sách ảnh */}
       <aside className="flex flex-col border-b border-border lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
+        <div className="flex h-10 items-center justify-between gap-2 border-b border-border px-3">
           <span className="font-mono text-[11px] text-muted">
             <span className="text-fg-dim">
               {offset + 1}–{offset + (files.data?.items?.length ?? 0)}
@@ -175,14 +189,14 @@ function ImageReview({
                 type="button"
                 key={f.name}
                 onClick={() => setSelectedIdx(i)}
-                className={`relative mb-0.5 block w-full rounded-md px-2.5 py-2 text-left transition-colors ${
+                className={`relative mb-0.5 block w-full rounded-md px-2.5 py-2 text-left transition-colors duration-150 ${
                   active
-                    ? "bg-surface-3 text-fg shadow-[inset_0_0_0_1px_rgb(var(--border-strong))]"
-                    : "text-fg-dim hover:bg-surface-2"
+                    ? "bg-fg/[0.07] text-fg"
+                    : "text-fg-dim hover:bg-fg/[0.04]"
                 }`}
               >
                 {active && (
-                  <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-accent" />
+                  <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-accent animate-fade-in" />
                 )}
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2">
@@ -232,9 +246,9 @@ function ImageReview({
                 key={o.label}
                 type="button"
                 onClick={() => setShowPreview(o.v)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-all duration-150 ${
+                className={`inline-flex h-[26px] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ${
                   showPreview === o.v
-                    ? "bg-surface-3 text-fg shadow-[inset_0_0_0_1px_rgb(var(--border-strong)),0_1px_2px_rgb(0_0_0/0.4)]"
+                    ? "bg-surface-3 text-fg shadow-[0_1px_2px_rgb(0_0_0/0.15)]"
                     : "text-muted hover:text-fg-dim"
                 }`}
               >
@@ -251,10 +265,10 @@ function ImageReview({
               ].map((t) => (
                 <label
                   key={t.label}
-                  className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-xs transition-colors ${
+                  className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs transition-colors duration-150 ${
                     t.on
                       ? "border-border-strong bg-surface-2 text-fg"
-                      : "border-border text-muted"
+                      : "border-border text-muted hover:text-fg-dim"
                   }`}
                 >
                   <input
@@ -286,9 +300,12 @@ function ImageReview({
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-lg border border-border bg-bg [background-image:linear-gradient(45deg,rgb(255_255_255/0.02)_25%,transparent_25%,transparent_75%,rgb(255_255_255/0.02)_75%),linear-gradient(45deg,rgb(255_255_255/0.02)_25%,transparent_25%,transparent_75%,rgb(255_255_255/0.02)_75%)] [background-position:0_0,8px_8px] [background-size:16px_16px]">
+        <div
+          ref={viewerRef}
+          className="relative overflow-hidden rounded-lg border border-border bg-bg [background-image:linear-gradient(45deg,rgb(var(--fg)/0.025)_25%,transparent_25%,transparent_75%,rgb(var(--fg)/0.025)_75%),linear-gradient(45deg,rgb(var(--fg)/0.025)_25%,transparent_25%,transparent_75%,rgb(var(--fg)/0.025)_75%)] [background-position:0_0,8px_8px] [background-size:16px_16px]"
+        >
           {currentFile && (
-            <div className="flex items-center justify-between gap-2 border-b border-border bg-surface/80 px-3 py-1.5 backdrop-blur">
+            <div className="flex h-8 items-center justify-between gap-2 border-b border-border bg-surface px-3">
               <span className="truncate font-mono text-[11px] text-fg-dim">
                 {currentFile.name}
               </span>
@@ -312,8 +329,8 @@ function ImageReview({
             <div className="overflow-auto">
               <AnnotationCanvas
                 imageUrl={uploadFileUrl(imagesUploadId, currentFile.name)}
-                width={960}
-                height={540}
+                width={stageW}
+                height={Math.round((stageW * 9) / 16)}
                 gtBoxes={gtBoxes}
                 predBoxes={predBoxes}
                 classNames={{ ...gtClasses, ...modelClasses }}
@@ -328,8 +345,8 @@ function ImageReview({
           ) : (
             <div className="grid min-h-[360px] place-items-center p-6">
               <div className="text-center">
-                <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl border border-border-strong bg-surface-2 text-muted">
-                  <Icon name="image" size={22} />
+                <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-lg bg-surface-3 text-muted">
+                  <Icon name="image" size={19} />
                 </div>
                 <div className="text-[13px] font-medium text-fg-dim">
                   Chọn ảnh bên trái
@@ -344,9 +361,9 @@ function ImageReview({
 
         {currentFile && predBoxes.length > 0 && (
           <div className="rounded-lg border border-border">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-              <span className="eyebrow !text-fg-dim">
-                Box dự đoán · {predBoxes.length}
+            <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+              <span className="text-[12.5px] font-medium text-fg-dim">
+                Box dự đoán <span className="font-mono text-muted">· {predBoxes.length}</span>
               </span>
               <span className="flex items-center gap-3 font-mono text-[11px]">
                 <span className="text-ok">✓ {accepted}</span>
@@ -465,9 +482,9 @@ export default function WorkspacePage() {
   }, [gtDetail.data]);
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1320px] space-y-5 px-4 pb-12 pt-6 sm:px-6 lg:px-8 lg:pt-8">
       <PageHeader
-        step="Bước 03 · Đánh giá"
+        step="Bước 03 · Duyệt nhãn"
         title="Workspace"
         description="Duyệt nhãn dự đoán trên từng ảnh: so với GT, chấp nhận hoặc loại box, chỉnh khung và xuất file YOLO."
       />
@@ -478,7 +495,6 @@ export default function WorkspacePage() {
             <Card
               title="Chọn job done"
               icon="layers"
-              tone="accent-2"
               subtitle="Chỉ hiển thị các job đã chạy xong"
               right={
                 <Badge tone="muted">{jobs.data?.items.length ?? 0} job</Badge>
@@ -488,7 +504,7 @@ export default function WorkspacePage() {
               {jobs.isLoading && (
                 <div className="flex gap-2">
                   {[0, 1, 2].map((i) => (
-                    <div key={i} className="skeleton h-14 w-56" />
+                    <div key={i} className="skeleton h-12 w-56" />
                   ))}
                 </div>
               )}
@@ -507,17 +523,17 @@ export default function WorkspacePage() {
                       type="button"
                       key={j.job_id}
                       onClick={() => setJobId(j.job_id)}
-                      className={`group flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-150 ${
+                      className={`group flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition-[border-color,background-color,box-shadow] duration-150 ${
                         active
-                          ? "border-accent/50 bg-accent/[0.06] shadow-[0_0_0_3px_rgb(var(--accent)/0.08)]"
+                          ? "border-accent/60 bg-accent/[0.06] shadow-[0_0_0_3px_rgb(var(--accent)/0.1)]"
                           : "border-border bg-surface-2/40 hover:border-border-strong hover:bg-surface-2"
                       }`}
                     >
                       <span
-                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-md border transition-colors ${
+                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition-colors duration-150 ${
                           active
-                            ? "border-accent/40 bg-accent/15 text-accent"
-                            : "border-border bg-surface-3 text-muted group-hover:text-fg-dim"
+                            ? "bg-accent/15 text-accent"
+                            : "bg-surface-3 text-muted group-hover:text-fg-dim"
                         }`}
                       >
                         <Icon name="model" size={15} />
@@ -552,8 +568,7 @@ export default function WorkspacePage() {
                   </span>
                 }
                 icon="workspace"
-                className="animate-fade-up"
-                tone="accent"
+                className="animate-enter"
                 bodyClassName="!p-0"
               >
                 <ImageReview

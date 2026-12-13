@@ -187,6 +187,13 @@ const PATHS = {
       <path d="m21 16-5-5-9 9" />
     </>
   ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  "panel-left": (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

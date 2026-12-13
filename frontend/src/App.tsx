@@ -8,9 +8,7 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
-import { Topbar } from "./components/ui/Topbar";
-import { Footer } from "./components/ui/Footer";
-import { SmokeBackdrop } from "./components/ui/SmokeBackdrop";
+import { AppShell } from "./components/ui/AppShell";
 import { ToastProvider } from "./components/ui/Toast";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import LibraryPage from "./pages/Library";
@@ -31,7 +29,7 @@ function AnimatedRoutes() {
     window.scrollTo({ top: 0 });
   }, [location.pathname]);
   return (
-    <div key={location.pathname} className="animate-fade-in">
+    <div key={location.pathname} className="animate-enter">
       <Routes location={location}>
         <Route path="/" element={<Navigate to="/benchmark" replace />} />
         <Route path="/library" element={<LibraryPage />} />
@@ -48,18 +46,11 @@ export default function App() {
     <QueryClientProvider client={qc}>
       <ToastProvider>
         <BrowserRouter>
-          <div className="relative min-h-screen text-fg">
-            <SmokeBackdrop />
-            <div className="relative z-10 flex min-h-screen flex-col">
-              <Topbar />
-              <main className="flex-1">
-                <ErrorBoundary>
-                  <AnimatedRoutes />
-                </ErrorBoundary>
-              </main>
-              <Footer />
-            </div>
-          </div>
+          <AppShell>
+            <ErrorBoundary>
+              <AnimatedRoutes />
+            </ErrorBoundary>
+          </AppShell>
         </BrowserRouter>
       </ToastProvider>
     </QueryClientProvider>

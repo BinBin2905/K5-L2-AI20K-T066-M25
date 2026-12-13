@@ -94,7 +94,6 @@ function SeriesTab() {
       <Card
         title="Series"
         icon="layers"
-        tone="accent-2"
         subtitle="Mỗi series gom nhiều lượt chạy trên cùng dữ liệu"
         right={<Badge tone="muted">{items.length} series</Badge>}
       >
@@ -120,7 +119,7 @@ function SeriesTab() {
               {items.map((s) => (
                 <TR
                   key={s.id}
-                  className={id === s.id ? "!bg-accent/[0.05]" : ""}
+                  className={id === s.id ? "!bg-accent/[0.06]" : ""}
                 >
                   <TD className="font-mono !text-fg">
                     <span className="flex items-center gap-2">
@@ -161,8 +160,7 @@ function SeriesTab() {
             </span>
           }
           icon="reports"
-          className="animate-fade-up"
-          tone="accent"
+          className="animate-enter"
           right={
             detail.data ? (
               <div className="flex items-center gap-1">
@@ -213,10 +211,10 @@ function SeriesTab() {
           {detail.isLoading && <div className="skeleton h-16" />}
           {detail.data && (
             <div className="mb-4 space-y-4">
-              <div className="text-[15px] font-semibold text-fg">
+              <div className="text-[15px] font-semibold tracking-[-0.01em] text-fg">
                 {(detail.data as { name?: string }).name ?? "–"}
               </div>
-              <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface-2/30 p-3">
+              <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
                 <label className="block">
                   <span className="form-label">
                     <MetricLabel k="baseline" />
@@ -244,7 +242,7 @@ function SeriesTab() {
                   />
                 </label>
                 <a
-                  className="inline-flex h-[34px] items-center gap-1.5 rounded-md border border-border-strong bg-surface-3 px-3 text-xs font-medium text-fg transition-colors hover:border-accent/50 hover:text-accent"
+                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-border-strong bg-surface-2 px-3 text-[13px] font-medium text-fg transition-colors duration-150 hover:border-muted/50 hover:bg-surface-3"
                   href={compareCsvUrl({ series_id: id, baseline, rounds })}
                   target="_blank"
                   rel="noreferrer"
@@ -313,7 +311,6 @@ function JobsTab() {
       <Card
         title="Jobs (lịch sử)"
         icon="terminal"
-        tone="accent-3"
         subtitle="Tick từ 2 job trở lên để so sánh"
         right={
           selected.length > 0 ? (
@@ -352,7 +349,7 @@ function JobsTab() {
             </div>
           ))}
           {(filter.status || filter.model || filter.series_id) && (
-            <Button size="sm" variant="ghost" className="h-[34px]" onClick={() => setFilter({})}>
+            <Button variant="ghost" onClick={() => setFilter({})}>
               <Icon name="x" size={13} />
               Xoá lọc
             </Button>
@@ -378,7 +375,7 @@ function JobsTab() {
               {jobs.data.items.map((j) => {
                 const isSel = selected.includes(j.job_id);
                 return (
-                  <TR key={j.job_id} className={isSel ? "!bg-accent/[0.05]" : ""}>
+                  <TR key={j.job_id} className={isSel ? "!bg-accent/[0.06]" : ""}>
                     <TD>
                       <input
                         type="checkbox"
@@ -465,8 +462,7 @@ function JobsTab() {
         <Card
           title={`So sánh ${selected.length} job`}
           icon="compare"
-          className="animate-fade-up"
-          tone="accent-2"
+          className="animate-enter"
         >
           {compare.error && <ErrorBanner error={compare.error} />}
           {compare.data && <ComparisonView jobs={compare.data.jobs} />}
@@ -484,7 +480,7 @@ export default function ReportsPage() {
     { id: "jobs" as const, label: "Jobs", icon: "terminal" as const },
   ];
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-[1320px] space-y-5 px-4 pb-12 pt-6 sm:px-6 lg:px-8 lg:pt-8">
       <PageHeader
         step="Bước 04 · Báo cáo"
         title="Reports"
@@ -493,11 +489,11 @@ export default function ReportsPage() {
           <div
             role="tablist"
             aria-label="Chọn loại báo cáo"
-            className="relative inline-flex rounded-full border border-fg/10 bg-surface/60 p-1 shadow-card backdrop-blur-md"
+            className="relative inline-flex rounded-lg border border-border bg-surface-2 p-0.5"
           >
             {/* nền trượt dưới tab đang chọn */}
             <span
-              className="absolute bottom-1 top-1 w-[calc(50%-4px)] rounded-full bg-fg/[0.08] shadow-[inset_0_0_0_1px_rgb(var(--fg)/0.12),inset_0_1px_0_rgb(var(--fg)/0.08)] transition-transform duration-500 ease-out-expo"
+              className="absolute bottom-0.5 top-0.5 w-[calc(50%-2px)] rounded-md bg-surface-3 shadow-[0_1px_2px_rgb(0_0_0/0.15)] transition-transform duration-200 ease-out-expo"
               style={{ transform: tab === "jobs" ? "translateX(100%)" : "none" }}
             />
             {tabs.map((t) => (
@@ -507,14 +503,14 @@ export default function ReportsPage() {
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={`relative z-[1] inline-flex h-9 w-28 items-center justify-center gap-1.5 rounded-full text-[13px] font-medium transition-colors duration-300 ${
+                className={`relative z-[1] inline-flex h-7 w-24 items-center justify-center gap-1.5 rounded-md text-[13px] font-medium transition-colors duration-150 ${
                   tab === t.id ? "text-fg" : "text-muted hover:text-fg-dim"
                 }`}
               >
                 <Icon
                   name={t.icon}
                   size={14}
-                  className={tab === t.id ? "text-accent" : ""}
+                  className={tab === t.id ? "text-accent" : "text-muted"}
                 />
                 {t.label}
               </button>
@@ -525,7 +521,7 @@ export default function ReportsPage() {
       <div className="stagger space-y-5">
         <PageGuide pageId="reports" />
         <ErrorBoundary>
-          <div key={tab} className="animate-fade-up">
+          <div key={tab} className="animate-enter">
             {tab === "series" ? <SeriesTab /> : <JobsTab />}
           </div>
         </ErrorBoundary>

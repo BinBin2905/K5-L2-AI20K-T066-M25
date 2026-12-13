@@ -1,6 +1,6 @@
 // Component dùng chung: 1 hoặc 2 job + delta, dùng MetricLabel + màu delta theo glossary.
 import { useJobResult } from "../hooks/useQueries";
-import { WarningBadges, Badge } from "./ui/Badge";
+import { WarningBadges } from "./ui/Badge";
 import { Card } from "./ui/Card";
 import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -43,7 +43,7 @@ function Row({
       <div className="text-[11px] text-muted">
         <MetricLabel k={metricKey} name={label} />
       </div>
-      <div className="mt-1 font-mono text-[17px] leading-none tracking-tight text-fg tabular-nums">
+      <div className="mt-1.5 font-mono text-[16px] leading-none tracking-tight text-fg tabular-nums">
         {value}
       </div>
       {deltaKey && (
@@ -66,14 +66,10 @@ function KPI({
 }) {
   const s = job.summary;
   return (
-    <div className="relative rounded-[20px] border border-border/80 bg-surface-2/40 shadow-card transition-colors duration-500 hover:border-border-strong">
-      <span
-        className="absolute inset-x-6 -top-px h-px"
-        style={{ background: `linear-gradient(90deg, transparent, ${color}, transparent)` }}
-      />
-      <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
+    <div className="metal-border rounded-xl bg-surface shadow-card">
+      <div className="flex items-center gap-2.5 px-4 pb-3 pt-3.5">
         <span
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-full font-mono text-[12px] font-semibold text-bg"
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-md font-mono text-[11.5px] font-semibold text-bg"
           style={{ background: color }}
         >
           {job.slot ?? "•"}
@@ -186,16 +182,16 @@ export function ComparisonView({ jobs }: { jobs: CompareJob[] }) {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card icon="benchmark" tone="accent" title={<MetricLabel k="mAP" name="mAP metrics" />}>
+        <Card icon="benchmark" title={<MetricLabel k="mAP" name="mAP metrics" />}>
           <MAPChart jobs={jobs} />
         </Card>
-        <Card icon="chip" tone="accent-2" title={<MetricLabel k="latency_p50" name="Latency + stages" />}>
+        <Card icon="chip" title={<MetricLabel k="latency_p50" name="Latency + stages" />}>
           <LatencyChart jobs={jobs} />
         </Card>
-        <Card icon="edit" tone="accent-3" title={<MetricLabel k="correction_ops" />}>
+        <Card icon="edit" title={<MetricLabel k="correction_ops" />}>
           <CorrectionChart jobs={jobs} />
         </Card>
-        <Card icon="layers" tone="accent" title={<MetricLabel k="ap_per_class" />}>
+        <Card icon="layers" title={<MetricLabel k="ap_per_class" />}>
           <PerClassChart jobs={jobs} />
         </Card>
       </div>
@@ -208,7 +204,12 @@ export function ComparisonView({ jobs }: { jobs: CompareJob[] }) {
             key={job.job_id}
             title={
               <span className="flex items-center gap-2">
-                <Badge tone="accent">{job.slot ?? `#${i + 1}`}</Badge>
+                <span
+                  className="grid h-5 w-5 place-items-center rounded font-mono text-[10.5px] font-semibold text-bg"
+                  style={{ background: slotColor(i) }}
+                >
+                  {job.slot ?? i + 1}
+                </span>
                 <span>Chi tiết · {job.model}</span>
               </span>
             }

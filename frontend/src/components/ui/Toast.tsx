@@ -37,7 +37,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastCtx.Provider value={{ push }}>
       {children}
       <div
-        className="pointer-events-none fixed bottom-5 right-5 z-[100] flex w-[360px] max-w-[calc(100vw-2.5rem)] flex-col gap-2"
+        className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-2"
         aria-live="polite"
       >
         {items.map((t) => {
@@ -46,9 +46,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               key={t.id}
               role={t.tone === "error" ? "alert" : "status"}
-              className="pointer-events-auto relative overflow-hidden rounded-2xl border border-fg/[0.12] bg-surface-2/90 shadow-pop backdrop-blur-xl animate-toast-in"
+              className="pointer-events-auto relative overflow-hidden rounded-lg border border-border bg-surface shadow-pop animate-toast-in"
             >
-              <div className="flex items-start gap-2.5 py-3.5 pl-4 pr-2.5">
+              <div className="flex items-start gap-2.5 py-3 pl-3.5 pr-2">
                 <Icon
                   name={tone.icon}
                   size={16}
@@ -61,13 +61,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => dismiss(t.id)}
                   aria-label="Đóng thông báo"
-                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/[0.08] hover:text-fg"
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-fg/[0.08] hover:text-fg"
                 >
                   <Icon name="x" size={13} />
                 </button>
               </div>
               <span
-                className={`absolute bottom-0 left-0 h-[2px] w-full origin-left opacity-70 animate-toast-timer ${tone.bar}`}
+                className={`absolute bottom-0 left-0 h-[2px] w-full origin-left opacity-50 animate-toast-timer ${tone.bar}`}
               />
             </div>
           );

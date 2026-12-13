@@ -2,6 +2,8 @@
 import { useSyncExternalStore } from "react";
 
 export type ThemeId =
+  | "studio"
+  | "daylight"
   | "noir"
   | "frost"
   | "graphite"
@@ -23,6 +25,13 @@ export const THEMES: {
   hint: string;
   swatch: { bg: string; surface: string; a1: string; a2: string; a3: string };
 }[] = [
+  {
+    id: "studio",
+    mode: "dark",
+    name: "Studio",
+    hint: "Xám trung tính · chàm",
+    swatch: { bg: "#0b0b0d", surface: "#19191d", a1: "#5c7cfa", a2: "#38bdaa", a3: "#e8ab52" },
+  },
   {
     id: "noir",
     mode: "dark",
@@ -64,6 +73,13 @@ export const THEMES: {
     name: "Hổ phách",
     hint: "Ấm · cà phê",
     swatch: { bg: "#100c0a", surface: "#1f1915", a1: "#fbbf70", a2: "#7dd3c0", a3: "#f48f78" },
+  },
+  {
+    id: "daylight",
+    mode: "light",
+    name: "Daylight",
+    hint: "Trắng · chàm",
+    swatch: { bg: "#f5f6f8", surface: "#ffffff", a1: "#4263eb", a2: "#0d9488", a3: "#c47112" },
   },
   {
     id: "frost",
@@ -109,9 +125,9 @@ export const THEMES: {
   },
 ];
 
-// v2: đổi key khi ra giao diện Noir để mọi người thấy theme mặc định mới một lần.
+// Chỉ lưu khi người dùng tự chọn; chưa chọn thì dùng mặc định Studio.
 const KEY = "ui:theme:v2";
-const DEFAULT_THEME: ThemeId = "noir";
+const DEFAULT_THEME: ThemeId = "studio";
 const listeners = new Set<() => void>();
 
 function read(): ThemeId {

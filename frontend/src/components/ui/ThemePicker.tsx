@@ -1,9 +1,34 @@
-// Nút chọn giao diện: các bộ màu tối/sáng, mỗi bộ có xem trước nhỏ.
+// Chọn giao diện: các bộ màu tối/sáng, lưu tự động. Nút dạng hàng menu trong sidebar.
 import { useEffect, useRef, useState } from "react";
-import { THEMES, setTheme, useTheme } from "../../lib/theme";
+import { THEMES, setTheme, useTheme, type ThemeId } from "../../lib/theme";
 import { Icon } from "./Icon";
 
-export function ThemePicker() {
+function Swatch({ id }: { id: ThemeId }) {
+  const t = THEMES.find((x) => x.id === id) ?? THEMES[0];
+  return (
+    <span
+      className="relative flex h-6 w-9 shrink-0 items-end gap-0.5 overflow-hidden rounded-md p-1 ring-1 ring-inset ring-fg/10"
+      style={{ background: t.swatch.bg }}
+    >
+      <span
+        className="absolute inset-x-1 top-1 h-1.5 rounded-sm"
+        style={{ background: t.swatch.surface }}
+      />
+      {[t.swatch.a1, t.swatch.a2, t.swatch.a3].map((c) => (
+        <span key={c} className="h-1.5 w-1.5 rounded-full" style={{ background: c }} />
+      ))}
+    </span>
+  );
+}
+
+export function ThemePicker({
+  collapsed = false,
+  placement = "right",
+}: {
+  collapsed?: boolean;
+  /** right: mở sang phải sidebar · up: mở lên trên (ngăn kéo mobile) */
+  placement?: "right" | "up";
+}) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -26,6 +51,11 @@ export function ThemePicker() {
     };
   }, [open]);
 
+  const pos =
+    placement === "right"
+      ? "bottom-0 left-full ml-2"
+      : "bottom-full left-0 mb-2";
+
   return (
     <div ref={wrapRef} className="relative">
       <button
@@ -33,114 +63,64 @@ export function ThemePicker() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Đổi giao diện"
-        className={`inline-flex h-9 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-[border-color,background-color,color,transform] duration-300 active:scale-[0.97] ${
-          open
-            ? "border-fg/30 bg-fg/[0.08] text-fg"
-            : "border-fg/10 bg-fg/[0.04] text-fg-dim hover:-translate-y-px hover:border-fg/25 hover:text-fg"
-        }`}
+        title={collapsed ? `Giao diện · ${active.name}` : "Đổi giao diện"}
+        className={`flex h-8 w-full items-center gap-2.5 rounded-lg text-[13px] transition-colors duration-150 ${
+          collapsed ? "justify-center" : "px-2.5"
+        } ${open ? "bg-fg/[0.07] text-fg" : "text-fg-dim hover:bg-fg/[0.05] hover:text-fg"}`}
       >
-        <Icon name="palette" size={15} />
-        <span className="hidden xl:inline">Giao diện</span>
-        {/* 3 chấm màu của bộ đang dùng */}
-        <span className="flex -space-x-1">
-          {[active.swatch.a1, active.swatch.a2, active.swatch.a3].map((c) => (
-            <span
-              key={c}
-              className="h-3 w-3 rounded-full ring-2 ring-bg"
-              style={{ background: c }}
-            />
-          ))}
-        </span>
+        <Icon name="palette" size={16} className="text-muted" />
+        {!collapsed && (
+          <>
+            <span className="flex-1 truncate text-left">Giao diện</span>
+            <span className="truncate text-xs text-muted">{active.name}</span>
+          </>
+        )}
       </button>
 
       {open && (
         <div
           role="menu"
           aria-label="Chọn giao diện"
-          className="absolute right-0 top-full z-50 mt-3 w-[min(600px,calc(100vw-2rem))] rounded-[24px] border border-fg/[0.12] bg-surface/95 p-2.5 shadow-pop backdrop-blur-xl animate-scale-in"
+          className={`absolute z-50 max-h-[calc(100vh-5rem)] w-[min(520px,calc(100vw-2rem))] overflow-auto rounded-xl border border-border bg-surface p-1.5 shadow-pop animate-pop-in ${pos}`}
         >
-          <div className="flex items-center justify-between px-2 pb-2 pt-1">
-            <span className="eyebrow">Giao diện</span>
-            <span className="text-[11px] text-muted">Lưu tự động</span>
+          <div className="flex items-center justify-between px-2 pb-1.5 pt-1">
+            <span className="text-xs font-semibold text-fg">Giao diện</span>
+            <span className="text-[11px] text-muted">Tự lưu lựa chọn</span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-1.5 sm:grid-cols-2">
             {(["dark", "light"] as const).map((mode) => (
-              <div
-                key={mode}
-                className="rounded-[18px] border border-border/70 bg-surface-2/40 p-1"
-              >
-                <div className="flex items-center gap-1.5 px-2 pb-1.5 pt-1 text-[11px] font-medium text-fg-dim">
-                  <span
-                    className={`h-2.5 w-2.5 rounded-full ring-1 ring-fg/20 ${mode === "dark" ? "bg-[#111]" : "bg-white"}`}
-                  />
+              <div key={mode}>
+                <div className="px-2 pb-1 pt-1.5 eyebrow">
                   {mode === "dark" ? "Tối" : "Sáng"}
                 </div>
-                <div className="space-y-1">
-                  {THEMES.filter((t) => t.mode === mode).map((t) => {
-                    const isActive = t.id === theme;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isActive}
-                        onClick={() => setTheme(t.id)}
-                        className={`group flex w-full items-center gap-3 rounded-[14px] border p-2 text-left transition-all duration-300 ${
-                          isActive
-                            ? "border-fg/25 bg-fg/[0.06]"
-                            : "border-transparent hover:border-border-strong hover:bg-surface-2"
-                        }`}
-                      >
-                        {/* xem trước thu nhỏ: nền + thanh + 3 màu nhấn */}
-                        <span
-                          className="relative h-11 w-16 shrink-0 overflow-hidden rounded-[10px] ring-1 ring-fg/10"
-                          style={{ background: t.swatch.bg }}
-                        >
-                          <span
-                            className="absolute inset-y-0 left-0 w-3.5"
-                            style={{ background: t.swatch.surface }}
-                          />
-                          <span
-                            className="absolute left-5 right-1.5 top-1.5 h-2.5 rounded-sm"
-                            style={{
-                              background: t.swatch.surface,
-                              boxShadow: `inset 0 1px 0 ${t.swatch.a1}`,
-                            }}
-                          />
-                          <span className="absolute bottom-1.5 left-5 flex gap-1">
-                            {[t.swatch.a1, t.swatch.a2, t.swatch.a3].map(
-                              (c) => (
-                                <span
-                                  key={c}
-                                  className="h-2.5 w-2.5 rounded-full"
-                                  style={{ background: c }}
-                                />
-                              ),
-                            )}
-                          </span>
+                {THEMES.filter((t) => t.mode === mode).map((t) => {
+                  const isActive = t.id === theme;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isActive}
+                      onClick={() => setTheme(t.id)}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 ${
+                        isActive ? "bg-fg/[0.07]" : "hover:bg-fg/[0.04]"
+                      }`}
+                    >
+                      <Swatch id={t.id} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] text-fg">
+                          {t.name}
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] font-medium text-fg">
-                            {t.name}
-                          </span>
-                          <span className="block text-[11px] text-muted">
-                            {t.hint}
-                          </span>
+                        <span className="block truncate text-[11px] text-muted">
+                          {t.hint}
                         </span>
-                        <span
-                          className={`grid h-5 w-5 shrink-0 place-items-center rounded-full transition-all ${
-                            isActive
-                              ? "bg-fg text-bg"
-                              : "border border-border-strong text-transparent group-hover:border-muted"
-                          }`}
-                        >
-                          <Icon name="check" size={12} strokeWidth={3} />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                      </span>
+                      {isActive && (
+                        <Icon name="check" size={14} strokeWidth={2.4} className="text-accent" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             ))}
           </div>
