@@ -1,0 +1,18 @@
+# Optional second CPU worker. Use together with compose.yaml.
+services:
+  sandbox:
+    environment: &threads
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+  sandbox2:
+    extends:
+      file: compose.yaml
+      service: sandbox
+    environment: *threads
+  backend:
+    environment:
+      SANDBOX_URL_2: http://sandbox2:9000
+    depends_on:
+      sandbox2:
+        condition: service_healthy

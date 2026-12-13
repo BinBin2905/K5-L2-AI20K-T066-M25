@@ -11,8 +11,8 @@ from backend_api.m25_env import origin
 
 
 class SandboxClient:
-    def __init__(self):
-        self.http = httpx.Client(base_url=origin("SANDBOX_URL").geturl(), trust_env=False,
+    def __init__(self, key="SANDBOX_URL"):
+        self.http = httpx.Client(base_url=origin(key).geturl(), trust_env=False,
                                  headers={"X-M25-Client": "backend"}, timeout=httpx.Timeout(15, connect=3))
 
     def request(self, path, data=None, *, timeout=15, error="invalid_params"):

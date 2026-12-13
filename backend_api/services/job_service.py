@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import shutil
 import threading
@@ -14,7 +15,7 @@ from backend_api.core import ApiError, Settings, SLOT_RE, check_id, now_iso, pag
 from backend_api.events import publish_job
 from backend_api.services import image_manager_client as images
 from backend_api.schemas.jobs import JobCreateRequest, JobPatchRequest, ModelSpec, validate_thresholds
-from backend_api.services.sandbox_client import sandbox
+from backend_api.services.sandbox_client import SandboxClient, sandbox
 from backend_api.services.model_service import file_version
 
 log = logging.getLogger(__name__)
@@ -51,9 +52,18 @@ class JobService:
         self._last_disk: dict[str, float] = {}
         self._reserved: set[str] = set()
         self._restore()
-        self._worker = threading.Thread(target=self._loop, daemon=True, name="job-dispatcher")
-        self._worker.start()
         self.series = series
+        self._runtime_lock = threading.Lock()
+        workers = [sandbox]
+        for i in range(2, 9):
+            key = f"SANDBOX_URL_{i}"
+            if os.getenv(key):
+                workers.append(SandboxClient(key))
+        if len({w.http.base_url for w in workers}) != len(workers):
+            raise ValueError("Each sandbox needs a distinct URL")
+        for i, worker in enumerate(workers):
+            threading.Thread(target=self._loop, args=(worker,), daemon=True,
+                             name=f"job-dispatcher-{i}").start()
 
     def bind_series(self, series) -> None:
         self.series = series
@@ -143,7 +153,7 @@ class JobService:
         # 4. Xử lý Slot (A, B...)
         resolved = []
         for idx, (spec, kind) in enumerate(specs):
-            slot = spec.slot or ("A" if idx == 0 else "B")
+            slot = spec.slot or chr(ord("A") + idx)
             if not SLOT_RE.match(slot):
                 raise ApiError(422, "invalid_params", f"slot {slot!r} không hợp lệ")
             resolved.append((spec, kind, slot))
@@ -624,17 +634,17 @@ class JobService:
         write_json(self.jobs_root / job["job_id"] / "job.json", job)
         publish_job(job)
 
-    def _loop(self) -> None:
+    def _loop(self, worker: SandboxClient) -> None:
         while True:
             job_id = self._queue.get()
             try:
-                self._run(job_id)
+                self._run(job_id, worker)
             except Exception:
                 log.exception("Worker crash job=%s", job_id)
             finally:
                 self._queue.task_done()
 
-    def _run(self, job_id: str) -> None:
+    def _run(self, job_id: str, worker: SandboxClient = sandbox) -> None:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or job["status"] == "cancelled":
@@ -678,10 +688,11 @@ class JobService:
                     with self._lock:
                         job["model_meta"]["runtime_state"] = status
                         self._write_job(job)
-                with images.runtime(job, cancel_event, update) as heartbeat:
-                    state = sandbox.run(job_id, cancel_event, started, progress_cb, heartbeat=heartbeat)
+                # Image Manager permits a single live lease per workspace.
+                with self._runtime_lock, images.runtime(job, cancel_event, update) as heartbeat:
+                    state = worker.run(job_id, cancel_event, started, progress_cb, heartbeat=heartbeat)
             else:
-                state = sandbox.run(job_id, cancel_event, started, progress_cb)
+                state = worker.run(job_id, cancel_event, started, progress_cb)
             summary = read_json(job_dir / "summary.json")
             if not isinstance(summary, dict):
                 raise RuntimeError("Sandbox did not publish summary.json in the shared workspace")

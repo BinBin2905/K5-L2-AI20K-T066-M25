@@ -39,7 +39,7 @@ class ModelSpec(BaseModel):
 
 
 class JobCreateRequest(BaseModel):
-    models: list[Union[str, ModelSpec]] = Field(..., min_length=1, max_length=2)
+    models: list[Union[str, ModelSpec]] = Field(..., min_length=1, max_length=8)
     images_upload_id: Optional[str] = None
     images_revision: Optional[int] = None
     gt_revision: Optional[int] = None
