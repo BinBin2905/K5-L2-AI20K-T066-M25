@@ -63,5 +63,16 @@ services:
   qwen:
     build:
       context: ./qwen
+      target: runtime
+    volumes:
+      - ${M25_DATA:-./workspace}/qwen:/models
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ ! -f /models/qwen.gguf ]; then
+          echo "Downloading Qwen3-1.7B-Q8_0.gguf..."
+          curl -fSL "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf" -o /models/qwen.gguf.tmp && mv /models/qwen.gguf.tmp /models/qwen.gguf
+        fi
+        exec /app/llama-server -m /models/qwen.gguf -a qwen3-1.7b --host 0.0.0.0 --port 8080 -t 2 -c 2048 -np 1 --reasoning-budget 0 --no-webui
     cpus: 2
     mem_limit: 4g
