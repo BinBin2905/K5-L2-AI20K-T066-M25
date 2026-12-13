@@ -4,7 +4,7 @@ import logging
 from time import perf_counter
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, UploadFile, Form, Request
+from fastapi import APIRouter, Body, Depends, File, UploadFile, Form, Request
 from starlette.concurrency import run_in_threadpool
 
 from backend_api.core import get_services, ApiError
@@ -28,6 +28,11 @@ def list_models(svc=Depends(get_services)) -> dict:
         else:
             result["models"].extend(images.model(row) for row in rows if row["state"] == "ready")
     return result
+
+
+@router.post("/models/connect-api", status_code=201)
+def connect_api(url: str = Body(embed=True, min_length=1, max_length=2048), svc=Depends(get_services)):
+    return svc.models.connect_api(url)
 
 
 @router.post("/models", status_code=201, response_model=ModelUploadResponse)

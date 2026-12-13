@@ -121,7 +121,7 @@ class ExternalAPIRunner:
         self.names = self.request("/classes")["classes"]
 
     def request(self, route, **kwargs):
-        token = self.token or json.loads(os.getenv("M25_API_TOKENS", "{}")).get(self.url)
+        token = self.token or json.loads(os.getenv("M25_API_TOKENS") or "{}").get(self.url)
         headers = {"Accept-Encoding": "identity"}
         if token:
             headers["Authorization"] = f"Bearer {token}"

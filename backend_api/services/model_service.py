@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import tempfile
 from functools import lru_cache
 import os
 import threading
@@ -89,7 +91,7 @@ class ModelService:
     def list_models(self) -> dict:
         rows = []
         for path in sorted(self.models_dir.glob("*")):
-            if not path.is_file() or not MODEL_NAME_RE.fullmatch(path.name):
+            if path.name.startswith(".probe-") or not path.is_file() or not MODEL_NAME_RE.fullmatch(path.name):
                 continue
             side = self._read_sidecar(path.name) or {}
             rows.append({
@@ -103,6 +105,32 @@ class ModelService:
                 "classes": side.get("classes"),
             })
         return {"models": rows}
+
+    def connect_api(self, url: str) -> dict:
+        # Only operator-defined names and exact endpoints can reach the worker.
+        for entry in os.getenv("M25_APPROVED_APIS", "").split():
+            name, _, endpoint = entry.partition("=")
+            if (re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}", name)
+                    and not name.lower().startswith("managed-") and endpoint
+                    and endpoint == url.strip().rstrip("/")):
+                break
+        else:
+            raise ApiError(403, "api_not_approved", "URL chưa được phép. Gửi URL gốc cho quản trị viên để duyệt.")
+        target = self.models_dir / f"{name}.api"
+        if target.exists():
+            raise ApiError(409, "model_exists", f"{name} đã có trong thư viện. Hãy kiểm tra kết nối bên dưới.")
+        probe = tempfile.NamedTemporaryFile(dir=self.models_dir, prefix=".probe-", suffix=".api", delete=False)
+        try:
+            with probe:
+                probe.write(endpoint.encode())
+            classes = sandbox.names("external", probe.name)
+            with self._lock:
+                if target.exists():
+                    raise ApiError(409, "model_exists", "API đã có trong thư viện.")
+                Path(probe.name).replace(target)
+        finally:
+            Path(probe.name).unlink(missing_ok=True)
+        return {"name": target.name, "classes": classes}
 
     def save(self, upload: UploadFile, display_name: Optional[str] = None) -> dict:
         raw = upload.filename or ""
