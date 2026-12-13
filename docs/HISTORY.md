@@ -1,5 +1,14 @@
 # Lịch sử M25 Studio đến 13/12/2026
 
+## Cập nhật sau mốc bàn giao
+
+- Mở rộng Benchmark đến tám vị trí A–H. Worker vẫn chạy tuần tự nếu chỉ cấu hình một sandbox. Có tùy chọn nhiều worker CPU riêng.
+- Thêm giao diện đăng ký URL đã duyệt, kiểm tra lớp và mở Benchmark với model chọn sẵn. Docker Images phân biệt tắt, mô phỏng và Docker thật.
+- Bổ sung giải thích kết quả so sánh bằng Qwen và giữ số liệu tính từ pipeline. Chuẩn hóa tên giao diện thành M25 Prelabel Metrics.
+- Tập trung vận hành GPU và manager qua m25.py. Xem [workflow hiện tại](WORKFLOW.md) và [phạm vi đã kiểm thử](TEST_PIPELINE.md).
+
+> Bản ghi lịch sử của M25 Prelabel Metrics. Khi tiếp tục công việc, đối chiếu [kiến trúc hiện tại](WORKFLOW.md), [hướng dẫn chạy](README.md) và [quy tắc cho agent](../AGENTS.md).
+
 M25 bắt đầu bằng câu hỏi có thể dùng detector để tạo nhãn nháp cho ảnh giao thông hay không. Khi đã tạo được khung, nhóm cần biết model nào giúp người duyệt bớt sửa hơn. Từ đó mới cần nhãn chuẩn (GT), cách so sánh công bằng, giao diện kiểm tra từng ảnh và cơ chế chạy nhiều loại model.
 
 **Kiểm kê tại thời điểm bàn giao** gồm 20 nhóm tính năng đã có mã, 8 quyết định kiến trúc đã áp dụng trong một hệ thống. Trong số đó có 2 phương án được chủ dự án xác nhận trực tiếp trong trao đổi. Đây là cách nhóm để tra cứu, không phải số ticket hoặc số lần phê duyệt của cả đội.
@@ -35,17 +44,17 @@ Mỗi số ứng với một việc người dùng hoặc người vận hành c
 | F07 | Chọn phạm vi lớp và ánh xạ ID theo GT | [Mapping](WORKFLOW.md) |
 | F08 | Đặt ngưỡng xuất và ngưỡng đánh giá riêng, chọn thiết bị | [CLI](RUNNERS.md) |
 | F09 | Chuẩn bị dữ liệu và gọi huấn luyện qua script, chưa train lại đợt này | [Train](../script/train.py) |
-| F10 | Chạy benchmark một hoặc hai nguồn | [Benchmark](FRONTEND.md) |
+| F10 | Chạy benchmark từ một đến tám nguồn | [Benchmark](FRONTEND.md) |
 | F11 | Xếp hàng, xem tiến trình và hủy job | [Job service](../backend_api/services/job_service.py) |
 | F12 | Tính precision, recall, mAP và ước lượng công sửa khi có GT | [Chỉ số](INTRO.md) |
 | F13 | Xem trước và đối chiếu khung với GT trên từng ảnh | [Workspace](FRONTEND.md) |
 | F14 | Chỉnh, chấp nhận, loại khung và tải TXT theo ảnh | [Duyệt nhãn](FRONTEND.md) |
-| F15 | Chọn hai job tương thích từ lịch sử để đối chiếu | [Báo cáo](FRONTEND.md) |
+| F15 | Chọn từ hai job tương thích từ lịch sử để đối chiếu | [Báo cáo](FRONTEND.md) |
 | F16 | Theo dõi nhiều vòng Series và tải CSV | [Series](BACKEND.md) |
 | F17 | Theo dõi trạng thái dịch vụ, thông báo và tra log | [Vận hành](BACKEND.md) |
 | F18 | Đổi giao diện sáng, tối, màu và vị trí thanh điều hướng | [Giao diện](FRONTEND.md) |
 | F19 | Gửi TAR để cách ly, duyệt và chạy riêng mẫu nội bộ theo job | [Runtime thử nghiệm](DYNAMIC_CONTAINER.md) |
-| F20 | Trải nghiệm trực tuyến trên ba ảnh có sẵn, lọc và tải nhãn | [Demo](https://m25-studio-ai20k.caringflare16.chatgpt.site/) |
+| F20 | Trải nghiệm trên ba ảnh có sẵn, lọc và tải nhãn | [Demo local](README.md) |
 
 ## 8 quyết định kiến trúc đang áp dụng
 

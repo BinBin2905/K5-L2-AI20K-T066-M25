@@ -1,10 +1,38 @@
-# Kiểm thử M25 · 13/12/2026
+# Kiểm thử M25 Prelabel Metrics
+
+## Chọn kiểm thử theo phần đã sửa
+
+| Phạm vi | Cách xác minh | Điều không thể suy ra |
+|---|---|---|
+| FE | Vitest, lint, build và hành trình trên trình duyệt | Build thành công không xác nhận thao tác trên web |
+| Lớp, runner, GT | pytest, bật CHECK_CUDA nếu có GPU, thử bộ một ảnh | CUDA trên host không chứng minh CUDA trong container |
+| URL và dự đoán ngoài | audit/sources_smoke.py với dịch vụ loopback, token giả và workspace tạm | Không xác nhận URL bên thứ ba có thể truy cập từ máy chủ |
+| Manager | image_manager/test_simulation.py và audit/dynamic_smoke.py | Chỉ khi ghim ID và có mode docker mới kết luận đã thử container |
+| So sánh và Qwen | backend_api/test_qwen.py và frontend/src/lib/explainComparison.test.ts | Muốn kiểm chứng phản hồi thật cần chạy Qwen riêng |
+| Compose đầy đủ | Kiểm tra config, sau đó khi được phép chạy [workflow](WORKFLOW.md) và xác nhận CUDA, mode, một job cho từng nguồn | Config hợp lệ không chứng minh image build được hoặc dịch vụ đã khởi động |
+
+## Kết quả kiểm tra gần nhất trên mã nguồn ngày 13/12/2026
+
+- Windows, Python trong .venv, CHECK_CUDA=1, workspace tạm. 96 kiểm thử pytest đạt. Starlette có cảnh báo về httpx trong TestClient.
+- Frontend có 21 kiểm thử đạt trên 6 file. Lint và build đạt. Vite cảnh báo có chunk sau minify vượt 500 kB.
+- Đã có kiểm chứng riêng luồng API và mẫu Docker ghim ID với backend Python. Chưa xác nhận toàn bộ năm dịch vụ chạy cùng nhau qua m25.py. Phiên thử nghiệm riêng đã dừng. Không dùng các cổng cũ để xác nhận trạng thái hiện tại.
+
+## Kiểm tra thủ công trước khi kết luận
+
+| Ca thử | Kết quả cần quan sát |
+|---|---|
+| [Upload](RUNNERS.md) ở Thư viện và hộp thoại Benchmark | Cùng hướng dẫn, chọn một file, kiểm tra tên trong danh sách. Tải trùng phải báo lỗi và giữ bản cũ. |
+| [API mẫu](RUNNERS.md#2-thử-api-local) | Đọc lớp person, ảnh trắng một box, ảnh đen rỗng. Sai token phải bị từ chối. |
+| [Docker Images](DYNAMIC_CONTAINER.md) | Mẫu chờ duyệt chưa chạy được, mẫu đã duyệt xuất hiện, thu hồi xong không tạo được job mới. TAR luôn cách ly hoặc bị từ chối. |
+| So sánh | Đổi mốc không tạo job. Khi Qwen không sẵn sàng, bảng vẫn đọc được. |
+
+Các mục trên là tiêu chí kiểm tra. Phần dưới ghi lại những lần chạy trước, không xác nhận stack mới nhất.
 
 Phạm vi là working tree trên Windows, Python 3.13, Chrome headless, worker và API local. Dữ liệu tổng hợp nằm trong thư mục tạm. Mỗi bài HTTP dùng cổng và workspace riêng. Các lượt Compose CPU và Docker mẫu chạy riêng, kết quả ở dưới.
 
 ## Cách chạy lại
 
-Từ gốc dự án sau khi [cài môi trường](README.md), dùng một terminal PowerShell riêng. Bỏ dòng CHECK_CUDA nếu không có GPU tương thích.
+Từ gốc dự án sau khi [cài môi trường](README.md), dùng một terminal PowerShell riêng. Bỏ dòng CHECK_CUDA nếu không có GPU tương thích. Chạy từng phần. Các lệnh audit phía dưới mở dịch vụ. Đọc điều kiện ở trên và xác nhận quyền trước khi thử Docker.
 
 ```powershell
 $env:WORKSPACE = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
@@ -13,14 +41,19 @@ $env:CHECK_CUDA = "1"
 npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run lint
 npm.cmd --prefix frontend run build
+```
+
+Các bài tích hợp tùy chọn dưới đây tạo dịch vụ thật. Nếu M25_FIXTURE_IMAGE đã ghim ID, dynamic_smoke sẽ dùng Docker.
+
+```powershell
 .\.venv\Scripts\python.exe -X utf8 audit/sources_smoke.py
 .\.venv\Scripts\python.exe -X utf8 audit/dynamic_smoke.py
 .\.venv\Scripts\python.exe -X utf8 audit/ui_smoke.py
 ```
 
-Bài cuối cần Chrome và Python Playwright trong môi trường kiểm thử. Máy kiểm tra có sẵn thư viện Playwright riêng qua PYTHONPATH. Bài này tự mở rồi dừng Vite, API, worker và manager. [sandbox_smoke.py](../audit/sandbox_smoke.py) nhận --port của API thử nghiệm sạch và tạo dữ liệu, không trỏ vào API đang dùng.
+Các lệnh audit có thể mở dịch vụ cục bộ. Trước khi chạy dynamic_smoke, kiểm tra M25_FIXTURE_IMAGE trong môi trường và .env. Nếu có ID, script có thể gọi Docker thật. Chỉ chạy khi được phép. Bài UI cần Chrome và Python Playwright trong môi trường kiểm thử. Xác minh phụ thuộc trước khi chạy. Bài này tự mở rồi dừng Vite, API, worker và manager. [sandbox_smoke.py](../audit/sandbox_smoke.py) nhận --port của API thử nghiệm sạch và tạo dữ liệu, không trỏ vào API đang dùng.
 
-## Kết quả lần này
+## Kết quả lịch sử của bài kiểm tra tích hợp
 
 | Phạm vi | Kịch bản và bằng chứng | Kết quả |
 |---|---|---|

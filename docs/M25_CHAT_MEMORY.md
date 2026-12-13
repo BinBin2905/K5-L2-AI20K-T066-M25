@@ -1,5 +1,9 @@
 # M25 · Các quyết định trong phiên đến 13/12/2026
 
+**Cách dùng** — đây là nhật ký quyết định. Các ví dụ cũ về A/B chỉ mô tả hai vị trí đầu. Hệ thống hiện hỗ trợ 1–8 model, đăng ký API theo danh sách URL và mẫu Docker có kiểm duyệt. Khi tiếp quản hãy bắt đầu ở [AGENT.md](AGENT.md).
+
+> Bản ghi lịch sử của M25 Prelabel Metrics. Khi tiếp tục công việc, đối chiếu [kiến trúc hiện tại](WORKFLOW.md), [hướng dẫn chạy](README.md) và [quy tắc cho agent](../AGENTS.md).
+
 [Bắt đầu](README.md) · [Sơ đồ](WORKFLOW.md) · [Bàn giao cho AI](AGENT.md)
 
 ## Từ yêu cầu đến triển khai

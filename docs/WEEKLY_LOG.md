@@ -1,5 +1,11 @@
 # Nhật ký tuần · M25 Studio
 
+## Phần bổ sung ngày 13/12/2026
+
+Hoàn thiện lựa chọn Custom API và mẫu Docker từ Thư viện sang Benchmark. Bổ sung một bài thực hành GT với hai ZIP dự đoán, hướng dẫn thao tác trên web, cấu hình vận hành bằng Compose và bản đồ module cho người tiếp quản. [Trạng thái kiểm thử](TEST_PIPELINE.md) tách kiểm tra mã nguồn và thử nghiệm dịch vụ.
+
+> Bản ghi lịch sử của M25 Prelabel Metrics. Khi tiếp tục công việc, đối chiếu [kiến trúc hiện tại](WORKFLOW.md), [hướng dẫn chạy](README.md) và [quy tắc cho agent](../AGENTS.md).
+
 Tổng hợp theo ngày trong Git của nhánh phoebin-fullstack và kết quả rà soát local. Chỉ ghi các mốc có bằng chứng. Bảng này không xác nhận giờ làm hoặc phân công từng thành viên.
 
 ## Tuần 30/11 đến 06/12/2026

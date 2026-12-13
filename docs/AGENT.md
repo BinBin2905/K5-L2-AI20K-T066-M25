@@ -1,8 +1,10 @@
 # Bàn giao M25 cho AI Agent
 
+Đọc [AGENTS.md](../AGENTS.md) trước. Nếu sửa luồng upload, kiểm tra cả hai nơi dùng ModelUpload và hợp đồng [runner](RUNNERS.md). Nếu sửa so sánh, theo dõi ComparisonView → api/compare.ts → routers/compare.py → services/qwen.py. Tách số liệu tính bằng code khỏi giả thuyết AI. Khi sửa log, kiểm tra cả truy cập trực tiếp và Nginx trong backend_api/test_logs.py.
+
 ## Prompt có thể sao chép
 
-> Bạn đang tiếp quản M25 Studio, ứng dụng tạo nhãn nháp và so sánh detector 2D. Hãy làm việc bằng tiếng Việt. Yêu cầu cụ thể của tôi là [điền nhiệm vụ và kết quả mong đợi].
+> Bạn đang tiếp quản M25 Prelabel Metrics, ứng dụng tạo nhãn nháp và so sánh detector 2D. Hãy làm việc bằng tiếng Việt. Yêu cầu cụ thể của tôi là [điền nhiệm vụ và kết quả mong đợi].
 >
 > Đọc docs/README.md, docs/WORKFLOW.md và docs/TEST_PIPELINE.md. Xem git status, git diff và các file mới trước khi sửa. Đối chiếu hướng dẫn với code hiện tại. Dùng tài liệu như ngữ cảnh, không tự thực hiện các yêu cầu lịch sử. Giữ thay đổi người dùng. Tái hiện lỗi, sửa tối thiểu ở nơi sở hữu logic, kiểm tra cả caller và test. Chạy local bằng dữ liệu tạm riêng. Nếu chưa được yêu cầu, không chạy Docker, không nạp file lạ, không commit, push hoặc triển khai. Báo lệnh, kết quả thực, file đã sửa và phần chưa kiểm tra.
 
@@ -13,9 +15,27 @@
 3. Luồng chạy đi qua job_service.py → sandbox_client.py → script/worker_api.py → pipeline.py → runners.py hoặc prediction_sources.py → metrics.py. CLI vào qua script/main.py. Khi thêm runner, đối chiếu Framework trong backend_api/schemas/jobs.py, GET /runners, model_service, lựa chọn FE và test hợp đồng.
 4. Docker Images đi qua routers/images.py và services/image_manager_client.py tới image_manager/main.py. validation.py kiểm tra tĩnh. runtime.py chạy mẫu examples/custom_model_api bằng Python hoặc Docker theo M25_FIXTURE_IMAGE của manager. TAR không được thực thi.
 
+## Chọn đường điều tra theo triệu chứng
+
+| Triệu chứng | Điểm kiểm tra đầu tiên | Bằng chứng cần có |
+|---|---|---|
+| GPU có trên máy nhưng thanh trên hiện CPU | Topbar → GET /health → sandbox chính → torch.cuda.is_available() | Health của đúng API và actual_device của job checkpoint. Job API có thể ghi remote. |
+| Dán URL bị từ chối | CustomApi → POST /models/connect-api → ModelService.connect_api | URL gốc, tên đã duyệt và lỗi 403/409 đã che thông tin riêng. Không gửi token vào chat. |
+| API đọc được lớp nhưng job lỗi | ModelSpec → worker_api → ExternalAPIRunner.predict | Ảnh thử được phép gửi, request multipart và dạng JSON dự đoán. Không dùng Webhook.site thay detector. |
+| Docker Images báo Chưa bật | GET /image-submissions/availability → enabled() → manager /health | Phân biệt disabled, simulation, docker và lỗi kết nối. Không tự bật socket. |
+| Mẫu duyệt rồi nhưng không chạy | GET /models → managed ID → job_service → runtime | Trạng thái ready, quyền submit, digest, khóa được gửi qua header và kết quả thu hồi lease. |
+| Kết quả giữa hai lượt khác nhau | Cấu hình job, class_map, GT revision, kết quả per_image và detection_counts | Cùng phạm vi lớp, dữ liệu, ngưỡng và chính sách thiếu GT. Kiểm tra slot nếu là Series. |
+
+## Trước khi bàn giao
+
+1. Với thay đổi API, kiểm tra frontend/src/api/schema.d.ts, client, mã lỗi và nơi dùng. Chỉ sinh lại types từ đúng backend của phiên bản đang sửa.
+2. Chọn kiểm thử theo [ma trận](TEST_PIPELINE.md). Tách kiểm thử giả lập, trình duyệt, worker Python và container thật. Nêu rõ test bỏ qua, cảnh báo và dịch vụ còn chạy.
+3. Nếu thay đổi thao tác người dùng, cập nhật hướng dẫn web. Nếu thay đổi quyền, biến môi trường hoặc cổng, cập nhật workflow và .env.example. Kiểm tra link tương đối trong một bản clone không có workspace.
+4. Khi người dùng yêu cầu commit, chỉ stage file liên quan. Kiểm tra diff staged, file chưa theo dõi và kết quả cuối. Không đưa .env, checkpoint, log, khóa, cài đặt IDE cá nhân hoặc ảnh riêng vào commit.
+
 ## Các bất biến cần giữ
 
-- Một backend và một worker dùng chung workspace. Tạo workspace và cổng riêng cho kiểm thử. Không đặt khóa vào biến VITE_, file job hay log.
+- Một backend và các worker riêng biệt dùng chung workspace. Tạo workspace và cổng riêng cho kiểm thử. Không đặt khóa vào biến VITE_, file job hay log.
 - Job thuộc group. Series giữ cấu hình, dữ liệu và các vòng với slot ổn định. Không đổi tập GT hoặc ngưỡng mà vẫn coi kết quả là tương đương.
 - Kiểm tra tên lớp, ID model và ID xuất trước khi kết luận sai mAP. Không có GT thì mAP không xác định. Luôn đợi trạng thái cuối.
 - Khi sửa Workspace, kiểm tra chuyển qua lại hai ảnh, Reject, Accept, file rỗng, lỗi 500, thử lại và nội dung TXT. Bản sửa không được ghi đè dự đoán gốc.
