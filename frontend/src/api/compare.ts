@@ -33,3 +33,16 @@ export function compareCsvUrl(args: {
 }): string {
   return absoluteUrl(`/compare${qs({ ...args, format: "csv" })}`);
 }
+
+type Analysis = {
+  focus: string;
+  basis: string;
+  before: number;
+  after: number;
+  trial: { conf: number; precision: number; recall: number; correction_rate: number } | null;
+  gia_thuyet: string;
+  thu_nghiem: string;
+};
+
+export const analyzePair = (baseline_id: string, candidate_id: string) =>
+  http.post<Analysis>(`/compare/analysis${qs({ baseline_id, candidate_id })}`);

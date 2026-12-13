@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Response
+from backend_api.services.qwen import analyze
 from backend_api.core import get_services, ApiError
 
 router = APIRouter()
@@ -35,3 +36,11 @@ def compare(
         )
 
     return result
+
+
+@router.post("/compare/analysis")
+def analysis(baseline_id: str, candidate_id: str, svc=Depends(get_services)):
+    if baseline_id == candidate_id:
+        raise ApiError(400, "same_job", "Chọn hai job khác nhau.")
+    base, candidate = svc.compare.compare(job_ids=[baseline_id, candidate_id])["jobs"]
+    return analyze(base["summary"], candidate["summary"])
