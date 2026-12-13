@@ -26,6 +26,7 @@
 - **Thư viện → Mô hình → + Thêm Custom API** mở cùng tab `?tab=api`. Khi thành công, CustomApi làm mới danh sách model. Bấm Kiểm tra kết nối chỉ đọc lớp. Lần gửi ảnh đầu tiên xảy ra khi người dùng xác nhận chạy.
 - **Docker Images** kiểm tra availability trước khi hiện ô khóa. Đổi khóa phải xóa phiên và dữ liệu biểu mẫu cũ. Mẫu ready mới có liên kết sang Benchmark. Không lưu khóa trong query string, localStorage hoặc log.
 - **Mở Benchmark** đi đến `/benchmark?new=1&model=...`. Trang kiểm tra lại model còn trong catalog và chọn runner theo hậu tố. Nếu đã bị thu hồi, bỏ model không khả dụng rồi chọn lại. Ô Thiết bị bị khóa khi mọi lựa chọn là API hoặc ZIP.
+- **Xuất dữ liệu** dùng [CsvButton](../frontend/src/components/CsvButton.tsx) và [csv.ts](../frontend/src/lib/csv.ts) cho lịch sử, kết quả và ảnh đang duyệt. Series tải từ backend. Xem [phạm vi từng nút](HUONG_DAN_SU_DUNG.md#csv).
 - **Báo cáo** hiển thị số liệu dù Qwen tắt. Chọn model làm mốc làm mới phép so sánh. Khi chọn nhiều job, kiểm tra số liệu cùng điều kiện và không tạo job mới do đổi mốc.
 - Khi kiểm thử UI, mở cả màn hình rộng và hẹp. Dùng bàn phím chọn tab, mở phần hướng dẫn dài, cuộn hộp thoại và kiểm tra thông báo lỗi lẫn đường trở lại trạng thái hợp lệ.
 

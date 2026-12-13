@@ -2,6 +2,8 @@
 
 Đã có địa chỉ website? Mở [hướng dẫn thao tác](HUONG_DAN_SU_DUNG.md). Bạn có thể dùng [bộ thực hành](demo/m25-practice.zip) và xem kết quả ngay cả khi chưa có model. Người dùng web không cần cài Python, Docker hay sửa .env.
 
+[Tải repo và chạy local](../README.md) · [Trước khi host](WORKFLOW.md#hosting) · [Duyệt Custom API](WORKFLOW.md#custom-api-host) · [Cấp quyền Docker Images](WORKFLOW.md#docker-images-host)
+
 ## Chọn đúng môi trường
 
 | Nhu cầu | Cách chạy | Điều cần kiểm tra |
@@ -47,7 +49,7 @@ Compose tự build frontend, backend, sandbox và [Qwen](../qwen/Dockerfile) khi
 
 Một cấu hình từng dùng trong thử nghiệm đặt cổng 13831/13832 và `M25_DATA=./workspace/compose-qwen`. Nếu không cấu hình, Compose dùng cổng 3000/8000 và `./workspace`. Biến trong terminal được ưu tiên hơn .env. Không chạy hai backend trên cùng thư mục dữ liệu.
 
-Nếu workspace còn dữ liệu thử lịch sử, mở [Báo cáo → Lịch sử job](http://127.0.0.1:13831/reports?tab=jobs). Chọn `6c54cb773280`, `42adc266ceb6`, `cddaeaec09a2` cùng confidence 0.25. Chọn YOLO26n làm mốc, mở **Vì sao kết quả khác nhau?** và bấm **Phân tích với Qwen**. Job `d28aa6457581` dùng confidence 0.4, xem riêng. Nếu cổng đang bận, chọn cổng khác trước khi chạy và đổi URL tương ứng.
+Nếu workspace còn dữ liệu thử lịch sử, mở [Báo cáo → Lịch sử job](http://127.0.0.1:13831/reports?tab=jobs). Chọn `6c54cb773280`, `42adc266ceb6`, `cddaeaec09a2` cùng confidence 0.25. Chọn YOLO26n làm mốc, mở **Vì sao kết quả khác nhau?** và bấm **Phân tích với AI**. Job `d28aa6457581` dùng confidence 0.4, xem riêng. Nếu cổng đang bận, chọn cổng khác trước khi chạy và đổi URL tương ứng.
 
 Backend gọi `qwen:8080` nội bộ. Compose giới hạn Qwen ở 2 CPU và 4 GiB RAM, chỉ đọc file GGUF. Không công khai port của Qwen. [Health ứng dụng](http://127.0.0.1:13831/api/health) kiểm tra kết nối worker. Nếu phân tích lỗi, xem `docker compose logs --tail 50 qwen backend`.
 
@@ -78,7 +80,7 @@ Dùng [llama.cpp b8250](https://github.com/ggml-org/llama.cpp/releases/tag/b8250
 .\workspace\qwen\bin\llama-server.exe -m .\workspace\qwen\Qwen3-1.7B-Q8_0.gguf -a qwen3-1.7b --host 127.0.0.1 --port 18089 -t 2 -c 2048 -np 1 --reasoning-budget 0 --no-webui
 ```
 
-Trong **Benchmark** hoặc **Báo cáo → Lịch sử job**, chọn mốc và mở **Vì sao kết quả khác nhau?**. Bấm **Phân tích với Qwen** trên model muốn đối chiếu. Chờ từng cặp. Đổi mốc sẽ xóa câu trả lời cũ trên màn hình. Dừng Qwen bằng Ctrl+C, bảng thống kê vẫn hoạt động.
+Trong **Benchmark** hoặc **Báo cáo → Lịch sử job**, chọn mốc và mở **Vì sao kết quả khác nhau?**. Bấm **Phân tích với AI** trên model muốn đối chiếu. Chờ từng cặp. Đổi mốc sẽ xóa câu trả lời cũ trên màn hình. Dừng Qwen bằng Ctrl+C, bảng thống kê vẫn hoạt động.
 
 Backend kiểm tra hai job cùng cấu hình, số GT theo lớp và ảnh lỗi. Nó chọn nhóm lỗi tăng nhiều nhất theo số lần, hoặc nhóm còn nhiều nhất nếu không nhóm nào tăng. Qwen chỉ nhận tên nhóm lỗi chuẩn và hai số đếm. Qwen chọn một giả thuyết trong danh sách cho phép và viết cách kiểm chứng. Không gửi ảnh, tên lớp hoặc đường dẫn. Số liệu và mức confidence do code tính. Khi báo dư là ưu tiên, bảng AI có thể gợi ý ngưỡng thử giúp giảm tỷ lệ sửa dù recall giảm. Đây là ước lượng từ dự đoán đã lọc, cần chạy lại. Nếu thiếu GT, Qwen bận, tắt hoặc trả nội dung không hợp lệ, dùng phân tích thống kê.
 

@@ -15,6 +15,24 @@
 3. Luồng chạy đi qua job_service.py → sandbox_client.py → script/worker_api.py → pipeline.py → runners.py hoặc prediction_sources.py → metrics.py. CLI vào qua script/main.py. Khi thêm runner, đối chiếu Framework trong backend_api/schemas/jobs.py, GET /runners, model_service, lựa chọn FE và test hợp đồng.
 4. Docker Images đi qua routers/images.py và services/image_manager_client.py tới image_manager/main.py. validation.py kiểm tra tĩnh. runtime.py chạy mẫu examples/custom_model_api bằng Python hoặc Docker theo M25_FIXTURE_IMAGE của manager. TAR không được thực thi.
 
+## Khi tiếp quản một máy host
+
+1. Xác định người dùng đang hỏi về mã nguồn, cấu hình hay dịch vụ thực. Đọc [workflow](WORKFLOW.md#hosting). Không suy ra trạng thái từ tên máy, kết quả cũ hay file .env.example. Nếu cần kiểm tra .env, chỉ báo có hoặc thiếu khóa, không in giá trị.
+2. Với Compose, kiểm tra GET /api/health và /api/image-submissions/availability qua web. Gọi trực tiếp backend thì bỏ /api. Lỗi kết nối chưa cho biết manager bị tắt. Phân biệt disabled, simulation và docker. Xem [cách đăng ký mẫu](WORKFLOW.md#docker-images-host) trước khi đề xuất thay đổi.
+3. [Custom API](WORKFLOW.md#custom-api-host) đi từ CustomApi.tsx → POST /models/connect-api → model_service.connect_api → sandbox.names → script/prediction_sources.py. Backend duyệt URL, worker giữ token. Hai GET chỉ xác nhận dịch vụ và lớp. Kiểm tra /predict bằng job một ảnh được phép gửi.
+4. Báo riêng kết quả unit test, smoke test mô phỏng, container thật và kiểm thử qua tên miền. Chỉ kết luận sẵn sàng cho người dùng khi có bằng chứng ở đúng môi trường. Kiểm tra quyền truy cập và phạm vi dữ liệu dùng chung.
+
+## Báo cáo và file xuất
+
+| Màn hình | Nguồn và phạm vi |
+|---|---|
+| Benchmark, so sánh job | ComparisonView → MetricTabs → metricRows trong [csv.ts](../frontend/src/lib/csv.ts). Xuất mọi tab của các job đang so sánh, dùng delta do API trả theo mốc đã chọn |
+| Báo cáo → Lịch sử job | Reports.tsx dùng jobs.data.items sau lọc và phân trang |
+| Báo cáo → Series | compareCsvUrl → GET /compare với format=csv, giữ baseline và rounds |
+| Duyệt nhãn | Workspace.tsx lấy predBoxes của ảnh hiện tại, gồm cả khung bị từ chối kèm trạng thái. File YOLO loại khung bị từ chối |
+
+[CsvButton](../frontend/src/components/CsvButton.tsx) tạo Blob khi bấm. [Kiểm thử CSV](../frontend/src/lib/csv.test.ts) bao phủ UTF-8 BOM, dấu nháy, công thức và số âm. [metricGroups.ts](../frontend/src/content/metricGroups.ts) quyết định tên tab và chỉ số chung. Đổi tiêu đề cần kiểm tra cả file xuất. Phần nhận xét dùng explainComparison cho số liệu và Qwen cho giả thuyết khi người dùng bấm **Phân tích với AI**.
+
 ## Chọn đường điều tra theo triệu chứng
 
 | Triệu chứng | Điểm kiểm tra đầu tiên | Bằng chứng cần có |

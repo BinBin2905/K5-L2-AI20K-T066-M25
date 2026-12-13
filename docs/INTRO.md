@@ -6,7 +6,7 @@ Trong [bài thực hành một ảnh](HUONG_DAN_SU_DUNG.md#thử-ngay-với-mộ
 
 Khi đọc đồ thị, kiểm tra GT, phạm vi lớp, ngưỡng và thiết bị. Nếu một nguồn không đo FPS, để trống khi so tốc độ. Chỉ dùng tổng thao tác để ước tính khối lượng sửa, không quy đổi sang giờ nếu chưa đo thời gian của người duyệt.
 
-Trong **Báo cáo → Lịch sử job**, chọn các job cùng dữ liệu, lớp và ngưỡng, đặt mốc rồi mở **Vì sao kết quả khác nhau?**. Đổi mốc không chạy lại model. Đọc số lần sửa theo detection_counts vì một khung lệch có thể xuất hiện ở hai ô nền. Một ma trận tại một ngưỡng không giải thích đầy đủ mAP. Dùng **Phân tích với Qwen** để chọn giả thuyết, sau đó kiểm tra trên ảnh. [Luồng dữ liệu](WORKFLOW.md).
+Trong **Báo cáo → Lịch sử job**, chọn các job cùng dữ liệu, lớp và ngưỡng, đặt mốc rồi mở **Vì sao kết quả khác nhau?**. Đổi mốc không chạy lại model. Đọc số lần sửa theo detection_counts vì một khung lệch có thể xuất hiện ở hai ô nền. Một ma trận tại một ngưỡng không giải thích đầy đủ mAP. Dùng **Phân tích với AI** để chọn giả thuyết, sau đó kiểm tra trên ảnh. [Luồng dữ liệu](WORKFLOW.md).
 
 **Prelabel** là bản nháp để con người duyệt. **GT** là nhãn chuẩn đã kiểm tra dùng làm đáp án. Dùng một tập GT đại diện để chọn model trước khi tạo nhãn cho ảnh chưa duyệt.
 
@@ -15,7 +15,7 @@ Trong **Báo cáo → Lịch sử job**, chọn các job cùng dữ liệu, lớ
 | Có nhiều khung thừa không? | Precision | Tỷ lệ khung dự đoán đúng. |
 | Có bỏ sót không? | Recall theo lớp | Tỷ lệ đối tượng chuẩn được tìm đúng. |
 | Khung có sát không? | IoU và mAP 50–95 | IoU là diện tích giao chia diện tích hợp. mAP tổng hợp nhiều lớp và mức IoU. |
-| Cần sửa gì? | Sửa nhãn | Đổi tên, chỉnh vị trí, xóa khung, thêm đối tượng. |
+| Cần sửa gì? | Label Corrections | Đổi tên, chỉnh vị trí, xóa khung, thêm đối tượng. |
 | Có đủ nhanh không? | Độ trễ P50, P95 và FPS | So cùng thiết bị và điều kiện. Với ZIP và API ngoài, M25 không đo tốc độ suy luận của model. |
 
 ## Ví dụ từ một lần chạy đã lưu

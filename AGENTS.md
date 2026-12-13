@@ -8,9 +8,13 @@
 | Runner hoặc Custom API | [RUNNERS](docs/RUNNERS.md), schema jobs, frontend/src/components/CustomApi.tsx, model_service, worker, prediction_sources |
 | Docker Images | [Quyền và vòng đời](docs/DYNAMIC_CONTAINER.md), routers/images.py, image_manager_client, image_manager, compose.dynamic.yaml |
 | Worker, GPU hoặc khởi động | [WORKFLOW](docs/WORKFLOW.md), m25.py, compose*.yaml, script/Dockerfile và script/worker_api.py |
+| Host hoặc phân quyền | [Điều kiện trước khi host](docs/WORKFLOW.md#hosting), .env.example, compose.yaml, frontend/nginx.conf, m25.py. Xác minh tên dự án và cổng trước khi đề xuất lệnh |
+| CSV và thuật ngữ | [Phạm vi xuất](docs/HUONG_DAN_SU_DUNG.md#csv), metricGroups.ts, MetricTabs, CsvButton, lib/csv.ts và csv.test.ts. Series dùng API riêng |
 | So sánh hoặc Qwen | [Cách đọc chỉ số](docs/INTRO.md), compare_service, services/qwen.py, ComparisonView và explainComparison |
 
 `m25.py up` build image, có thể bổ sung khóa vào .env và tạo lại container. Chỉ chạy khi có yêu cầu vận hành phù hợp. Lệnh submit và review thay nội dung clipboard. Không chạy các lệnh này chỉ để đọc tài liệu. Đừng suy ra dự án, cổng hoặc job đang chạy từ ảnh cũ.
+
+[README](README.md) là điểm bắt đầu để tải và chạy local. [docs/AGENT.md](docs/AGENT.md) mô tả đường đi của dữ liệu. Cập nhật hướng dẫn web khi đổi tên nút hoặc tab. Tên chỉ số dùng tiếng Anh, phần giải thích viết bằng tiếng Việt.
 
 ## Quy tắc làm việc
 

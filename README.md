@@ -2,41 +2,55 @@
 
 M25 tạo nhãn nháp cho ảnh, so sánh tối đa tám mô hình phát hiện đối tượng trong một lượt và xuất nhãn YOLO để người duyệt sử dụng. Khi có nhãn chuẩn (GT), bạn có thể đo số đối tượng bị bỏ sót, khung dư, sai lớp và công sửa ước tính.
 
-| Bạn cần làm gì? | Bắt đầu tại đây |
-|---|---|
-| Dùng website lần đầu | [Hướng dẫn sử dụng](docs/HUONG_DAN_SU_DUNG.md) và [bộ thực hành một ảnh](docs/demo/m25-practice.zip) |
-| Kết nối dịch vụ dự đoán | [Custom API trên web](docs/HUONG_DAN_SU_DUNG.md#custom-api) và [hợp đồng API](docs/RUNNERS.md) |
-| Dùng mẫu đã duyệt hoặc kiểm tra TAR | [Docker Images trên web](docs/HUONG_DAN_SU_DUNG.md#docker-images) |
-| Cài đặt hoặc vận hành | [Chọn môi trường](docs/README.md) và [workflow GPU, API, Image Manager](docs/WORKFLOW.md) |
-| Tiếp quản mã nguồn | [AGENTS.md](AGENTS.md), [bản đồ mã nguồn](docs/AGENT.md) và [kiểm thử](docs/TEST_PIPELINE.md) |
+[![M25 Prelabel Metrics](docs/demo/thumbnail.png)](docs/HUONG_DAN_SU_DUNG.md)
 
-[![M25 Prelabel Metrics, tạo và duyệt nhãn ảnh](docs/demo/thumbnail.png)](docs/README.md)
+**Thư viện → Benchmark → Duyệt nhãn → Báo cáo**. Chọn checkpoint, ZIP dự đoán, Custom API hoặc mẫu Docker đã duyệt. Xem mAP, Precision, Recall, Confusion Matrix và tải CSV. Nhãn đã duyệt xuất theo định dạng YOLO.
 
-[Hồ sơ Demo Day](docs/demo/README.md) · **[Chạy local](docs/README.md)** · [Hướng dẫn minh họa](landing/M25.pdf)
+## Tải mã nguồn
 
-Trang giới thiệu trong landing dùng dự đoán có sẵn. Ứng dụng đầy đủ có menu Thư viện, Benchmark, Duyệt nhãn và Báo cáo. Không dùng dữ liệu nhạy cảm trên máy chủ dùng chung vì bản hiện tại chưa phân quyền riêng từng tài khoản.
+Dùng Git và PowerShell trên Windows. Nếu đã có repo, mở thư mục gốc và giữ nguyên `.env` cùng `workspace`.
 
-## Hệ thống hoạt động thế nào?
-
-```mermaid
-flowchart LR
-  FE[React] -->|HTTP| API[FastAPI]
-  API -->|ID job| W[Worker Python]
-  API -->|Phân tích lỗi| Q[Qwen3-1.7B]
-  API <--> D[(Workspace)]
-  W <--> D
-  W --> P[Pipeline và runner]
-  P -->|Ảnh đã được phép gửi| X[Custom API]
-  API -. Cấp và thu hồi .-> M[Image Manager]
-  M -. Mẫu nội bộ .-> T[Container theo job]
-  API -->|SSE| FE
+```powershell
+git clone https://github.com/BinBin2905/K5-L2-AI20K-T066-M25.git
+cd K5-L2-AI20K-T066-M25
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Với bản CPU không có Image Manager, chạy `docker compose up` sau khi [chuẩn bị file model Qwen](docs/README.md). Chọn **Thư viện → Benchmark → Duyệt nhãn → Báo cáo**. M25 hỗ trợ checkpoint, ZIP dự đoán và dịch vụ model do quản trị viên cấu hình. Docker Images hỗ trợ mô phỏng Python hoặc container cho mẫu nội bộ đã ghim ID. File TAR người dùng chỉ được kiểm tra sơ bộ và cách ly.
+Bạn cũng có thể chọn **Code → Download ZIP** trên GitHub, giải nén, mở PowerShell trong thư mục chứa `compose.yaml` và chạy dòng cuối.
 
-## Kết quả đã ghi nhận
+## Chạy local với Docker Desktop
 
-Trên 5.000 ảnh và 8 lớp, YOLO26x đạt precision 79,73%, recall 48,98% và mAP 50–95 là 25,54%. Trong 43.334 thao tác sửa ước tính, 33.915 lần là thêm đối tượng còn thiếu. Đây là kết quả của một cấu hình cụ thể. [Cách đọc](docs/INTRO.md) · [Điều kiện đo và kiểm thử](docs/TEST_PIPELINE.md).
+Bật Linux containers. Tải [Qwen3-1.7B-Q8_0.gguf](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/main) và đặt tại `workspace/qwen/Qwen3-1.7B-Q8_0.gguf`. Nếu đã có file ở nơi khác, đặt `M25_QWEN_MODEL` trong `.env` trỏ đến file đó. Compose cần file ngay khi khởi động.
+
+Chọn **một** trong hai cách bên dưới. Dùng cùng tên dự án nếu cập nhật bản đã cài. Các ví dụ dùng tên `m25` cho lần cài mới.
+
+### CPU để dùng thử
+
+```powershell
+docker compose -p m25 up -d --build --wait
+```
+
+Bản này có giao diện, API, worker CPU và Qwen. Custom API cần [cấu hình URL](docs/WORKFLOW.md#custom-api-host). Image Manager tắt.
+
+### GPU NVIDIA và Docker Images
+
+Cần Docker truy cập được GPU NVIDIA và Python 3.13 trên máy chủ. Nếu dùng Custom API, cấu hình URL trước khi chạy.
+
+```powershell
+if (!(Test-Path .venv)) { py -3.13 -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install httpx python-dotenv
+.\.venv\Scripts\python.exe m25.py up -p m25
+```
+
+Lệnh tạo các khóa còn thiếu trong `.env`, build mẫu nội bộ, bật Image Manager và kiểm tra CUDA. Xem [quyền gửi và duyệt mẫu](docs/WORKFLOW.md#docker-images-host). TAR tải lên chỉ được kiểm tra và cách ly.
+
+### Kiểm tra và sử dụng
+
+1. Mở [M25](http://127.0.0.1:3000/) và [trạng thái API](http://127.0.0.1:3000/api/health). Nếu đã đặt `M25_WEB_PORT`, thay 3000 bằng cổng đó.
+2. Giải nén [bộ thực hành](docs/demo/m25-practice.zip). Làm theo [hướng dẫn sử dụng](docs/HUONG_DAN_SU_DUNG.md) để tải ảnh, GT và ZIP dự đoán rồi chạy benchmark đầu tiên.
+3. Khi cần dừng, dùng `docker compose -p m25 stop` cho CPU hoặc `docker compose -p m25 -f compose.yaml -f compose.gpu.yaml -f compose.dynamic.yaml stop` cho GPU.
+
+**Dành cho nhóm tin cậy.** M25 dùng chung dữ liệu và chưa phân quyền riêng theo tài khoản. Đọc [điều kiện trước khi host](docs/WORKFLOW.md#hosting) trước khi chia sẻ. Để chạy trực tiếp bằng Python và Node, xem [cài đặt cho lập trình viên](docs/README.md).
 
 ## Tài liệu dự án
 

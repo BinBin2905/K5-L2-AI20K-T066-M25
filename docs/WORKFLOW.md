@@ -23,6 +23,21 @@ flowchart TD
 
 Một lượt chạy có thể tạo nhiều job cùng group_id. Mỗi job xử lý một model. Một Series giữ cấu hình để theo dõi nhiều lượt theo vị trí A–H. Duyệt nhãn tạo file xuất riêng, báo cáo giữ điểm gốc. Nếu cần sửa GT, tạo bộ dữ liệu và lượt đánh giá mới để tránh trộn phiên bản.
 
+<a id="hosting"></a>
+## Trước khi mở quyền truy cập
+
+Compose mặc định chỉ công bố web và backend trên loopback. Để dùng cho nhóm, giữ cổng nội bộ, đặt web sau VPN hoặc reverse proxy HTTPS có xác thực cho **cả giao diện và /api/**. Kiểm tra truy cập chưa đăng nhập bị chặn ở cả hai đường dẫn. Giữ đường dẫn /api/ khi chuyển tới Nginx của frontend. Kiểm tra upload và cập nhật tiến trình SSE qua proxy.
+
+**Chưa phù hợp cho người lạ tự đăng ký.** Thư viện, job và thao tác xóa dùng chung. Khóa Image Manager chỉ kiểm soát các thao tác với mẫu. Chỉ cấp quyền cho người được phép xem dữ liệu, tải model tin cậy và gửi ảnh ra dịch vụ ngoài. Không công khai cổng backend, worker, manager, Qwen hoặc Docker socket. Dùng máy riêng cho manager nếu cần cách ly quyền Docker.
+
+| Nhu cầu | Cấu hình trước khi chạy | Điều kiện xác nhận |
+|---|---|---|
+| Custom API trên CPU hoặc GPU | [Duyệt URL](#custom-api-host), thêm token nếu cần, cập nhật đúng stack | Đọc được lớp và chạy xong một ảnh thử qua /predict |
+| Docker Images | [Stack GPU + dynamic](#docker-images-host), ba khóa khác nhau và mẫu tin cậy | mode docker, mẫu Sẵn sàng, job một ảnh hoàn tất |
+| Không cần Docker Images | [Compose CPU](../README.md) cho cài mới | mode disabled là bình thường |
+
+Đối chiếu tên dự án bằng `docker compose ls`, cổng và thư mục dữ liệu với cấu hình đang dùng. Sao lưu dữ liệu và đợi hết job trước khi tạo lại container. Máy mới có thể dùng tên `m25`. Các ví dụ dưới dùng `m25dev` và web 13831 để minh họa một bản cài khác. Luôn thay bằng tên và cổng thực tế.
+
 ## Chạy GPU, Custom API và Docker Images trên cùng hệ thống
 
 [Hướng dẫn thao tác trên web](HUONG_DAN_SU_DUNG.md) · [Cài đặt](README.md) · [Hợp đồng model](RUNNERS.md) · [Image Manager](DYNAMIC_CONTAINER.md)
@@ -30,8 +45,6 @@ Một lượt chạy có thể tạo nhiều job cùng group_id. Mỗi job xử 
 Dùng **một** dự án Compose cho frontend, backend, sandbox, Image Manager và Qwen. Mỗi dự án dùng một thư mục dữ liệu riêng. Không mở backend thứ hai trên cùng workspace.
 
 ### 1. Cập nhật stack chính
-
-Trên máy Windows này, dự án đang dùng tên **m25dev**, web 13831, API 13832 và dữ liệu trong `workspace/compose-qwen`. Tên trong .env có thể khác tên dự án đang chạy. Kiểm tra bằng `docker compose ls` và dùng đúng tên sau `-p`. Trên máy khác, thay tên, cổng và URL theo cấu hình thực tế.
 
 1. Chuẩn bị Docker Desktop Linux containers với GPU NVIDIA, [môi trường Python và file GGUF của Qwen](README.md). Đợi job đang chạy kết thúc trước khi cập nhật. Compose có thể tạo lại container và làm gián đoạn dịch vụ.
 2. Nếu cần dịch vụ dự đoán bên ngoài, khai báo URL được duyệt và token tùy chọn trong .env như mục 2. Có thể bỏ qua nếu chỉ dùng model tải lên hoặc Docker Images.
@@ -45,7 +58,7 @@ Trên máy Windows này, dự án đang dùng tên **m25dev**, web 13831, API 13
 
 Lệnh chạy Compose với `up -d --build --wait`, sau đó kiểm tra worker nhận CUDA và manager báo docker. Nếu bước kiểm tra cuối thất bại, hãy xem trạng thái bằng `docker compose -p m25dev ps` và log bằng `docker compose -p m25dev logs --tail 60`. Lệnh không tự dừng hệ thống khi kiểm tra thất bại.
 
-| Địa chỉ trên máy này | Kết quả cần thấy sau khi cập nhật |
+| Địa chỉ ví dụ | Kết quả cần thấy sau khi cập nhật |
 |---|---|
 | [Web](http://127.0.0.1:13831/) | Thanh trên cùng hiển thị tên GPU của worker |
 | [Health](http://127.0.0.1:13831/api/health) | cuda_available bằng true |
@@ -60,6 +73,7 @@ Lệnh chạy Compose với `up -d --build --wait`, sau đó kiểm tra worker n
 - **Đổi token hoặc danh sách URL** cần tạo lại dịch vụ với cấu hình mới. m25.py đọc biến của terminal trước .env. Đóng terminal thử nghiệm có giá trị cũ trước khi cập nhật.
 - **Giữ dữ liệu** không thay M25_DATA giữa các lần cập nhật. Dữ liệu ứng dụng nằm ở bind mount, lịch sử duyệt mẫu nằm trong volume image_store theo project. Trước khi dừng hãy đợi job đang chạy, tránh xóa volume hoặc dọn cả Docker daemon.
 
+<a id="custom-api-host"></a>
 ### 2. Custom API
 
 **Người vận hành** cấu hình các biến dưới trong .env, thay ví dụ bằng URL HTTPS thật mà sandbox truy cập được. Bỏ dòng token nếu dịch vụ không yêu cầu xác thực. Không dùng URL có mật khẩu, đường dẫn /predict hoặc dấu / cuối.
@@ -69,7 +83,12 @@ M25_APPROVED_APIS=traffic-v1=https://model.example.org/v1
 M25_API_TOKENS='{"https://model.example.org/v1":"THAY_BANG_TOKEN_THAT"}'
 ```
 
-Tên traffic-v1 do quản trị viên đặt. Địa chỉ trên chỉ minh họa. Nếu có nhiều dịch vụ, xem [quy cách đăng ký](RUNNERS.md). 127.0.0.1 bên trong sandbox trỏ tới chính container. Không dùng URL của máy chủ thử nghiệm cũ. Sau khi thay cấu hình, chạy lại mục 1.
+Tên traffic-v1 do quản trị viên đặt. Địa chỉ trên chỉ minh họa. Nếu có nhiều dịch vụ, xem [quy cách đăng ký](RUNNERS.md). 127.0.0.1 bên trong sandbox trỏ tới chính container. Không dùng URL của máy chủ thử nghiệm cũ. Sau khi sửa .env, chạy lại mục 1 nếu dùng GPU + dynamic. Với Compose CPU cơ bản, chạy `docker compose -p m25 up -d --build --wait` với đúng tên dự án. Chỉ restart container sẽ không nạp biến mới.
+
+- `M25_APPROVED_APIS` thuộc backend. Tên bắt đầu bằng chữ hoặc số, tối đa 63 ký tự, có thể thêm dấu gạch ngang hoặc gạch dưới. Tránh tiền tố managed-. Mỗi mục cách nhau bằng khoảng trắng.
+- `M25_API_TOKENS` thuộc worker. Khóa JSON phải khớp URL gốc. Không đưa token vào URL, VITE_, Git hoặc biểu mẫu web.
+- Xóa URL khỏi danh sách duyệt sẽ chặn đăng ký mới. Để thu hồi dịch vụ đã đăng ký, kiểm tra model .api đã lưu trong thư viện, dừng sử dụng, gỡ model khi hết job phụ thuộc và thu hồi token ở nhà cung cấp.
+- Nếu chưa có API thật, dùng [bài thực hành](THUC_HANH_LOCAL.md). Webhook.site mặc định chỉ nhận request thử.
 
 **Người dùng** mở [Thư viện → Custom API](http://127.0.0.1:13831/library?tab=api), dán URL gốc đã duyệt và bấm **Kiểm tra và thêm**. Nếu dịch vụ đã có trong thư viện, bấm **Kiểm tra kết nối**. Khi tên và danh sách lớp đúng, chọn **Mở Benchmark**, chọn bộ ảnh và kiểm tra mapping. Xác nhận gửi ảnh khi bạn được phép.
 
@@ -77,11 +96,12 @@ Tên traffic-v1 do quản trị viên đặt. Địa chỉ trên chỉ minh họ
 2. Khi chạy, worker gửi từng ảnh PNG cùng conf, iou qua POST /predict. Dịch vụ trả khung, điểm và ID lớp. Worker ghép lớp theo GT và tính chỉ số.
 3. Xem kết quả trong **Duyệt nhãn** và **Báo cáo**. Thiết bị của job là remote. M25 không kiểm soát GPU của API bên ngoài. Webhook.site chỉ giúp [kiểm tra định dạng gửi bằng Bruno](HUONG_DAN_SU_DUNG.md#custom-api).
 
+<a id="docker-images-host"></a>
 ### 3. Docker Images
 
 **Người vận hành** bật tính năng bằng cấu hình ở mục 1. compose.dynamic.yaml tự đặt M25_IMAGE_SIMULATION=1 cho backend, worker và manager. Đây là công tắc tích hợp dùng chung cho hai chế độ. M25_FIXTURE_IMAGE ghim ID mẫu Docker. Nếu chỉ bật công tắc khi chạy Python trực tiếp mà không ghim image thì manager chỉ mô phỏng. Nút **Kiểm tra lại** trên web chỉ đọc trạng thái.
 
-Trên Windows, người vận hành có thể sao chép từng khóa vào clipboard bằng các lệnh dưới từ gốc dự án. Không gửi khóa manager cho người dùng, không đưa khóa lên màn hình trình chiếu. Khóa gửi và duyệt là quyền dùng chung theo máy chủ, chưa có tài khoản độc lập. Chỉ cấp cho người được ủy quyền.
+Ba khóa phải khác nhau, mỗi khóa ít nhất 32 ký tự. `M25_MANAGER_KEY` chỉ dùng giữa dịch vụ. Cấp `M25_SUBMIT_KEY` cho người gửi và `M25_REVIEW_KEY` cho người duyệt qua kênh riêng. Lệnh bên dưới dùng clip.exe trên máy Windows có khóa. Người dùng web chỉ nhận khóa đúng vai trò. Không gửi cả file .env.
 
 **Người gửi** — sao chép khóa gửi, dán vào [Docker Images](http://127.0.0.1:13831/library?tab=docker) và bấm **Mở danh sách**.
 

@@ -2,7 +2,7 @@
 
 **Phạm vi bài thực hành** — A và B dành cho máy phát triển độc lập. Không dùng các cổng, khóa hoặc URL thử trong cấu hình máy chủ chính. Bài A tạo API thật chạy trên loopback và tắt Docker Images có chủ đích. Bài B khởi động một project Compose CPU có manager. Để dùng GPU, Qwen và manager trong cùng dự án, chọn workflow chính bên dưới thay vì ghép lệnh A và B.
 
-[Chạy stack chính với GPU, Custom API và Docker Images](WORKFLOW.md) · `.\.venv\Scripts\python.exe m25.py up -p m25dev` (Windows, dự án m25dev)
+[Chạy stack chính với GPU, Custom API và Docker Images](WORKFLOW.md) · `.\.venv\Scripts\python.exe m25.py up -p m25dev` (ví dụ trên Windows, thay m25dev bằng tên dự án thực tế)
 
 Bạn đang dùng website do người khác vận hành? Hãy đọc [hướng dẫn trên web](HUONG_DAN_SU_DUNG.md). Các bước dưới đây chỉ dành cho người tự chạy máy chủ thử nghiệm trên máy mình.
 
@@ -365,7 +365,7 @@ Trong **Benchmark**, chọn cùng bộ ảnh có GT và từ 1 đến 8 model. C
 
 Giữ cùng dữ liệu, lớp và ngưỡng. Chọn thiết bị nếu ô cho phép, ví dụ `cpu` cho lần đầu chạy checkpoint. Mặc định mỗi worker xử lý lần lượt, các job còn lại có thể đang chờ.
 
-**Báo cáo → Lịch sử job** → chọn các job cùng điều kiện → đặt model làm mốc. Xem mAP, Precision, Recall và số thao tác sửa ước tính. Mở **Vì sao kết quả khác nhau?** để xem nhóm lỗi, chọn **Phân tích với Qwen** nếu cần gợi ý kiểm chứng. Có thể tải CSV để lưu kết quả.
+**Báo cáo → Lịch sử job** → chọn các job cùng điều kiện → đặt model làm mốc. Xem mAP, Precision, Recall và số thao tác sửa ước tính. Mở **Vì sao kết quả khác nhau?** để xem nhóm lỗi, chọn **Phân tích với AI** nếu cần gợi ý kiểm chứng. Có thể tải CSV để lưu kết quả.
 
 ## Khi gặp lỗi
 

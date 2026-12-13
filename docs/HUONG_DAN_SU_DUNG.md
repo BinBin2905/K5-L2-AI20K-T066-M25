@@ -279,11 +279,31 @@ Ví dụ bạn muốn so hai phiên bản của cùng một model. Dùng bộ �
 | Vì sao không có FPS? | M25 không đo tốc độ suy luận gốc cho ZIP hoặc API. Thời gian HTTP còn gồm truyền dữ liệu. |
 
 4. Mở **Vì sao kết quả khác nhau?**. Đọc ma trận theo hàng GT, cột dự đoán. Một khung lệch có thể xuất hiện ở hai ô nền. Dùng tổng thao tác hệ thống đã tính để tránh đếm đôi.
-5. Nếu máy chủ hỗ trợ, bấm **Phân tích với Qwen**. Đối chiếu giả thuyết với ảnh trong **Duyệt nhãn** trước khi kết luận. Nếu AI không khả dụng, bảng số liệu vẫn dùng được.
+5. Nếu máy chủ hỗ trợ, bấm **Phân tích với AI**. Đối chiếu giả thuyết với ảnh trong **Duyệt nhãn** trước khi kết luận. Nếu AI không khả dụng, bảng số liệu vẫn dùng được.
+
+### Đọc các tab kết quả
+
+| Tab | Dùng khi cần |
+|---|---|
+| Label Corrections | Ước tính số lần đổi lớp, sửa khung, xóa hoặc thêm nhãn |
+| Confusion Matrix | Xem lỗi theo lớp. Hàng là nhãn chuẩn, cột là dự đoán |
+| Per-Class Metrics | So sánh AP, Precision và Recall của từng lớp có dữ liệu |
+| Run Details | Xem thiết bị, số ảnh đã xử lý và cảnh báo |
+
+Mở **Vì sao kết quả khác nhau? → Chi tiết lỗi và ma trận** để đối chiếu số liệu. Dấu + và − biểu thị thay đổi so với mốc. Màu xanh là cải thiện, đỏ là kém đi. Ví dụ ít lỗi hơn và mAP cao hơn đều là cải thiện.
+
+<a id="csv"></a>
+### Tải CSV để mở trong Excel
+
+- **Báo cáo → Lịch sử job → Tải CSV trang này** xuất cả trang sau khi lọc. Việc đánh dấu job chỉ dùng để so sánh.
+- **Kết quả benchmark hoặc so sánh → Tải CSV tất cả chỉ số** xuất tất cả tab của các job đang xem. Chọn model làm mốc trước khi tải để lấy chênh lệch tương ứng. Ô trống biểu thị thiếu dữ liệu.
+- **Duyệt nhãn → Tải CSV ảnh này** xuất khung của ảnh hiện tại, tọa độ YOLO chuẩn hóa và trạng thái duyệt, kể cả khung đã từ chối. Để lấy nhãn dùng tiếp, chọn **Tải YOLO .txt**.
+
+Nếu Excel gom các cột vào một ô, chọn **Data → From Text/CSV**, chọn UTF-8 và dấu phẩy làm dấu phân cách.
 
 ### Tải CSV theo Series
 
-Mở **Báo cáo → Series**, chọn tên Series. Chọn `first` để so với lượt đầu hoặc `previous` để so với lượt ngay trước. Để trống danh sách lượt để xem toàn bộ hoặc nhập `1,2`. Đọc cùng slot A với A, B với B. Bấm **Tải CSV** và mở file trong thư mục tải xuống. Nếu trước đây chỉ chọn **Chạy riêng**, hãy xem **Lịch sử job**. Nút CSV nằm trong phần Series.
+Mở **Báo cáo → Series**, chọn tên Series. Chọn `first` để so với lượt đầu hoặc `previous` để so với lượt ngay trước. Để trống danh sách lượt để xem toàn bộ hoặc nhập `1,2`. Đọc cùng slot A với A, B với B. Bấm **Tải CSV** và mở file trong thư mục tải xuống. Nếu trước đây chỉ chọn **Chạy riêng**, hãy xem **Lịch sử job**.
 
 ## Tổng quan và Nhật ký
 
