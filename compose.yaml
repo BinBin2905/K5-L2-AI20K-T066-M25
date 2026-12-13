@@ -8,7 +8,13 @@ services:
     volumes:
       - ${M25_DATA:-./workspace}:/workspace
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=4)"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=4)",
+        ]
       interval: 5s
       start_period: 60s
       retries: 6
@@ -24,7 +30,13 @@ services:
     volumes:
       - ${M25_DATA:-./workspace}:/workspace
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=6)"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=6)",
+        ]
       interval: 10s
       start_period: 15s
       retries: 3
@@ -37,7 +49,8 @@ services:
     build:
       context: frontend
       args:
-        VITE_API_URL: http://127.0.0.1:${M25_API_PORT:-8000}
+        # VITE_API_URL: http://127.0.0.1:${M25_API_PORT:-8000}
+        VITE_API_URL: /api
         FRONTEND_URL: http://127.0.0.1:${M25_WEB_PORT:-3000}
     ports:
       - "127.0.0.1:${M25_WEB_PORT:-3000}:80"
