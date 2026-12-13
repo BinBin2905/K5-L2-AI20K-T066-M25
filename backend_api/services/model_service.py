@@ -9,7 +9,6 @@ from pathlib import Path
 from time import perf_counter
 from typing import Callable, Optional
 import hashlib
-import time
 from fastapi import UploadFile
 
 from backend_api.services.sandbox_client import sandbox

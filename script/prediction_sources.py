@@ -105,8 +105,9 @@ class ExternalAPIRunner:
     benefit = "Dùng model chạy trên máy khác."
     limitation = "Chỉ gửi ảnh được phép chia sẻ. Thời gian HTTP gồm cả truyền dữ liệu."
 
-    def __init__(self, path, device):
-        config = Path(path).read_bytes()
+    def __init__(self, path, device, *, port=None, token=None):
+        self.token = token
+        config = f"http://127.0.0.1:{int(port)}".encode() if port else Path(path).read_bytes()
         self.endpoint_sha = hashlib.sha256(config).hexdigest()
         self.url = config.decode("utf-8-sig").strip().rstrip("/")
         url = urlsplit(self.url)
@@ -120,7 +121,7 @@ class ExternalAPIRunner:
         self.names = self.request("/classes")["classes"]
 
     def request(self, route, **kwargs):
-        token = json.loads(os.getenv("M25_API_TOKENS", "{}")).get(self.url)
+        token = self.token or json.loads(os.getenv("M25_API_TOKENS", "{}")).get(self.url)
         headers = {"Accept-Encoding": "identity"}
         if token:
             headers["Authorization"] = f"Bearer {token}"

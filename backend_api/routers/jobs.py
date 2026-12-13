@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import FileResponse
 
 from backend_api.core import get_services, require_id
@@ -34,8 +34,9 @@ def list_jobs(
 
 
 @router.post("/jobs", status_code=202, response_model=JobCreateResponse)
-def create_jobs(body: JobCreateRequest, response: Response, svc=Depends(get_services)) -> dict:
-    result, status_code = svc.jobs.create(body)
+def create_jobs(body: JobCreateRequest, response: Response, svc=Depends(get_services),
+                x_image_key: str = Header("")) -> dict:
+    result, status_code = svc.jobs.create(body, image_key=x_image_key)
     response.status_code = status_code
     return result
 

@@ -7,7 +7,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, UploadFile, Form, Request
 from starlette.concurrency import run_in_threadpool
 
-from backend_api.core import get_services
+from backend_api.core import get_services, ApiError
+from backend_api.services import image_manager_client as images
 from backend_api.schemas.jobs import Framework
 from backend_api.services.sandbox_client import sandbox
 from backend_api.schemas import ModelListResponse, ModelUploadResponse, OkResponse
@@ -18,7 +19,15 @@ log = logging.getLogger(__name__)
 
 @router.get("/models", response_model=ModelListResponse)
 def list_models(svc=Depends(get_services)) -> dict:
-    return svc.models.list_models()
+    result = svc.models.list_models()
+    if images.enabled():
+        try:
+            rows = images.manager("GET", "/images")
+        except ApiError:
+            log.warning("Image Manager offline")
+        else:
+            result["models"].extend(images.model(row) for row in rows if row["state"] == "ready")
+    return result
 
 
 @router.post("/models", status_code=201, response_model=ModelUploadResponse)
@@ -45,6 +54,8 @@ def delete_model(name: str, svc=Depends(get_services)) -> dict:
 
 @router.get("/models/{name}/classes")
 def model_classes(name: str, framework: Framework = "ultralytics", svc=Depends(get_services)) -> dict[int, str]:
+    if images.managed(name) and framework == "external":
+        return images.metadata(name)["classes"]
     return sandbox.names(framework, svc.models.resolve(name))
 
 

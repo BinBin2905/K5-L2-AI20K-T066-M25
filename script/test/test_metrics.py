@@ -1,9 +1,9 @@
-"""pytest cho metrics.match_image + aggregates. Chạy: pytest tests/"""
+"""pytest cho metrics.match_image + aggregates. Chạy: pytest script/test/"""
 import torch
 from metrics import (
-    LOC_IOU_MIN, match_image, aggregate_matches,
-    detection_counts, confusion_matrix_block, per_class_block,
-    image_level_block, threshold_sweep_block,
+    match_image, aggregate_matches,
+    detection_counts, confusion_matrix_block,
+    image_level_block,
 )
 
 

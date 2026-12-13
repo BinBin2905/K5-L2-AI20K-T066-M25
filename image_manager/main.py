@@ -1,0 +1,319 @@
+"""Single-process local mock manager. The only executable is our bundled fixture."""
+import asyncio
+import hashlib
+import json
+import os
+import secrets
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from .runtime import Runtime
+from .validation import LIMIT, inspect_tar
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env", encoding="utf-8-sig")
+FIXTURE = ROOT / "examples/custom_model_api/server.py"
+FIXTURE_SHA = hashlib.sha256(FIXTURE.read_bytes()).hexdigest()
+
+
+class Submission(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=64, pattern=r"^[\w .-]+$")
+    version: str = Field(pattern=r"^[\w.-]{1,32}$")
+
+
+class Lease(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    image_id: str = Field(pattern=r"^[a-f0-9]{16}$")
+    digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class Manager:
+    def __init__(self, root, ttl=60):
+        self.root = root
+        root.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
+        self.ttl = ttl
+        self.images = {}
+        self.leases = {}
+        self.live = {}
+        for path in root.glob("*.json"):
+            row = json.loads(path.read_text(encoding="utf8"))
+            if "job_id" in row:
+                self.leases[row["job_id"]] = row
+                if row["state"] != "released":
+                    self.save(row, "expired")
+                    self.save(row, "released")
+            else:
+                self.images[row["id"]] = row
+                if row["state"] in ("scanning", "testing", "approved") or row.get("report") == "Chờ kiểm tra":
+                    self.save(row, "failed", report="Interrupted validation")
+        for path in root.glob("upload-*.part"):
+            path.unlink()
+
+    def save(self, row, state, **fields):
+        with self.lock:
+            updated = dict(row, state=state, **fields)
+            updated["history"] = [*row.get("history", []), state]
+            path = self.root / (row["id"] + ".json")
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(updated), encoding="utf8")
+            tmp.replace(path)
+            row.update(updated)
+            return row.copy()
+
+    def submit(self, spec, path=None, sha=None):
+        with self.lock:
+            fixture = path is None
+            if any((r["name"], r["version"]) == (spec.name, spec.version) or
+                   (sha and r["archive_sha256"] == sha) for r in self.images.values()):
+                raise HTTPException(409, "Tên và phiên bản hoặc nội dung đã tồn tại")
+            if path and sum(p.stat().st_size for p in self.root.glob("*.tar")) + path.stat().st_size > 8*LIMIT:
+                raise HTTPException(413, "Kho cách ly mô phỏng đã đạt giới hạn 128 MiB")
+            uid = secrets.token_hex(8)
+            row = dict(spec.model_dump(), id=uid, fixture=fixture, archive_sha256=sha,
+                       digest=FIXTURE_SHA if fixture else None,
+                       classes={}, created=time.time(), report="Chờ kiểm tra")
+            if path:
+                path.replace(self.root / (uid + ".tar"))
+            self.save(row, "quarantined")
+            self.images[uid] = row
+            return row.copy()
+
+    def validate(self, uid):
+        row = self.images[uid]
+        with self.lock:
+            if row["state"] != "quarantined":
+                return
+            self.save(row, "scanning")
+        try:
+            if not row["fixture"]:
+                count = inspect_tar(self.root / (uid + ".tar"))
+                self.save(row, "quarantined", report=f"Linux AMD64 · {count} layer. Chỉ kiểm tra cấu trúc, chưa quét bảo mật. Cấm thực thi.")
+                return
+            self.save(row, "testing")
+            runtime = Runtime()
+            try:
+                classes = runtime.start(test=True)
+            finally:
+                runtime.close()
+            self.save(row, "pending_review", classes=classes, report="Mẫu local đã kiểm tra health, lớp, ảnh có và không có box. Đã dừng server thử.")
+        except Exception:
+            self.save(row, "failed" if row["fixture"] else "rejected",
+                      report="Kiểm thử mẫu thất bại" if row["fixture"] else "TAR không hợp lệ hoặc ngoài định dạng hỗ trợ")
+
+    def get(self, uid):
+        if uid not in self.images:
+            raise HTTPException(404, "Image không tồn tại")
+        return self.images[uid]
+
+    def review(self, uid, action, digest):
+        with self.lock:
+            row = self.get(uid)
+            if action == "approve" and row["fixture"] and row["state"] == "pending_review":
+                if digest != row["digest"] or digest != FIXTURE_SHA:
+                    raise HTTPException(409, "Phiên bản mẫu đã thay đổi")
+                self.save(row, "approved")
+                return self.save(row, "ready")
+            if action == "reject" and row["state"] in ("pending_review", "quarantined"):
+                return self.save(row, "rejected")
+            if action == "revoke" and row["state"] == "ready":
+                result = self.save(row, "revoked")
+                for job in list(self.live):
+                    if self.leases[job]["image_id"] == uid:
+                        self.release(job, "cancelled")
+                return result
+            raise HTTPException(409, "Trạng thái không cho phép thao tác này")
+
+    def allocate(self, job, spec):
+        with self.lock:
+            row = self.get(spec.image_id)
+            if (not row["fixture"] or row["state"] != "ready" or row["digest"] != spec.digest
+                    or FIXTURE_SHA != spec.digest):
+                raise HTTPException(409, "Image chưa sẵn sàng hoặc digest sai")
+            if job in self.leases:
+                old = self.leases[job]
+                if old["image_id"] == row["id"] and old["state"] in ("ready", "running"):
+                    return self.heartbeat(job)
+                raise HTTPException(409, "Job đã kết thúc hoặc khác image")
+            if self.live:
+                raise HTTPException(429, "Đã hết quota runtime local")
+            lease = dict(id=secrets.token_hex(12), job_id=job, **spec.model_dump())
+            self.leases[job] = lease
+            self.save(lease, "requested")
+            try:
+                self.save(lease, "provisioning")
+                runtime = self.live[job] = Runtime()
+                self.save(lease, "starting")
+                if runtime.start() != row["classes"]:
+                    raise ValueError("Classes changed")
+                return self.save(lease, "ready", expires=time.time()+self.ttl)
+            except Exception as exc:
+                self.release(job, "failed")
+                raise HTTPException(503, "Runtime không khởi động được") from exc
+
+    def heartbeat(self, job, connect=False):
+        with self.lock:
+            lease = self.leases.get(job)
+            if job not in self.live or lease["state"] not in ("ready", "running"):
+                raise HTTPException(409, "Runtime đã thu hồi")
+            if lease["expires"] <= time.time():
+                self.release(job, "expired")
+                raise HTTPException(409, "Runtime hết hạn")
+            if lease["state"] != "running":
+                self.save(lease, "running")
+            lease["expires"] = time.time()+self.ttl
+            if connect:
+                runtime = self.live[job]
+                return {"port": runtime.port, "token": runtime.token, "digest": lease["digest"], "image_id": lease["image_id"]}
+            return lease.copy()
+
+    def release(self, job, reason="completed"):
+        with self.lock:
+            if job not in self.live:
+                return self.leases.get(job, {"state": "released"})
+            lease = self.leases[job]
+            if lease["state"] != "cleanup_failed":
+                self.save(lease, reason)
+            self.save(lease, "releasing")
+            try:
+                self.live[job].close()
+            except Exception as exc:
+                self.save(lease, "cleanup_failed")
+                raise HTTPException(503, "Thu hồi runtime thất bại") from exc
+            del self.live[job]
+            return self.save(lease, "released")
+
+    def reap(self, shutdown=False):
+        with self.lock:
+            for job in list(self.live):
+                row = self.leases[job]
+                if shutdown or row["state"] == "cleanup_failed" or row["expires"] <= time.time():
+                    try:
+                        self.release(job, "expired")
+                    except HTTPException:
+                        pass
+
+
+@asynccontextmanager
+async def lifespan(app):
+    workspace = Path(os.getenv("WORKSPACE", "workspace")).resolve()
+    root = Path(os.getenv("M25_IMAGE_STORE", str(workspace) + "-image-store")).resolve()
+    if root.is_relative_to(workspace) or workspace.is_relative_to(root):
+        raise RuntimeError("Use an image store separate from WORKSPACE")
+    app.state.manager = Manager(root / "simulation-v1")
+    async def sweep():
+        while True:
+            await asyncio.sleep(2)
+            await asyncio.to_thread(app.state.manager.reap)
+    task = asyncio.create_task(sweep())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.to_thread(app.state.manager.reap, True)
+
+
+app = FastAPI(lifespan=lifespan, openapi_url=None)
+
+
+@app.middleware("http")
+async def private(request: Request, call_next):
+    if request.method == "GET" and request.url.path == "/health":
+        return JSONResponse({"status": "ok", "mode": "simulation"})
+    key = os.getenv("M25_MANAGER_KEY", "")
+    if (os.getenv("M25_IMAGE_SIMULATION") != "1" or len(key) < 32 or request.headers.get("origin") or
+            not secrets.compare_digest(request.headers.get("x-manager-key", "").encode(), key.encode())):
+        return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+    return await call_next(request)
+
+
+@app.get("/images")
+def images():
+    m = app.state.manager
+    with m.lock:
+        return [dict(r) for r in sorted(m.images.values(), key=lambda r: -r["created"])]
+
+
+@app.get("/images/{uid}")
+def image(uid: str):
+    return app.state.manager.get(uid).copy()
+
+
+@app.post("/fixtures", status_code=202)
+def fixture(body: Submission, tasks: BackgroundTasks):
+    m = app.state.manager
+    row = m.submit(body)
+    tasks.add_task(m.validate, row["id"])
+    return row
+
+
+@app.post("/archives", status_code=202)
+async def archive(request: Request, tasks: BackgroundTasks, name: str, version: str):
+    m = app.state.manager
+    try:
+        spec = Submission(name=name, version=version)
+    except ValueError:
+        raise HTTPException(422, "Tên hoặc phiên bản không hợp lệ") from None
+    path = m.root / ("upload-" + secrets.token_hex(16) + ".part")
+    digest = hashlib.sha256()
+    try:
+        with path.open("xb") as out:
+            async for chunk in request.stream():
+                if out.tell() + len(chunk) > LIMIT:
+                    raise HTTPException(413, "Giới hạn 16 MiB")
+                digest.update(chunk)
+                out.write(chunk)
+            if not out.tell():
+                raise HTTPException(422, "File trống")
+        row = m.submit(spec, path, digest.hexdigest())
+        tasks.add_task(m.validate, row["id"])
+        return row
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@app.post("/images/{uid}/{action}")
+def review(uid: str, action: str, digest: str = ""):
+    return app.state.manager.review(uid, action, digest)
+
+
+@app.get("/runtimes/{job}")
+def runtime_status(job: str):
+    m = app.state.manager
+    with m.lock:
+        if job not in m.leases:
+            raise HTTPException(404)
+        return m.leases[job].copy()
+
+
+@app.post("/runtimes/{job}")
+def allocate(job: str, body: Lease):
+    return app.state.manager.allocate(job, body)
+
+
+@app.post("/runtimes/{job}/heartbeat")
+def heartbeat(job: str):
+    return app.state.manager.heartbeat(job)
+
+
+@app.post("/runtimes/{job}/connect")
+def connect(job: str):
+    return app.state.manager.heartbeat(job, connect=True)
+
+
+@app.delete("/runtimes/{job}")
+def release(job: str, reason: str = Query(pattern="^(failed|completed|cancelled)$")):
+    return app.state.manager.release(job, reason)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("M25_MANAGER_PORT", "9010")), access_log=False)

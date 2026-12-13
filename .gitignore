@@ -10,7 +10,8 @@
 script/test/*
 !script/test/test_metrics.py
 *test*
-# !/docs/TEST_PIPELINE.md
+!frontend/src/**/*.test.ts
+!frontend/src/**/*.test.tsx
 *.onnx
 !script/test/
 !script/test/test_metrics.py
@@ -25,6 +26,8 @@ script/test/*
 !/conftest.py
 !/pytest.ini
 !backend_api/test_sandbox.py
+!image_manager/test_simulation.py
+/workspace-image-store/
 
 
 # =========================
@@ -42,14 +45,14 @@ audit/*
 !audit/upload_probe.py
 !audit/sandbox_smoke.py
 !audit/sources_smoke.py
+!audit/dynamic_smoke.py
+!audit/ui_smoke.py
 
 
 # =========================
 # Workspace
 # =========================
 workspace/
-be/workspace/
-/workspace/
 
 
 # =========================

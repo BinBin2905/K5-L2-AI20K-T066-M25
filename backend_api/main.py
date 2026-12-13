@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend_api.core import ApiError, set_services, settings
 from backend_api.events import UploadEventsMiddleware
 from backend_api.logging_conf import RequestLoggingMiddleware, setup_logging
-from backend_api.routers import compare, events, health, jobs, logs, models, series, uploads
+from backend_api.routers import compare, events, health, images, jobs, logs, models, series, uploads
 from backend_api.services.compare_service import CompareService
 from backend_api.services.job_service import JobService
 from backend_api.services.model_service import ModelService
@@ -106,6 +106,7 @@ async def unhandled_handler(_request: Request, exc: Exception) -> JSONResponse:
 
 app.include_router(health.router)
 app.include_router(models.router)
+app.include_router(images.router)
 app.include_router(uploads.router)
 app.include_router(jobs.router)
 app.include_router(compare.router)

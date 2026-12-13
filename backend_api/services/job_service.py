@@ -12,6 +12,7 @@ from typing import Any, Callable, Optional
 
 from backend_api.core import ApiError, Settings, SLOT_RE, check_id, now_iso, paginate, read_json, safe_join, warning, write_json
 from backend_api.events import publish_job
+from backend_api.services import image_manager_client as images
 from backend_api.schemas.jobs import JobCreateRequest, JobPatchRequest, ModelSpec, validate_thresholds
 from backend_api.services.sandbox_client import sandbox
 from backend_api.services.model_service import file_version
@@ -80,7 +81,7 @@ class JobService:
 
      # ------------- create -------------
     
-    def create(self, body: JobCreateRequest) -> tuple[dict, int]:
+    def create(self, body: JobCreateRequest, *, image_key="") -> tuple[dict, int]:
         # 1. Chuẩn hoá models[] thành [(spec, kind)] với kind='new'|'reuse'
         specs = []
         for idx, raw in enumerate(body.models):
@@ -181,19 +182,26 @@ class JobService:
                     raise ApiError(422, "invalid_params", f"Runner {framework} không hỗ trợ {spec.model}")
                 if framework == "external" and not (spec.allow_external and spec.expected_sha256):
                     raise ApiError(422, "external_consent", "Cần xác nhận gửi ảnh đến API đã chọn và kèm SHA-256")
-                model_paths[spec.model] = self.resolve_model(spec.model)
-                if framework != "ultralytics" and not Path(model_paths[spec.model]).is_absolute():
-                    raise ApiError(422, "invalid_params", "Upload the checkpoint before using this runner")
-
-                versions[spec.model] = file_version(model_paths[spec.model])
-                metadata[spec.model] = self.models_meta(spec.model) if self.models_meta else {}
+                managed = images.managed(spec.model)
+                if managed:
+                    images.authorize(image_key, "submit")
+                    metadata[spec.model] = images.metadata(spec.model)
+                    model_paths[spec.model] = spec.model
+                else:
+                    model_paths[spec.model] = self.resolve_model(spec.model)
+                    if framework != "ultralytics" and not Path(model_paths[spec.model]).is_absolute():
+                        raise ApiError(422, "invalid_params", "Upload the checkpoint before using this runner")
+                    versions[spec.model] = file_version(model_paths[spec.model])
+                    metadata[spec.model] = self.models_meta(spec.model) if self.models_meta else {}
                 if spec.expected_sha256 and metadata[spec.model].get("sha256") != spec.expected_sha256:
                     raise ApiError(409, "model_changed", f"{spec.model} đã đổi, vui lòng chọn lại")
-                if gt_id or framework in ("predictions", "external"):
+                if managed:
+                    names = metadata[spec.model]["classes"]
+                elif gt_id or framework in ("predictions", "external"):
                     names = sandbox.names(framework, model_paths[spec.model])
                 if gt_id:
                     # A whitelisted model may have been downloaded on the first lookup.
-                    if versions[spec.model] is None and not Path(model_paths[spec.model]).is_absolute():
+                    if not managed and versions[spec.model] is None and not Path(model_paths[spec.model]).is_absolute():
                         versions[spec.model] = file_version(model_paths[spec.model])
                         if self.models_meta:
                             metadata[spec.model] = self.models_meta(spec.model)
@@ -219,6 +227,8 @@ class JobService:
             if any(current.get(k) != dataset.get(k) for k in current if k.endswith(("_revision", "_hash"))):
                 raise ApiError(409, "dataset_changed", "Dataset đã đổi trong lúc kiểm tra")
             for name, path in model_paths.items():
+                if images.managed(name):
+                    continue
                 if versions[name] != file_version(path) or path != self.resolve_model(name):
                     raise ApiError(409, "model_changed", f"{name} đã đổi trong lúc kiểm tra")
             if series:
@@ -663,7 +673,15 @@ class JobService:
                     self._last_disk[job_id] = now
 
         try:
-            state = sandbox.run(job_id, cancel_event, started, progress_cb)
+            if (job.get("model_meta") or {}).get("image_id"):
+                def update(status):
+                    with self._lock:
+                        job["model_meta"]["runtime_state"] = status
+                        self._write_job(job)
+                with images.runtime(job, cancel_event, update) as heartbeat:
+                    state = sandbox.run(job_id, cancel_event, started, progress_cb, heartbeat=heartbeat)
+            else:
+                state = sandbox.run(job_id, cancel_event, started, progress_cb)
             summary = read_json(job_dir / "summary.json")
             if not isinstance(summary, dict):
                 raise RuntimeError("Sandbox did not publish summary.json in the shared workspace")
@@ -690,7 +708,7 @@ class JobService:
             log.error("Job %s failed: %s\n%s", job_id, exc, tb)
             with self._lock:
                 current = self._jobs[job_id]
-                current["status"] = "failed"
+                current["status"] = "cancelled" if cancel_event.is_set() else "failed"
                 current["finished_at"] = now_iso()
                 current["error"] = {"message": str(exc), "traceback": tb}
                 self._write_job(current)

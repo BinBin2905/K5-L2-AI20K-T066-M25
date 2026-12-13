@@ -13,7 +13,9 @@ import threading
 import time
 from pathlib import Path
 
+import httpx
 import torch
+from prediction_sources import ExternalAPIRunner
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -282,9 +284,31 @@ def start(job_id: str):
         if job["status"] != "running" or (folder / "summary.json").exists():
             raise HTTPException(409, "Job not ready")
         cfg = job["config"]
-        path = checkpoint(job["model"], cfg["framework"], job["model_path"] != job["model"])
-        if cfg["framework"] == "external" and hashlib.sha256(Path(path).read_bytes()).hexdigest() != job["model_meta"]["sha256"]:
-            raise HTTPException(409, "Endpoint changed")
+        meta = job.get("model_meta") or {}
+        dynamic = meta.get("image_id")
+        runner = None
+        if dynamic:
+            if (os.getenv("M25_IMAGE_SIMULATION") != "1" or cfg["framework"] != "external"
+                    or not re.fullmatch("[a-f0-9]{16}", dynamic) or job["model"] != f"managed-{dynamic}.api"):
+                raise HTTPException(403, "Invalid mock model")
+            port = int(os.getenv("M25_MANAGER_PORT", "9010"))
+            try:
+                lease = httpx.post(f"http://127.0.0.1:{port}/runtimes/{job_id}/connect",
+                                   headers={"X-Manager-Key": os.environ["M25_MANAGER_KEY"]},
+                                   trust_env=False, timeout=5).raise_for_status().json()
+                if lease["digest"] != meta["sha256"] or lease["image_id"] != dynamic:
+                    raise ValueError("Digest mismatch")
+                runner = ExternalAPIRunner(None, None, port=lease["port"], token=lease["token"])
+                if runner.names != meta["classes"]:
+                    raise ValueError("Class mismatch")
+                runner.names = normalize_names(runner.names)
+            except Exception:
+                raise HTTPException(409, "Runtime unavailable or metadata changed") from None
+            path = job["model"]
+        else:
+            path = checkpoint(job["model"], cfg["framework"], job["model_path"] != job["model"])
+            if cfg["framework"] == "external" and hashlib.sha256(Path(path).read_bytes()).hexdigest() != meta["sha256"]:
+                raise HTTPException(409, "Endpoint changed")
         pipe = PreLabelPipeline(PipelineConfig(
             model_path=path, input_path=images, output_dir=folder, gt_path=gt,
             gt_skip_missing=cfg["skip_missing_gt"], class_map=cfg.get("class_map"),
@@ -292,7 +316,8 @@ def start(job_id: str):
             correction_iou=cfg["correction_iou"], conf_threshold=cfg["conf_threshold"],
             eval_conf=cfg["eval_conf"], iou_threshold=cfg["iou_threshold"]))
         pipe.cache = cache
-        active = Execution(job_id, pipe, job["model_meta"]["sha256"] if cfg["framework"] == "external" else None)
+        pipe.model = runner
+        active = Execution(job_id, pipe, meta.get("sha256") if cfg["framework"] == "external" and not dynamic else None)
         threading.Thread(target=active.run, daemon=True, name="prelabel").start()
         return {"prelabel": pipe.prelabel_dir.name, "preview": pipe.preview_dir.name,
                 "output_subdir": pipe.output_dir.name, "log": pipe.log_path.name}

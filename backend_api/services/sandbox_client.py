@@ -54,7 +54,7 @@ class SandboxClient:
     def preview(self, job_id):
         self.request(f"/jobs/{job_id}/preview", {}, timeout=620, error="preview_failed")
 
-    def run(self, job_id, cancel_event, on_start, on_progress):
+    def run(self, job_id, cancel_event, on_start, on_progress, *, heartbeat=None):
         path = f"/jobs/{job_id}"
         paths = self.request(path, {})
         sent = False
@@ -65,6 +65,8 @@ class SandboxClient:
                 if cancel_event.is_set() and not sent:
                     self.request(path + "/cancel", {})
                     sent = True
+                if heartbeat and not sent:
+                    heartbeat()
                 snapshot = self.request(path)
                 state = snapshot["state"]
                 if state not in {"prepare", "running", "done", "cancelled", "failed"}:

@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Optional
 
 import cv2
-import numpy as np
 
 try:
     from PIL import Image as _PILImage  # Pillow có sẵn qua ultralytics

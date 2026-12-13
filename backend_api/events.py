@@ -72,7 +72,8 @@ def publish_job(job: dict) -> None:
         if elapsed > 0:
             eta = int(elapsed * (total - done) / done)
     events.publish(f"job:{job['job_id']}", "job", state, group_id=job.get("group_id"),
-                   label=job["model"], stage=progress.get("stage"), progress=percent, eta_seconds=eta)
+                   label=job["model"], stage=progress.get("stage"), progress=percent, eta_seconds=eta,
+                   runtime_state=(job.get("model_meta") or {}).get("runtime_state"))
 
 
 class UploadEventsMiddleware:

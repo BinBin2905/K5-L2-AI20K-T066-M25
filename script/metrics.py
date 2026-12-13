@@ -5,7 +5,6 @@ from __future__ import annotations
 import platform
 import statistics
 import math
-import sys
 from typing import Optional
 
 import torch

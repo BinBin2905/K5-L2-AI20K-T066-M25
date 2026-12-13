@@ -81,3 +81,11 @@ def test_cancel_sent_once_even_when_prepare_is_slow(monkeypatch):
     monkeypatch.setattr(sandbox, "request", exchange)
     assert sandbox.run("a"*12, cancel, lambda _: None, lambda *_: None) == "cancelled"
     assert sum(path.endswith("/cancel") for path in calls) == 1
+
+
+def test_invalid_compare_rounds():
+    from backend_api.routers.compare import compare
+
+    with pytest.raises(ApiError) as exc:
+        compare(series_id="a"*12, rounds="1,bad", job_ids=None, group_id=None)
+    assert exc.value.status == 400

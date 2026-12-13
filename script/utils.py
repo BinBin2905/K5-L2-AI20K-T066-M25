@@ -7,7 +7,6 @@ import logging
 import math
 import sys
 import zipfile
-from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
