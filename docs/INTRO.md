@@ -1,5 +1,13 @@
 # Đọc kết quả M25
 
+## Đọc một ví dụ trước khi chọn model
+
+Trong [bài thực hành một ảnh](HUONG_DAN_SU_DUNG.md#thử-ngay-với-một-ảnh), GT có một vật thể. A tìm đúng một khung. B tìm đúng khung đó và thêm một khung dư có điểm thấp hơn. Recall của cả hai là 100%. Precision của A là 100%, của B là 50%. Cả hai đạt mAP 1,0 trong ví dụ này. Nếu ưu tiên ít sửa nhãn, chọn A. Khi dùng dữ liệu thật, xem nhiều ảnh đại diện và so riêng từng lớp trước khi kết luận.
+
+Khi đọc đồ thị, kiểm tra GT, phạm vi lớp, ngưỡng và thiết bị. Nếu một nguồn không đo FPS, để trống khi so tốc độ. Chỉ dùng tổng thao tác để ước tính khối lượng sửa, không quy đổi sang giờ nếu chưa đo thời gian của người duyệt.
+
+Trong **Báo cáo → Lịch sử job**, chọn các job cùng dữ liệu, lớp và ngưỡng, đặt mốc rồi mở **Vì sao kết quả khác nhau?**. Đổi mốc không chạy lại model. Đọc số lần sửa theo detection_counts vì một khung lệch có thể xuất hiện ở hai ô nền. Một ma trận tại một ngưỡng không giải thích đầy đủ mAP. Dùng **Phân tích với Qwen** để chọn giả thuyết, sau đó kiểm tra trên ảnh. [Luồng dữ liệu](WORKFLOW.md).
+
 **Prelabel** là bản nháp để con người duyệt. **GT** là nhãn chuẩn đã kiểm tra dùng làm đáp án. Dùng một tập GT đại diện để chọn model trước khi tạo nhãn cho ảnh chưa duyệt.
 
 | Bạn muốn biết | Nên nhìn | Ý nghĩa |
