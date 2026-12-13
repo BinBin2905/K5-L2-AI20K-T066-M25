@@ -1,0 +1,11 @@
+services:
+  qwen:
+    build:
+      target: runtime
+    volumes:
+      - type: bind
+        source: ${M25_QWEN_MODEL:-./workspace/qwen/Qwen3-1.7B-Q8_0.gguf}
+        target: /models/qwen.gguf
+        read_only: true
+        bind:
+          create_host_path: false

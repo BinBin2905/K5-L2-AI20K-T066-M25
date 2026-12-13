@@ -44,6 +44,9 @@ def main():
     for file in ("compose.yaml", "compose.gpu.yaml", "compose.dynamic.yaml"):
         compose.extend(["-f", file])
 
+    if os.getenv("M25_QWEN_MODEL") or (ROOT / "workspace/qwen/Qwen3-1.7B-Q8_0.gguf").is_file():
+        compose.extend(["-f", "compose.qwen-local.yaml"])
+
     image = os.getenv("M25_FIXTURE_IMAGE") or subprocess.check_output(
         ["docker", "build", "--provenance=false", "-q", "examples/custom_model_api"],
         cwd=ROOT, text=True,

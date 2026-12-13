@@ -20,7 +20,7 @@ Bạn cũng có thể chọn **Code → Download ZIP** trên GitHub, giải nén
 
 ## Chạy local với Docker Desktop
 
-Bật Linux containers. Tải [Qwen3-1.7B-Q8_0.gguf](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/main) và đặt tại `workspace/qwen/Qwen3-1.7B-Q8_0.gguf`. Nếu đã có file ở nơi khác, đặt `M25_QWEN_MODEL` trong `.env` trỏ đến file đó. Compose cần file ngay khi khởi động.
+Dùng Docker Compose v2 với BuildKit và Linux containers. Lần build đầu tiên [Dockerfile của Qwen](qwen/Dockerfile) tự tải [Qwen3-1.7B-Q8_0.gguf](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/blob/main/Qwen3-1.7B-Q8_0.gguf) khoảng 1,83 GB và kiểm tra SHA-256. Máy build cần truy cập Hugging Face. Nếu đã có GGUF, xem [cách dùng file có sẵn](docs/README.md#qwen-local).
 
 Chọn **một** trong hai cách bên dưới. Dùng cùng tên dự án nếu cập nhật bản đã cài. Các ví dụ dùng tên `m25` cho lần cài mới.
 

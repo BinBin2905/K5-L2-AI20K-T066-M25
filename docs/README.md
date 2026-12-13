@@ -8,7 +8,7 @@
 
 | Nhu cầu | Cách chạy | Điều cần kiểm tra |
 |---|---|---|
-| Vận hành bản GPU đầy đủ trên Windows | [Workflow chính](WORKFLOW.md) với m25.py, Compose GPU và dynamic | Cần NVIDIA, Docker Linux, GGUF, một worker chính, năm dịch vụ |
+| Vận hành bản GPU đầy đủ trên Windows | [Workflow chính](WORKFLOW.md) với m25.py, Compose GPU và dynamic | Cần NVIDIA, Docker Linux, một worker chính, năm dịch vụ |
 | Máy CPU, chưa cần Docker Images | [Compose cơ bản](#chạy-bằng-docker-desktop) | Bốn dịch vụ gồm Qwen, không có Image Manager |
 | Phát triển, sửa code từng module | [Python và Vite](#chạy-ứng-dụng-trên-windows) | Ba terminal, Qwen và manager tùy chọn |
 | Học cách tự tạo dịch vụ API hoặc thử vai trò Docker | [Thực hành riêng](THUC_HANH_LOCAL.md) | Dùng bộ cổng và workspace riêng của từng bài |
@@ -39,13 +39,24 @@ Mỗi lần dùng, mở **ba terminal** tại gốc dự án. Chạy lần lư�
 
 ## Chạy bằng Docker Desktop
 
-Đây là bản CPU cơ bản. Nếu cần cả GPU và Docker Images, dùng [workflow đầy đủ](WORKFLOW.md) thay cho lệnh bên dưới. Chuẩn bị GGUF theo ghi chú sau khối lệnh. Trong Docker Desktop chọn Linux containers, mở terminal ở thư mục gốc và chạy
+Đây là bản CPU cơ bản. Nếu cần cả GPU và Docker Images, dùng [workflow đầy đủ](WORKFLOW.md) thay cho lệnh bên dưới. Trong Docker Desktop chọn Linux containers, mở terminal ở thư mục gốc và chạy
 
 ```sh
-docker compose up
+docker compose up --build
 ```
 
-Compose tự build frontend, backend, sandbox và [Qwen](../qwen/Dockerfile) khi chưa có image. Không cần profile hay tiến trình llama-server riêng. Trên máy mới cần đặt [Qwen3-1.7B-Q8_0.gguf](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/main) trong `workspace/qwen` hoặc đặt `M25_QWEN_MODEL` trong .env trỏ tới file GGUF. Model được gắn chỉ đọc và không nằm trong image.
+Compose build frontend, backend, sandbox và [Qwen](../qwen/Dockerfile). Image Qwen mặc định chứa model. BuildKit tải khoảng 1,83 GB và kiểm tra SHA-256 trước khi lưu vào /models/qwen.gguf. Nếu gặp lỗi bind source path does not exist trên bản cũ, cập nhật cả compose.yaml lẫn qwen/Dockerfile rồi chạy lại lệnh triển khai cũ với --build. Giữ nguyên tên dự án và các tùy chọn GPU, dynamic nếu đang dùng.
+
+<a id="qwen-local"></a>
+### Dùng file GGUF có sẵn
+
+Với Compose trực tiếp, thêm [compose.qwen-local.yaml](../compose.qwen-local.yaml) để chỉ build runtime và gắn file ở chế độ chỉ đọc. File mặc định là `workspace/qwen/Qwen3-1.7B-Q8_0.gguf`. Nếu lưu ở nơi khác, đặt `M25_QWEN_MODEL` trong .env trỏ tới file trên máy chủ Docker. Chỉ đặt biến này không thay đổi lệnh Compose cơ bản.
+
+```sh
+docker compose -f compose.yaml -f compose.qwen-local.yaml up -d --build --wait
+```
+
+Với `m25.py up`, script tự thêm cấu hình này khi tìm thấy file mặc định hoặc khi bạn đặt M25_QWEN_MODEL. Nếu khai báo đường dẫn riêng, hãy kiểm tra file tồn tại. Bỏ biến sai để quay lại chế độ tự động.
 
 Một cấu hình từng dùng trong thử nghiệm đặt cổng 13831/13832 và `M25_DATA=./workspace/compose-qwen`. Nếu không cấu hình, Compose dùng cổng 3000/8000 và `./workspace`. Biến trong terminal được ưu tiên hơn .env. Không chạy hai backend trên cùng thư mục dữ liệu.
 

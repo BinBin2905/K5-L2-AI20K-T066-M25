@@ -7,7 +7,7 @@
 | Luồng người dùng | [Hướng dẫn web](docs/HUONG_DAN_SU_DUNG.md), [màn hình](docs/FRONTEND.md), các component dùng chung và caller |
 | Runner hoặc Custom API | [RUNNERS](docs/RUNNERS.md), schema jobs, frontend/src/components/CustomApi.tsx, model_service, worker, prediction_sources |
 | Docker Images | [Quyền và vòng đời](docs/DYNAMIC_CONTAINER.md), routers/images.py, image_manager_client, image_manager, compose.dynamic.yaml |
-| Worker, GPU hoặc khởi động | [WORKFLOW](docs/WORKFLOW.md), m25.py, compose*.yaml, script/Dockerfile và script/worker_api.py |
+| Worker, GPU hoặc khởi động | [WORKFLOW](docs/WORKFLOW.md), m25.py, compose*.yaml, [Qwen tự tải hoặc dùng GGUF có sẵn](docs/README.md#qwen-local), script/Dockerfile và script/worker_api.py |
 | Host hoặc phân quyền | [Điều kiện trước khi host](docs/WORKFLOW.md#hosting), .env.example, compose.yaml, frontend/nginx.conf, m25.py. Xác minh tên dự án và cổng trước khi đề xuất lệnh |
 | CSV và thuật ngữ | [Phạm vi xuất](docs/HUONG_DAN_SU_DUNG.md#csv), metricGroups.ts, MetricTabs, CsvButton, lib/csv.ts và csv.test.ts. Series dùng API riêng |
 | So sánh hoặc Qwen | [Cách đọc chỉ số](docs/INTRO.md), compare_service, services/qwen.py, ComparisonView và explainComparison |

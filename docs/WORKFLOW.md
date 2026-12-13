@@ -46,7 +46,7 @@ Dùng **một** dự án Compose cho frontend, backend, sandbox, Image Manager v
 
 ### 1. Cập nhật stack chính
 
-1. Chuẩn bị Docker Desktop Linux containers với GPU NVIDIA, [môi trường Python và file GGUF của Qwen](README.md). Đợi job đang chạy kết thúc trước khi cập nhật. Compose có thể tạo lại container và làm gián đoạn dịch vụ.
+1. Chuẩn bị Docker Desktop Linux containers với GPU NVIDIA, [môi trường Python](README.md). Đợi job đang chạy kết thúc trước khi cập nhật. Compose có thể tạo lại container và làm gián đoạn dịch vụ.
 2. Nếu cần dịch vụ dự đoán bên ngoài, khai báo URL được duyệt và token tùy chọn trong .env như mục 2. Có thể bỏ qua nếu chỉ dùng model tải lên hoặc Docker Images.
 3. Mở PowerShell tại gốc repo. Chỉ bật trên máy tin cậy vì Image Manager có quyền điều khiển Docker qua socket.
 
@@ -68,7 +68,7 @@ Lệnh chạy Compose với `up -d --build --wait`, sau đó kiểm tra worker n
 
 ### Kiểm tra sau khi thay đổi cấu hình
 
-- **Lần đầu** cần Python có httpx và python-dotenv, Docker Desktop chạy Linux containers và file GGUF ở đường dẫn [đã cấu hình](README.md). Chạy lệnh từ gốc repo. Nếu lỗi do trùng cổng, đối chiếu tên project trước khi làm gì khác.
+- **Lần đầu** cần Python có httpx và python-dotenv, Docker Desktop chạy Linux containers và kết nối tới Hugging Face khi build Qwen nếu chưa có [GGUF cục bộ](README.md#qwen-local). Chạy lệnh từ gốc repo. Nếu lỗi do trùng cổng, đối chiếu tên project trước khi làm gì khác.
 - **Kiểm tra** mở /api/health qua cổng web và /health qua cổng backend. Nếu trạng thái khác nhau, kiểm tra đúng bản frontend và cấu hình proxy. Khi UI vẫn hiện Chưa bật, đọc /api/image-submissions/availability trên chính website đang dùng.
 - **Đổi token hoặc danh sách URL** cần tạo lại dịch vụ với cấu hình mới. m25.py đọc biến của terminal trước .env. Đóng terminal thử nghiệm có giá trị cũ trước khi cập nhật.
 - **Giữ dữ liệu** không thay M25_DATA giữa các lần cập nhật. Dữ liệu ứng dụng nằm ở bind mount, lịch sử duyệt mẫu nằm trong volume image_store theo project. Trước khi dừng hãy đợi job đang chạy, tránh xóa volume hoặc dọn cả Docker daemon.
