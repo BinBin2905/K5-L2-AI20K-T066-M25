@@ -2,6 +2,7 @@
 # Archives
 # =========================
 *.zip
+!/docs/demo/m25-practice.zip
 
 
 # =========================
@@ -22,6 +23,7 @@ script/test/*
 !script/test/test_gt_output.py
 !backend_api/test_upload_flow.py
 !backend_api/test_logs.py
+!backend_api/test_qwen.py
 !backend_api/test_events.py
 !/conftest.py
 !/pytest.ini
@@ -107,3 +109,4 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
+*.tsbuildinfo
