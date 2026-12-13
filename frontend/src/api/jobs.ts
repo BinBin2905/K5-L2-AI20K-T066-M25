@@ -1,5 +1,5 @@
 // Job endpoints: list/create/detail/result/logs/cancel/patch/delete/file helpers.
-import { absoluteUrl, apiUrl, http, qs } from "./client";
+import { absoluteUrl, apiUrl, http, qs, request } from "./client";
 import type {
   JobCreateRequest,
   JobCreateResponse,
@@ -33,8 +33,8 @@ export const listJobs = (f: {
 export const getJob = (id: string, signal?: AbortSignal) =>
   http.get<JobDetailResponse>(`/jobs/${encodeURIComponent(id)}`, { signal });
 
-export const createJobs = (body: JobCreateRequest) =>
-  http.post<JobCreateResponse>("/jobs", body);
+export const createJobs = (body: JobCreateRequest, key?: string) =>
+  request<JobCreateResponse>("POST", "/jobs", body, key ? {headers: {"X-Image-Key": key}} : undefined);
 
 export const getJobResult = (id: string) =>
   http.get<JobResultResponse>(`/jobs/${encodeURIComponent(id)}/result`);

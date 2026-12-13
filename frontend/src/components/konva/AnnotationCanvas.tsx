@@ -126,8 +126,11 @@ export function AnnotationCanvas({
                 x={b.x + 2}
                 y={b.y + 2}
                 text={`${classNames[String(b.classId)] ?? b.classId}`}
-                fontSize={11}
-                fill="#e6edf7"
+                fontSize={12}
+                fill="#fff"
+                stroke="#111827"
+                strokeWidth={3}
+                fillAfterStrokeEnabled
                 padding={2}
               />
             </Group>

@@ -125,7 +125,7 @@ function JobProgress({
     <div className="min-w-0 space-y-3 rounded-lg border border-border bg-surface-2/40 p-3 sm:p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="truncate font-mono text-[13px] font-medium text-fg">
+          <div className="break-all font-mono text-[13px] font-medium text-fg">
             {job.model}
           </div>
           <div className="mt-0.5 truncate font-mono text-[11px] text-muted">
@@ -145,6 +145,9 @@ function JobProgress({
           {{ queued: "Đang chờ", running: "Đang chạy", done: "Hoàn tất", failed: "Thất bại", cancelled: "Đã hủy" }[job.status] ?? job.status}
         </Badge>
       </div>
+      {typeof job.model_meta?.runtime_state === "string" && <p className="text-xs text-fg-dim" role="status">
+        Runtime mô phỏng · {({provisioning:"Đang cấp", running:"Đang chạy", releasing:"Đang thu hồi", released:"Đã thu hồi", cleanup_failed:"Thu hồi thất bại"} as Record<string,string>)[job.model_meta.runtime_state]}
+      </p>}
       {job.started_at && <p className="text-xs text-muted">Thời gian chạy: {Math.max(0, Math.floor(((job.finished_at ? Date.parse(job.finished_at) : now) - Date.parse(job.started_at)) / 1000))} giây</p>}
       <div className="rounded-lg border border-border bg-surface p-3">
         <div className="mb-3 flex justify-between text-xs font-medium">
@@ -246,7 +249,6 @@ export default function BenchmarkPage() {
   const { push } = useToast();
   const images = useUploads("images", null);
   const models = useModels();
-  const create = useCreateJobs();
   const cancel = useCancelJob();
   const uploadModel = useUploadModel();
   const seriesList = useSeriesList(0, 100);
@@ -254,6 +256,9 @@ export default function BenchmarkPage() {
 
   const [imagesId, setImagesId] = useState("");
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
+  const [imageKey, setImageKey] = useState("");
+  const managed = selectedModels.some(name => /^managed-[a-f0-9]{16}\.api$/.test(name));
+  const create = useCreateJobs(managed ? imageKey : undefined);
   const [classes, setClasses] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [confThreshold, setConfThreshold] = useState(0.25);
@@ -388,7 +393,8 @@ export default function BenchmarkPage() {
     }
     if (!mappingReady) return;
     const external = selectedModels.filter(name => runnerFor(name) === "external");
-    if (external.length && !window.confirm(`Gửi toàn bộ ảnh của bộ ${selectedImagesId} đến ${external.join(", ")} để dự đoán? Chỉ tiếp tục nếu bạn được phép chia sẻ ảnh.`)) return;
+    const destinations = external.map(name => catalog.find(m => m?.name === name)?.display_name || name);
+    if (external.length && !window.confirm(`Gửi toàn bộ ảnh của bộ ${selectedImagesId} đến ${destinations.join(", ")} để dự đoán? Chỉ tiếp tục nếu bạn được phép chia sẻ ảnh.`)) return;
     const specs = panels.map(({model, resolved}, i) => ({
       allow_external: external.includes(model),
       expected_sha256: catalog[i]?.sha256,
@@ -417,6 +423,7 @@ export default function BenchmarkPage() {
             framework: runnerFor(selectedModels[0]),
           };
       const res = await create.mutateAsync(body);
+      setImageKey("");
       const ids = res.jobs.map((job) => job.job_id);
       setLastGroup(res.group_id);
       setSubmitted({ group: res.group_id, ids });
@@ -717,6 +724,10 @@ export default function BenchmarkPage() {
 
                   {seriesList.error && <ErrorBanner error={seriesList.error} />}
                 </div>
+                {managed && <label className="block px-5 pb-4">
+                  <span className="form-label">Khóa người gửi · chạy mẫu mô phỏng</span>
+                  <input type="password" autoComplete="off" className="field w-full" value={imageKey} onChange={e=>setImageKey(e.target.value)}/>
+                </label>}
                 {/* Thanh hành động */}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-surface-2/40 px-5 py-3.5">
                   <div className="min-w-0 text-xs">
@@ -742,7 +753,7 @@ export default function BenchmarkPage() {
                     variant="primary"
                     onClick={run}
                     disabled={
-                      create.isPending || !mappingReady || (seriesId !== "" && !seriesDetail.data) || (!seriesId && !imagesId) || selectedModels.length < 1
+                      create.isPending || (managed && !imageKey) || !mappingReady || (seriesId !== "" && !seriesDetail.data) || (!seriesId && !imagesId) || selectedModels.length < 1
                     }
                     className="w-full"
                   >

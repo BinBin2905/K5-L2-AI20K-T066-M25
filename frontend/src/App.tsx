@@ -2,22 +2,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   BrowserRouter,
+  Navigate,
   Route,
   Routes,
   useLocation,
 } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Sidebar } from "./components/ui/Sidebar";
 import { positions, type NavPosition } from "./lib/navPosition";
 import { Topbar } from "./components/ui/Topbar";
 import { ToastProvider } from "./components/ui/Toast";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import Overview from "./pages/Overview";
-import LibraryPage from "./pages/Library";
-import BenchmarkPage from "./pages/Benchmark";
-import WorkspacePage from "./pages/Workspace";
-import ReportsPage from "./pages/Reports";
-import LogsPage from "./pages/Logs";
+
+const LibraryPage = lazy(() => import("./pages/Library"));
+const BenchmarkPage = lazy(() => import("./pages/Benchmark"));
+const WorkspacePage = lazy(() => import("./pages/Workspace"));
+const ReportsPage = lazy(() => import("./pages/Reports"));
+const LogsPage = lazy(() => import("./pages/Logs"));
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -38,6 +40,7 @@ function AnimatedRoutes() {
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/logs" element={<LogsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
   );
@@ -68,7 +71,9 @@ export default function App() {
               <Topbar />
               <main className="relative flex-1 overflow-auto">
                 <ErrorBoundary>
-                  <AnimatedRoutes />
+                  <Suspense fallback={<div role="status" className="page">Đang tải…</div>}>
+                    <AnimatedRoutes />
+                  </Suspense>
                 </ErrorBoundary>
               </main>
             </div>

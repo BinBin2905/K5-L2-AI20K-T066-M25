@@ -6,7 +6,7 @@ import { GuideDrawer } from "./GuideDrawer";
 import { Icon } from "./Icon";
 import { BrandMark } from "./Sidebar";
 import { ThemePicker } from "./ThemePicker";
-import { API_URL } from "../../api/client";
+import { ApiError, API_URL } from "../../api/client";
 import { useToast } from "./Toast";
 
 const TITLES: Record<string, string> = {
@@ -21,7 +21,7 @@ const TITLES: Record<string, string> = {
 export function Topbar() {
   const { openSettings } = useToast();
   const h = useHealth();
-  const isError = h.isError;
+  const workerOffline = h.error instanceof ApiError && h.error.code === "sandbox_unavailable";
   const [guideOpen, setGuideOpen] = useState(false);
   const { pathname } = useLocation();
   const title = TITLES[pathname] ?? "";
@@ -45,10 +45,10 @@ export function Topbar() {
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2">
-          <span className="flex items-center gap-2 text-xs text-muted" title={API_URL}>
-            <span className={`h-2 w-2 rounded-full ${h.isPending ? "bg-muted" : isError ? "bg-danger" : "bg-ok"}`} />
-            {h.isPending ? "Đang kết nối" : isError ? "Mất kết nối" : "Đã kết nối"}
-            {h.data && <span className="hidden items-center gap-1.5 border-l border-border pl-3 lg:flex">
+          <span className="flex items-center gap-2 text-xs text-muted" role="status" title={workerOffline ? "Kiểm tra script/worker_api.py và SANDBOX_URL" : API_URL}>
+            <span className={`h-2 w-2 rounded-full ${h.isPending ? "bg-muted" : h.isError ? "bg-danger" : "bg-ok"}`} />
+            {h.isPending ? "Đang kết nối" : workerOffline ? "Sandbox ngoại tuyến" : h.isError ? "Mất kết nối" : "Đã kết nối"}
+            {h.isSuccess && <span className="hidden items-center gap-1.5 border-l border-border pl-3 lg:flex">
               <Icon name="chip" size={14} />{h.data.cuda_available ? h.data.gpu_name || "CUDA" : "CPU"}
               <span className="ml-1 font-mono text-[11px]">v{h.data.version}</span>
             </span>}

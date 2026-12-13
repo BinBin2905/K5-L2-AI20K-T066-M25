@@ -13,20 +13,3 @@ export function deltaClassFor(
   const good = e.higherIsBetter === "high" ? value > 0 : value < 0;
   return good ? "text-ok" : "text-danger";
 }
-
-export function deltaKeyFor(deltaKey: string): MetricKey | null {
-  switch (deltaKey) {
-    case "mAP":
-      return "mAP";
-    case "mAP_50":
-      return "mAP_50";
-    case "mAP_75":
-      return "mAP_75";
-    case "correction_rate":
-      return "correction_rate";
-    case "latency_ms":
-      return "latency_p50";
-    default:
-      return null;
-  }
-}

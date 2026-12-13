@@ -7,8 +7,7 @@ import {
   useUploadFiles,
   useUploadDetail,
 } from "../hooks/useQueries";
-import { fetchJobFileText, jobFilePath } from "../api/jobs";
-import { getJob } from "../api/jobs";
+import { fetchJobFileText, getJob, jobFilePath, jobKeys } from "../api/jobs";
 import { fetchUploadFileText, uploadFileUrl } from "../api/uploads";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "../components/ui/Card";
@@ -21,7 +20,7 @@ import {
   type CanvasBox,
 } from "../components/konva/AnnotationCanvas";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
-import { parseYolo, serializeYolo, type YoloBox } from "../lib/yolo";
+import { parseYolo, serializeYolo } from "../lib/yolo";
 import type { PerImage, JobDetailResponse } from "../api/schema";
 import { HintText } from "../components/ui/HintText";
 import { MetricLabel } from "../components/ui/MetricLabel";
@@ -29,10 +28,9 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { Icon } from "../components/ui/Icon";
 import { classColor } from "../lib/colors";
 
-// Fix type của useJobDetail trả về
 function useJobDetail(id: string | null) {
   return useQuery<JobDetailResponse>({
-    queryKey: ["jobs", "detail", id],
+    queryKey: jobKeys.detail(id ?? ""),
     queryFn: () => getJob(id as string),
     enabled: Boolean(id),
   });
@@ -64,14 +62,12 @@ function ImageReview({
   const [offset, setOffset] = useState(initial - initial % limit);
   const files = useUploadFiles(imagesUploadId, offset, limit);
   const [selectedIdx, setSelectedIdx] = useState(initial % limit);
-  const [gtBoxes, setGtBoxes] = useState<YoloBox[]>([]);
-  const [predBoxes, setPredBoxes] = useState<CanvasBox[]>([]);
+  const [edits, setEdits] = useState<Record<string, CanvasBox[]>>({});
   const [showGt, setShowGt] = useState(true);
   const [showPred, setShowPred] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewFlat, setPreviewFlat] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
 
   const currentFile = files.data?.items?.[selectedIdx];
   const previewKey = `${jobId}/${currentFile?.name ?? ""}`;
@@ -87,43 +83,40 @@ function ImageReview({
     return () => resize.disconnect();
   }, [renderCanvas]);
 
-  // Load annotations
-  useEffect(() => {
-    if (!currentFile) {
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const relPath = currentFile.name;
-      const stem = relPath.replace(/\.[^.]+$/, "");
-      const baseStem = stem.split("/").pop() ?? stem;
-      // GT
+  const file = currentFile?.name;
+  const labels = useQuery({
+    queryKey: ["annotations", jobId, file],
+    enabled: !!file,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const stem = file!.replace(/\.[^.]+$/, "");
+      const prediction = await fetchJobFileText(jobId, `${prelabelStem}_prelabel/${stem}.txt`);
+      if (prediction === null) throw new Error("Thiếu file dự đoán cho ảnh này.");
+      let gt = null;
       if (gtUploadId) {
-        const t = await fetchUploadFileText(gtUploadId, `gt_yolo/${stem}.txt`)
-          ?? await fetchUploadFileText(gtUploadId, `gt_yolo/${baseStem}.txt`)
-          ?? await fetchUploadFileText(gtUploadId, `${stem}.txt`)
-          ?? await fetchUploadFileText(gtUploadId, `${baseStem}.txt`);
-        if (!cancelled) setGtBoxes(t ? parseYolo(t) : []);
-      } else if (!cancelled) setGtBoxes([]);
-      // Pred
-      const predPath = `${prelabelStem}_prelabel/${stem}.txt`;
-      const t2 = await fetchJobFileText(jobId, predPath);
-      if (!cancelled) {
-        const boxes = t2 ? parseYolo(t2) : [];
-        setPredBoxes(
-          boxes.map((b, i) => ({
-            ...b,
-            id: `p_${i}`,
-            status: "pending" as const,
-          })),
-        );
-        setDirty(false);
+        const base = stem.split("/").pop();
+        for (const path of new Set([`gt_yolo/${stem}.txt`, `gt_yolo/${base}.txt`, `${stem}.txt`, `${base}.txt`])) {
+          gt = await fetchUploadFileText(gtUploadId, path);
+          if (gt !== null) break;
+        }
       }
-    })().catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [currentFile, gtUploadId, jobId, prelabelStem]);
+      return {
+        gt: parseYolo(gt ?? ""),
+        boxes: parseYolo(prediction).map((box, i) => ({ ...box, id: `p_${i}`, status: "pending" as const })),
+      };
+    },
+  });
+  const gtBoxes = labels.data?.gt ?? [];
+  const draft = edits[previewKey];
+  const predBoxes = draft ?? labels.data?.boxes ?? [];
+
+  function setPredBoxes(boxes: CanvasBox[]) {
+    setEdits(prev => ({ ...prev, [previewKey]: boxes }));
+  }
+
+  function review(id: string, status: CanvasBox["status"]) {
+    setPredBoxes(predBoxes.map(box => box.id === id ? { ...box, status } : box));
+  }
 
   function exportYolo() {
     const keep = predBoxes.filter((b) => b.status !== "rejected");
@@ -285,13 +278,13 @@ function ImageReview({
               ))}
             </div>
           )}
-          <div className="ml-auto flex items-center gap-2">
-            {dirty && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {draft && (
               <Badge tone="warn" dot>
-                Chưa lưu lên server
+                Chỉ sửa cục bộ
               </Badge>
             )}
-            <Button size="sm" onClick={exportYolo} disabled={!currentFile}>
+            <Button size="sm" onClick={exportYolo} disabled={!labels.isSuccess}>
               <Icon name="download" size={14} />
               Tải YOLO .txt
             </Button>
@@ -301,6 +294,11 @@ function ImageReview({
           </div>
         </div>
 
+        {labels.isError && (
+          <div role="alert" className="text-sm text-danger">
+            Không tải được nhãn. <button className="underline" onClick={() => labels.refetch()}>Thử lại</button>
+          </div>
+        )}
         <div className="relative overflow-hidden rounded-lg border border-border bg-bg [background-image:linear-gradient(45deg,rgb(255_255_255/0.02)_25%,transparent_25%,transparent_75%,rgb(255_255_255/0.02)_75%),linear-gradient(45deg,rgb(255_255_255/0.02)_25%,transparent_25%,transparent_75%,rgb(255_255_255/0.02)_75%)] [background-position:0_0,8px_8px] [background-size:16px_16px]">
           {currentFile && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/80 px-3 py-1.5 backdrop-blur">
@@ -326,6 +324,7 @@ function ImageReview({
           ) : currentFile ? (
             <div className="min-w-0 overflow-hidden" ref={canvasArea}>
               <AnnotationCanvas
+                key={previewKey}
                 imageUrl={uploadFileUrl(imagesUploadId, currentFile.name)}
                 width={canvasWidth}
                 height={Math.round(canvasWidth * 9 / 16)}
@@ -334,10 +333,7 @@ function ImageReview({
                 classNames={{ ...gtClasses, ...modelClasses }}
                 showGt={showGt}
                 showPred={showPred}
-                onChange={(boxes) => {
-                  setPredBoxes(boxes);
-                  setDirty(true);
-                }}
+                onChange={setPredBoxes}
               />
             </div>
           ) : (
@@ -414,15 +410,7 @@ function ImageReview({
                       size="sm"
                       variant="ghost"
                       className={`!h-6 !px-2 ${b.status === "accepted" ? "!bg-ok/15 !text-ok" : "hover:!text-ok"}`}
-                      onClick={() =>
-                        setPredBoxes(
-                          predBoxes.map((x) =>
-                            x.id === b.id
-                              ? { ...x, status: "accepted" as const }
-                              : x,
-                          ),
-                        )
-                      }
+                      onClick={() => review(b.id, "accepted")}
                     >
                       <Icon name="check" size={12} strokeWidth={2.4} />
                       Accept
@@ -431,15 +419,7 @@ function ImageReview({
                       size="sm"
                       variant="ghost"
                       className={`!h-6 !px-2 ${b.status === "rejected" ? "!bg-danger/15 !text-danger" : "hover:!text-danger"}`}
-                      onClick={() =>
-                        setPredBoxes(
-                          predBoxes.map((x) =>
-                            x.id === b.id
-                              ? { ...x, status: "rejected" as const }
-                              : x,
-                          ),
-                        )
-                      }
+                      onClick={() => review(b.id, "rejected")}
                     >
                       <Icon name="x" size={12} strokeWidth={2.4} />
                       Reject

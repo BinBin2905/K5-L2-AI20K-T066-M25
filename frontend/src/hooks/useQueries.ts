@@ -8,7 +8,6 @@ import {
   getUpload,
   listUploadFiles,
   listUploads,
-  replaceUpload,
   uploadFileUrl,
   uploadFromPath,
   uploadOne,
@@ -102,19 +101,6 @@ export function useUploadFiles(
   });
 }
 
-export function useReplaceUpload() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (a: {
-      id: string;
-      files: File[];
-      ann_format?: string | null;
-      gt_geometry?: string | null;
-    }) => replaceUpload(a.id, a.files, a.ann_format, a.gt_geometry),
-    onSuccess: () => qc.invalidateQueries({ queryKey: uploadKeys.all }),
-  });
-}
-
 export function useDeleteUpload() {
   const qc = useQueryClient();
   return useMutation({
@@ -166,10 +152,10 @@ export function useJobs(filters: {
   });
 }
 
-export function useCreateJobs() {
+export function useCreateJobs(key?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: createJobs,
+    mutationFn: (body: Parameters<typeof createJobs>[0]) => createJobs(body, key),
     onSuccess: () => qc.invalidateQueries({ queryKey: jobKeys.all }),
   });
 }

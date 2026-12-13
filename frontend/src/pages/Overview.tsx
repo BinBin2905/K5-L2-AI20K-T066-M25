@@ -22,8 +22,8 @@ function Preview({ job }: { job: JobListItem }) {
   const src = name && jobFilePath(job.job_id, folder + name);
   return <Card title="Xem trước dự đoán" bodyClassName="!p-0"
     right={<Link className="action" to={`/workspace?job=${job.job_id}&image=${index}`}>Duyệt nhãn ↗</Link>}>
-    <div className="grid aspect-video place-items-center overflow-hidden bg-black/95 text-xs text-white">
-      {src && missing !== src ? <img key={src} src={src} className="h-full w-full object-contain" alt={"Dự đoán trên " + name}
+    <div className="relative grid aspect-video place-items-center overflow-hidden bg-black/95 text-xs text-white">
+      {src && missing !== src ? <img key={src} src={src} className="absolute inset-0 h-full w-full object-contain" alt={"Dự đoán trên " + name}
         onError={e => {
           if (name.includes("/") && e.currentTarget.src === src)
             e.currentTarget.src = jobFilePath(job.job_id, folder + name.split("/").pop());

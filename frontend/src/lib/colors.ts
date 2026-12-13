@@ -13,24 +13,3 @@ export function classColor(name: string): string {
   const hue = CLASS_HUES[h % CLASS_HUES.length];
   return `hsl(${hue} 70% 55%)`;
 }
-
-export function statusColor(status: string): string {
-  switch (status) {
-    case "done":
-    case "ok":
-    case "accepted":
-      return "#22c55e";
-    case "running":
-    case "queued":
-      return "#4ea1ff";
-    case "failed":
-    case "rejected":
-      return "#ef4444";
-    case "missing_gt":
-    case "cancelled":
-      return "#f59e0b";
-    case "pending":
-    default:
-      return "#7a8bab";
-  }
-}

@@ -1,7 +1,14 @@
 // Wrapper ECharts có ResizeObserver + theme lấy màu từ bộ giao diện đang chọn.
 import { useEffect, useRef } from "react";
-import * as echarts from "echarts";
+import * as echarts from "echarts/core";
+import type { EChartsOption } from "echarts";
+import { BarChart, HeatmapChart, LineChart } from "echarts/charts";
+import { GridComponent, LegendComponent, TitleComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
 import { cssColor, useTheme, type ThemeId } from "../../lib/theme";
+
+echarts.use([BarChart, HeatmapChart, LineChart, GridComponent, LegendComponent, TitleComponent,
+  TooltipComponent, VisualMapComponent, CanvasRenderer]);
 
 const FONT = '"Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif';
 
@@ -73,7 +80,7 @@ function ensureTheme(id: ThemeId): string {
 }
 
 // ECharts 6 mặc định đặt legend ở đáy (đè nhãn trục X) — đưa lên đầu, cuộn ngang nếu dài.
-function withDefaults(option: echarts.EChartsOption): echarts.EChartsOption {
+function withDefaults(option: EChartsOption): EChartsOption {
   const hasTitle = Boolean(option.title);
   const legend =
     option.legend && !Array.isArray(option.legend)
@@ -91,14 +98,14 @@ function withDefaults(option: echarts.EChartsOption): echarts.EChartsOption {
     },
     ...option,
     ...(legend ? { legend } : {}),
-  } as echarts.EChartsOption;
+  } as EChartsOption;
 }
 
 export function Chart({
   option,
   height = 280,
 }: {
-  option: echarts.EChartsOption;
+  option: EChartsOption;
   height?: number;
 }) {
   const theme = useTheme();

@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { DockerImages } from "./DockerImages";
 import { Tabs } from "../components/ui/Tabs";
 // Library: uploads + models.
 import { useMemo, useState, type ReactNode } from "react";
@@ -12,7 +13,7 @@ import {
   useUploadFile,
   useUploadFromPath,
   useUploadFiles,
-  useUploadDetail, // <-- Đã thêm import còn thiếu
+  useUploadDetail,
 } from "../hooks/useQueries";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
@@ -111,7 +112,7 @@ function UploadSection({ inspect }: { inspect: (id: string) => void }) {
             </span>
           </label>
           <span className="hidden h-[34px] w-px bg-border sm:block" />
-          <label className="block">
+          <label hidden={withGt}>
             <span className="form-label">Loại</span>
             <select
               value={kind}
@@ -627,14 +628,16 @@ function ModelSection() {
 export default function LibraryPage() {
   const [params, setParams] = useSearchParams();
   const [id, setId] = useState<string | null>(null);
-  const tab = params.get("tab") === "models" ? "models" : "images";
+  const tab = params.get("tab") === "docker" ? "docker" : params.get("tab") === "models" ? "models" : "images";
   return (
     <div className="page">
       <PageHeader title="Thư viện" right={<Link className="primary-link" to="/benchmark?new=1"><Icon name="play" size={14}/>Benchmark mới</Link>} />
       <Tabs label="Loại dữ liệu" value={tab} select={tab => setParams({ tab })} items={[
         { id: "images", label: <span className="flex items-center gap-2"><Icon name="image" size={16}/>Ảnh và nhãn</span> },
         { id: "models", label: <span className="flex items-center gap-2"><Icon name="model" size={16}/>Mô hình</span> },
+        { id: "docker", label: "Docker Images" },
       ]}>
+        {tab === "docker" && <ErrorBoundary><DockerImages /></ErrorBoundary>}
         <div hidden={tab !== "images"} className="space-y-5">
           <ErrorBoundary>
             <UploadSection inspect={value => {

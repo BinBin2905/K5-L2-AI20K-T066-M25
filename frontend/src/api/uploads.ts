@@ -171,41 +171,6 @@ export const uploadFromPath = ({ eventId, ...body }: {
   headers: eventId ? { "X-Event-Id": eventId } : undefined,
 });
 
-export const replaceUpload = async (
-  id: string,
-  files: File[],
-  ann_format?: string | null,
-  gt_geometry?: string | null,
-): Promise<UploadCreateResponse> => {
-  filesUnder(files);
-  const fd = new FormData();
-  if (ann_format) fd.append("ann_format", ann_format);
-  if (gt_geometry) fd.append("gt_geometry", gt_geometry);
-  for (const f of files) {
-    fd.append(
-      "files",
-      f,
-      (f as File & { webkitRelativePath?: string }).webkitRelativePath ||
-        f.name,
-    );
-  }
-  const res = await fetch(apiUrl(`/uploads/${encodeURIComponent(id)}`), {
-    method: "PUT",
-    body: fd,
-  });
-  if (!res.ok) {
-    const t = await res.text();
-    let d: unknown = t;
-    try {
-      d = JSON.parse(t);
-    } catch {
-      /* noop */
-    }
-    throw d;
-  }
-  return (await res.json()) as UploadCreateResponse;
-};
-
 export const deleteUpload = (id: string, cascade = true) =>
   http.del<OkResponse>(`/uploads/${encodeURIComponent(id)}${qs({ cascade })}`);
 
