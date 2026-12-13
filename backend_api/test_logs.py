@@ -67,7 +67,12 @@ def test_request_logging_uses_router_module(monkeypatch):
 def test_compose_logs_only_accept_configured_gateway(tmp_path, monkeypatch):
     app = app_for_logs(tmp_path, monkeypatch)
     monkeypatch.setattr(logs, "BRIDGE", logs.ip_address("172.19.0.1"))
+    monkeypatch.setattr(logs.socket, "gethostbyname", lambda name: "172.19.0.3")
     with TestClient(app, client=("172.19.0.1", 50001)) as client:
         assert client.get("/logs/files").status_code == 200
     with TestClient(app, client=("172.19.0.2", 50001)) as client:
         assert client.get("/logs/files", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+    with TestClient(app, client=("172.19.0.3", 50001)) as client:
+        assert client.get("/logs/files", headers={"X-Forwarded-For": "172.19.0.1"}).status_code == 200
+        assert client.get("/logs", headers={"X-Forwarded-For": "127.0.0.1, 172.19.0.2"}).status_code == 403
+        assert client.get("/logs/files").status_code == 403

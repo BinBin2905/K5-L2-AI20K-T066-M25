@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import socket
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Literal
@@ -60,7 +61,13 @@ def require_local(request: Request) -> None:
     try:
         peer = ip_address(request.client.host) if request.client else None
         local = peer is not None and (peer.is_loopback or peer == BRIDGE)
-    except ValueError:
+        if not local and BRIDGE is not None and peer is not None:
+            # Nginx appends its actual client after any user-supplied addresses.
+            forwarded = request.headers.getlist("x-forwarded-for")
+            if len(forwarded) == 1 and str(peer) == socket.gethostbyname("frontend"):
+                client = ip_address(forwarded[0].rsplit(",", 1)[-1].strip())
+                local = client.is_loopback or client == BRIDGE
+    except (ValueError, OSError):
         local = False
     if not local:
         raise ApiError(403, "local_only", "API tra cứu log chỉ mở trên máy chạy backend")
