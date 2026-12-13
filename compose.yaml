@@ -5,6 +5,7 @@ services:
       dockerfile: script/Dockerfile
     environment:
       WORKSPACE: /workspace
+      M25_API_TOKENS: "${M25_API_TOKENS:-}"
     volumes:
       - ${M25_DATA:-./workspace}:/workspace
     healthcheck:
@@ -25,6 +26,8 @@ services:
     environment:
       WORKSPACE: /workspace
       SANDBOX_URL: http://sandbox:9000
+      M25_APPROVED_APIS: ${M25_APPROVED_APIS:-}
+      M25_QWEN_COMPOSE: "1"
       M25_LOOPBACK_BRIDGE: "1"
       FRONTEND_URL: http://127.0.0.1:${M25_WEB_PORT:-3000}
     volumes:
@@ -49,7 +52,6 @@ services:
     build:
       context: frontend
       args:
-        # VITE_API_URL: http://127.0.0.1:${M25_API_PORT:-8000}
         VITE_API_URL: /api
         FRONTEND_URL: http://127.0.0.1:${M25_WEB_PORT:-3000}
     ports:
@@ -57,3 +59,15 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  qwen:
+    build: ./qwen
+    cpus: 2
+    mem_limit: 4g
+    volumes:
+      - type: bind
+        source: ${M25_QWEN_MODEL:-./workspace/qwen/Qwen3-1.7B-Q8_0.gguf}
+        target: /models/qwen.gguf
+        read_only: true
+        bind:
+          create_host_path: false
