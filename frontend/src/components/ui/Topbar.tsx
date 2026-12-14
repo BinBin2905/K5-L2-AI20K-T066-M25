@@ -15,6 +15,7 @@ const TITLES: Record<string, string> = {
   "/workspace": "Duyệt nhãn",
   "/reports": "Báo cáo",
   "/library": "Thư viện",
+  "/docs": "Tài liệu",
   "/logs": "Nhật ký hệ thống",
 };
 

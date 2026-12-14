@@ -1,5 +1,5 @@
 // Compare endpoints: JSON compare + CSV download URL.
-import { absoluteUrl, http, qs } from "./client";
+import { apiUrl, http, qs } from "./client";
 import type { CompareResponse, SeriesCompareResponse } from "./schema";
 
 export const compareKeys = {
@@ -31,7 +31,7 @@ export function compareCsvUrl(args: {
   baseline?: "first" | "previous";
   rounds?: string;
 }): string {
-  return absoluteUrl(`/compare${qs({ ...args, format: "csv" })}`);
+  return apiUrl(`/compare${qs({ ...args, format: "csv" })}`);
 }
 
 type Analysis = {

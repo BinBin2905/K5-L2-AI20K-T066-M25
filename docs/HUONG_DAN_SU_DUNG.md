@@ -1,11 +1,11 @@
-# M25 Prelabel Metrics · Hướng dẫn sử dụng trên web
+# M25 Prelabel Bench · Hướng dẫn sử dụng trên web
 
 **Chọn đường ngắn nhất**
 
 - Đã có model và bộ ảnh? Vào [Thư viện](#thư-viện) → [Benchmark](#benchmark) → [Duyệt nhãn](#duyệt-nhãn).
-- Đã có URL? Dùng [Custom API](#custom-api). Hãy lấy URL gốc được duyệt từ người vận hành. Trình duyệt không cần token dịch vụ.
-- Đã có khóa người gửi? Mở [Docker Images](#docker-images). Nếu có mẫu Sẵn sàng, bỏ qua bước gửi và duyệt.
-- Chỉ có file TAR? Bạn xem được kết quả kiểm tra cấu trúc. Để đánh giá dự đoán của model riêng, dùng API tương thích hoặc tải ZIP dự đoán.
+- Đã có URL? Xem [Custom API](#custom-api).
+- Có image trên Registry? Xem [Docker Images](#docker-images).
+- Mở **Tài liệu** trên thanh điều hướng để xem kiến trúc và ba quy trình.
 
 M25 giúp bạn tạo khung gợi ý trên ảnh, sửa khung sai và chọn mô hình tốn ít công chỉnh sửa hơn. Nếu đã có đường dẫn tới M25, hãy mở trang đó trên trình duyệt. Bạn không cần tải mã nguồn để làm bài đầu tiên.
 
@@ -13,68 +13,33 @@ M25 giúp bạn tạo khung gợi ý trên ảnh, sửa khung sai và chọn mô
 
 | Bạn muốn làm gì? | Đọc phần này |
 |---|---|
-| Lần đầu dùng, chưa có dữ liệu | [Thử ngay với một ảnh](#thử-ngay-với-một-ảnh) |
+| Chạy thử với ảnh của bạn | [Thử ngay với một ảnh](#thử-ngay-với-một-ảnh) |
 | Tải dữ liệu riêng, chọn runner cho model | [Thư viện](#thư-viện) |
 | Dùng dịch vụ dự đoán của bạn | [Custom API](#custom-api) |
-| Dùng mẫu Docker hoặc gửi TAR | [Docker Images](#docker-images) |
+| Dùng Docker Registry hoặc mẫu nội bộ | [Docker Images](#docker-images) |
 | Chạy model, chỉnh ngưỡng hoặc tạo Series | [Benchmark](#benchmark) |
 | Sửa khung và tải nhãn về | [Duyệt nhãn](#duyệt-nhãn) |
 | Đọc chỉ số, so sánh và tải CSV | [Báo cáo](#báo-cáo) |
 | Xem lại kết quả, chỉnh giao diện, tìm lỗi | [Tổng quan và Nhật ký](#tổng-quan-và-nhật-ký) |
 | Tự vận hành M25 trên máy riêng | [Phần dành cho người vận hành](#dành-cho-người-vận-hành) |
 
+## Tài liệu trong ứng dụng
+
+Mở **Tài liệu** trên thanh điều hướng hoặc **Xem Workflow** trong khung **Cấu hình chạy** tại Benchmark. Trong **Thư viện**, liên kết ở từng tab API và Docker mở đúng sơ đồ. Nút **Hướng dẫn** cũng có liên kết **Xem sơ đồ Workflow**.
+
+| Tab | Sơ đồ giai đoạn đầu | Sơ đồ giai đoạn sau |
+|---|---|---|
+| Chức năng chính | Nhận dữ liệu, tạo nhóm và xếp hàng job | Chạy model, duyệt nhãn và so sánh khi có GT |
+| Custom API | Kiểm tra URL, health và classes | Gửi ảnh sau xác nhận, kiểm tra predictions và trả kết quả |
+| Docker Registry | Pull, inspect, kiểm tra ID, kiểm thử và xét duyệt | Cấp runtime, gọi container qua adapter, thu hồi khi job kết thúc |
+
+Sơ đồ mô tả kiến trúc. Để xem trạng thái thật của từng lượt, vào **Thư viện → Docker Images** hoặc **Benchmark → Tiến trình**.
+
 ## Thử ngay với một ảnh
 
-**Mục tiêu** — tìm ra mô hình nào vẽ thừa một khung, xóa khung đó và tải nhãn đúng về máy. Bài này dùng hai kết quả dự đoán có sẵn. Không cần GPU, Docker, API hay khóa truy cập.
-
-### Bước 1. Lấy dữ liệu mẫu
-
-Tải [m25-practice.zip](demo/m25-practice.zip). Trên Windows, nhấp chuột phải → **Extract All / Giải nén tất cả**. Chỉ giải nén **một lần**. Giữ nguyên bốn ZIP bên trong.
-
-| File | Nội dung | Dùng ở đâu |
-|---|---|---|
-| `sample.png` | Hình chữ nhật xanh trên nền trắng | Mở để xem hoặc thử Bruno |
-| `images.zip` | Một ảnh sample.png | Ô **Ảnh ZIP** |
-| `gt.zip` | Một khung đúng do người làm bài quy định, gọi là GT | Ô **GT ZIP** |
-| `model-a.zip` | Dự đoán A, một khung đúng | Tab **Mô hình** |
-| `model-b.zip` | Dự đoán B, thêm một khung nhỏ sai ở góc trái trên | Tab **Mô hình** |
-
-Không tải nguyên m25-practice.zip vào M25. Nếu nhiều người dùng chung máy chủ và hai model mẫu đã có, dùng lại bản có sẵn sau khi xác nhận đúng bộ ví dụ. Không xóa dữ liệu của người khác.
-
-### Bước 2. Tải ảnh cùng đáp án
-
-1. Mở **Thư viện → Ảnh và nhãn**. Bật **Kèm GT** để hiện hai ô chọn tệp.
-2. Chọn định dạng **yolo**. Tại **Ảnh ZIP** chọn `images.zip`. Tại **GT ZIP** chọn `gt.zip`.
-3. Bấm **Tải lên**, đợi thông báo thành công. Ghi lại ID bộ ảnh. Bấm ID trong bảng **Bộ ảnh** để xem **Chi tiết dữ liệu** và tìm `sample.png`.
-
-**Kiểm tra** — bộ ảnh có một ảnh và đã liên kết nhãn. Nếu thấy “Chưa liên kết”, hãy kiểm tra lại cặp file trước khi chạy.
-
-### Bước 3. Tải hai kết quả dự đoán
-
-1. Vẫn trong **Thư viện**, chọn tab **Mô hình**. Bỏ trống tên hiển thị.
-2. Bấm **Chọn tệp**, chọn `model-a.zip`, bấm **Tải lên**. Đợi tên xuất hiện trong bảng.
-3. Lặp lại với `model-b.zip`. Bạn cần thấy hai mục model-a và model-b.
-
-### Bước 4. Chạy và đọc kết quả
-
-1. Bấm **Benchmark mới**. Trong **Cấu hình**, bấm thẻ bộ ảnh vừa tải có dòng **1 ảnh · Có GT**. Nếu có nhiều bộ, đối chiếu ID ở bước 2.
-2. Để trống **Lớp cần đánh giá**. Đánh dấu model-a trước, rồi model-b. Kiểm tra cả hai ô **Runner** đều là **Nhập dự đoán · YOLO / COCO / M25**.
-3. Trong **Đối chiếu lớp**, kiểm tra lớp `rectangle` khớp với `rectangle` ID 0 ở cả hai model. Giữ ngưỡng mặc định và **Chạy riêng**. Ô **Thiết bị** bị khóa là bình thường với ZIP.
-4. Bấm **Chạy benchmark**. Mỗi model tạo một job, tức một lần xử lý bộ ảnh. Đợi cả hai **Hoàn tất**, kể cả giai đoạn **Tổng hợp**.
-5. Mở **Báo cáo → Lịch sử job**. Đánh dấu hai dòng vừa chạy ở bảng dưới, chọn **Model làm mốc** là model-a. Đối chiếu với bảng sau.
-
-| Kết quả mẫu | Khung đúng | Báo dư | Precision | Recall | mAP | Số lần sửa ước tính |
-|---|---:|---:|---:|---:|---:|---:|
-| model-a | 1 | 0 | 100% | 100% | 1,00 | 0 |
-| model-b | 1 | 1 | 50% | 100% | 1,00 | 1 |
-
-Cả hai đều tìm thấy hình chữ nhật. B còn báo dư một khung có điểm thấp hơn khung đúng. Trong ví dụ này mAP bằng nhau, nhưng nếu chọn B bạn phải bỏ thêm một khung.
-
-### Bước 5. Tự sửa một lỗi
-
-Vào **Duyệt nhãn**, chọn lượt model-b vừa chạy và ảnh sample.png. Bấm **Chỉnh nhãn**. Tắt **GT** nếu các đường viền chồng nhau. Chọn khung nhỏ ở góc trái trên và bấm **Reject**. Giữ khung lớn bao quanh hình xanh. Bấm **Tải YOLO .txt**, mở bằng Notepad.
-
-File đúng chỉ còn một dòng tương đương `0 0.5 0.5 0.8 0.6`. Số 0 là lớp rectangle, hai số 0.5 đặt tâm ở giữa ảnh, hai số cuối là chiều rộng và chiều cao theo tỷ lệ ảnh. Báo cáo gốc vẫn ghi một lỗi của B vì đó là kết quả trước khi sửa.
+1. Vào **Thư viện → Ảnh và nhãn**, tắt **Kèm GT** và tải lên một ảnh bạn được phép sử dụng.
+2. Mở **Benchmark**, chọn bộ ảnh và một model đã có trong Thư viện. Giữ ngưỡng mặc định và bấm **Chạy benchmark**.
+3. Khi job hoàn tất, mở **Duyệt nhãn**, kiểm tra khung và tải nhãn về. Để đo Precision và Recall, hãy tải thêm GT tương ứng.
 
 ## Thư viện
 
@@ -83,7 +48,7 @@ File đúng chỉ còn một dòng tương đương `0 0.5 0.5 0.8 0.6`. Số 0 
 | Tình huống | Thao tác trong **Ảnh và nhãn** |
 |---|---|
 | Chưa có nhãn, muốn tạo nhãn nháp | Tắt **Kèm GT**, chọn **Loại → Ảnh**. Chọn tệp, thư mục hoặc ZIP, bấm **Tải lên**. Bạn vẫn có thể duyệt và xuất nhãn. |
-| Có cả ảnh và GT | Bật **Kèm GT**, chọn hai ZIP riêng như bài mẫu. Chọn đúng định dạng nhãn trước khi tải. |
+| Có cả ảnh và GT | Bật **Kèm GT**, chọn hai ZIP riêng cho ảnh và GT. Chọn đúng định dạng nhãn trước khi tải. |
 | Đã tải ảnh và muốn thêm GT | Tắt **Kèm GT**, chọn **Nhãn chuẩn**, chọn bộ ảnh ở **Images đã upload**, chọn định dạng và file GT rồi bấm **Tải lên**. |
 | Ảnh đã nằm trên máy chủ | Chỉ dùng **Nhập từ đường dẫn** khi quản trị viên đã cho phép thư mục đó. Đường dẫn trên máy cá nhân của bạn thường không tồn tại trên máy chủ. Nếu bị từ chối, dùng **Chọn tệp**. |
 
@@ -103,7 +68,7 @@ Runner là cách M25 đọc file hoặc gọi dịch vụ. Giao diện chọn ru
 | TorchScript .pt, đầu ra N × 6 sau lọc trùng | Mô hình | Custom · TorchScript Nx6 |
 | ZIP dự đoán YOLO, COCO hoặc M25 | Mô hình | Nhập dự đoán · YOLO / COCO / M25 |
 | Dịch vụ HTTP đã đăng ký | Chọn tên dịch vụ ở Benchmark | API model bên ngoài |
-| Mẫu Docker **Sẵn sàng** | Chọn tên mẫu ở Benchmark | API model bên ngoài, cần khóa người gửi |
+| Mẫu Docker **Sẵn sàng** | Chọn tên mẫu ở Benchmark | API model bên ngoài, chỉ cần khóa người gửi ở chế độ thường |
 
 Trong **Thư viện → Mô hình** hoặc **Benchmark → + Tải mô hình lên**, chọn từng file tin cậy, nhập tên hiển thị nếu cần và bấm **Tải lên**. Giới hạn mặc định là 1 GiB cho checkpoint và 32 MiB cho ZIP dự đoán. ZIP phải có đủ mục tương ứng với ảnh, kể cả ảnh không có dự đoán. Nếu trùng tên, đổi tên file trên máy hoặc dùng lại đúng bản cũ. Đổi tên hiển thị không đổi tên file.
 
@@ -111,13 +76,29 @@ Khi mới thử một checkpoint, chọn vài ảnh và một model trước. N�
 
 ## Custom API
 
+Sau khi gửi, xem **Tiến trình đăng ký**. Bước **Kiểm tra API** gồm xác minh URL, kiểm tra kết nối và đọc lớp. Chỉ khi máy chủ xác nhận lưu thành công mới hiện **Đã lưu**. Với API đã có, **Kiểm tra kết nối** kết thúc ở **Đã kết nối**. Nếu gặp lỗi, đọc gợi ý ngay dưới tiến trình. Kiểm tra dự đoán bằng một ảnh thử ở Benchmark.
+
+[Thực hành Custom API và Docker Images với dữ liệu tạm](THUC_HANH_LOCAL.md).
+
+**Trên stack chính có YOLO nội bộ**, tìm yolo-person.api trong Thư viện. Nếu chưa đăng ký và quản trị viên đã bật [cấu hình tích hợp](WORKFLOW.md), nhập `http://127.0.0.1:19100` ở ô URL. Worker gọi địa chỉ này bên trong Docker. Để thử ảnh thật, tải bus.jpg của Ultralytics, tắt **Kèm GT**, chạy Benchmark rồi mở **Duyệt nhãn dự đoán**.
+
+Để so sánh ba nguồn, chọn yolo26n.pt, yolo-person.api và mẫu Docker đã duyệt trên cùng bộ ảnh và GT có lớp person. Trong demo, chọn mẫu có nhãn **Docker Images · Demo local** và chạy trực tiếp. Chế độ thường cần khóa người gửi. API nội bộ chỉ trả person. Mẫu Docker luôn dùng quy tắc hình chữ nhật nên chỉ dùng để kiểm tra luồng dữ liệu.
+
 ### Tôi có thể dán URL vào M25 ở đâu?
 
-Mở **Thư viện → Custom API** hoặc **Thư viện → Mô hình → + Thêm Custom API**. Dán URL gốc đã được duyệt vào ô URL. Không nhập token, mật khẩu hoặc đuôi /predict. Bấm **Kiểm tra và thêm**. Nếu /health và /classes hợp lệ, M25 lưu API vào thư viện dùng chung và hiển thị tên cùng danh sách lớp. Bạn không cần tạo file .api trên máy cá nhân khi dùng website của người khác.
+Chế độ thường nhận URL do quản trị viên duyệt. **Demo local** nhận thêm URL HTTPS công khai trên IPv4 cổng 443. Thay đổi áp dụng chung cho mọi người dùng M25.
+
+Mở **Thư viện → Custom API** hoặc chọn **+ Thêm Custom API** trong **Mô hình**. Với mục đã có, liên kết **Quản lý** mở đúng tab.
+
+- **Thêm**. Nhập **Tên hiển thị** nếu cần. Dán **URL gốc của Model API**, bỏ token, mật khẩu, query và đuôi `/predict`. Bấm **Kiểm tra và thêm**. Khi thấy danh sách lớp, chọn **Mở Benchmark** để thử một ảnh.
+- **Sửa API**. Đổi tên hoặc URL rồi bấm **Kiểm tra và lưu**. M25 kiểm tra lại trước khi thay kết nối. Nếu lỗi, cấu hình cũ vẫn còn. **Hủy sửa** bỏ phần đang nhập. Sau khi đổi URL, kiểm tra lại lớp và địa chỉ trên hộp xác nhận chạy.
+- **Xóa API**. Xác nhận để gỡ kết nối khỏi thư viện chung. Dịch vụ gốc vẫn hoạt động. Thao tác này không xóa báo cáo của job đã chạy.
+
+Chỉ sửa hoặc xóa API đăng ký trên web còn được phép và không có job đang chờ hoặc đang chạy. Nếu chỉ thấy **Kiểm tra kết nối**, liên hệ người vận hành để đổi cấu hình. Không cần khóa Docker cho Custom API.
 
 - **Đã thấy tên API trong Benchmark** — đi thẳng đến bước 3.
 - **Bạn có một URL dự đoán riêng** — thử bước 2 rồi gửi yêu cầu đăng ký ở bước 3.
-- **Bạn chưa có API và chỉ muốn hiểu một ảnh được gửi đi thế nào** — làm bước 1. Chỉ cần Bruno, trình duyệt và sample.png trong bộ mẫu.
+- **Bạn chưa có API và chỉ muốn hiểu một ảnh được gửi đi thế nào** — làm bước 1. Chỉ cần Bruno, trình duyệt và một ảnh PNG tự tạo, không có thông tin riêng tư, đặt tên sample.png.
 
 ### 1. Dùng Bruno gửi ảnh đến Webhook.site
 
@@ -130,7 +111,7 @@ Hãy hình dung Bruno là bên gửi thư và Webhook.site là hộp thư để 
 
 | Tên trường | Kiểu | Giá trị |
 |---|---|---|
-| `image` | File | Chọn **sample.png** đã giải nén, không gửi images.zip |
+| `image` | File | Chọn **sample.png** đã tạo, không gửi images.zip |
 | `conf` | Text | `0.25` |
 | `iou` | Text | `0.7` |
 
@@ -179,51 +160,14 @@ Nếu bạn chưa có dịch vụ thật và muốn tự chạy cả ba request,
 
 ## Docker Images
 
-### Tôi dùng website công khai, lấy quyền ở đâu?
-
-**Bạn không phải clone dự án hoặc sửa .env.** Mở **Thư viện → Docker Images** và đối chiếu tình huống của bạn.
-
-| Điều bạn thấy hoặc muốn làm | Việc tiếp theo |
-|---|---|
-| Trang yêu cầu khóa | Xin quyền người gửi từ đơn vị vận hành. Giao diện hiện chưa có nút tự cấp quyền. |
-| Nhãn **Chưa bật** hoặc **Không kết nối được** | Nhờ người vận hành kiểm tra máy chủ. Cài Docker trên máy cá nhân không thay đổi website đang mở. |
-| Đã được cấp khóa người gửi và mẫu đã sẵn sàng | Chuyển đến bước 3. Không cần gửi lại mẫu. |
-| Bạn có file .tar của model riêng | Xem mục gửi TAR. Website hiện chỉ kiểm tra cấu trúc file này. |
-| Muốn chạy chính model trong image riêng | Nếu đã có dịch vụ dự đoán tương thích, dùng [Custom API](#custom-api). Nếu có thể xuất dự đoán sẵn, dùng ZIP như bài đầu. |
-
-Mẫu lời nhắn khi bạn chưa có quyền.
-
-> Tôi muốn thử Docker Images trên trang M25 của đơn vị. Máy chủ đã bật Image Manager chưa? Nếu có, xin cho biết mẫu nào được phép dùng và cách nhận quyền người gửi qua kênh riêng. Nếu chưa hỗ trợ, tôi sẽ dùng ZIP dự đoán.
-
-**Nếu bạn tự vận hành trên Windows**, xem [lệnh mở hệ thống và lấy khóa gửi, duyệt](WORKFLOW.md). Khóa người duyệt không thay thế khóa người gửi khi chạy job.
-
-**Vì sao có tên M25_IMAGE_SIMULATION?** Đây là công tắc của máy chủ cho cả luồng Image Manager. Giá trị 1 cho phép backend, worker và manager phối hợp. Nó không cấp quyền cho người dùng và cũng chưa cho biết mẫu chạy trong Docker thật hay bằng Python. Trên web, hãy xem nhãn **Docker · mạng tắt** hoặc **Mẫu mô phỏng** trong lịch sử. Quyền truy cập được kiểm tra riêng bằng khóa.
-
-### 1. Người gửi yêu cầu kiểm thử mẫu
-
-1. Vào **Thư viện → Docker Images**. Dán khóa người gửi được cấp vào ô **Khóa người gửi hoặc người duyệt**, bấm **Mở danh sách**. Kiểm tra đúng vai trò **Người gửi**.
-2. Ở **Nguồn**, chọn **Mẫu M25 · person**. Nhập tên dễ nhận biết như `person-demo` và phiên bản `v1`. Đây là tên của lượt đăng ký mẫu có sẵn trên máy chủ. Nhập tên một image trên Docker Hub không làm máy chủ tải image đó.
-3. Bấm **Kiểm thử mẫu**. Xem **Lịch sử kiểm tra → Làm mới**. Khi thấy **Chờ duyệt**, gửi tên và phiên bản cho người duyệt. Không gửi khóa của bạn.
-4. Nếu thấy **Lỗi**, mở **Báo cáo kiểm tra** và ghi lại lý do. Nếu tên và phiên bản đã tồn tại, xem lại mục cũ trước khi tạo phiên bản khác.
-
-### 2. Người duyệt kiểm tra
-
-Nếu chỉ có quyền gửi, bỏ qua bước này và chờ trạng thái **Sẵn sàng**. Người duyệt mở danh sách bằng khóa duyệt riêng, kiểm tra đúng tên, phiên bản, lớp `person`, báo cáo và Image ID hoặc mã mẫu đã được đơn vị xác nhận. Chỉ bấm **Duyệt mẫu** khi thông tin khớp. Nếu không khớp, không duyệt. **Thu hồi** mẫu đang dùng có thể dừng các job liên quan.
-
-### 3. Người gửi chạy mẫu
-
-1. Khi thấy **Sẵn sàng**, bấm **Mở Benchmark**. Mẫu đã được chọn sẵn. Kiểm tra tên, sau đó chọn bộ ảnh thử. Không phải tạo file .api.
-2. Kiểm tra runner **API model bên ngoài**. M25 dùng cùng cách nhận khung qua HTTP cho mẫu nội bộ. Với ảnh chưa có GT, để trống lớp. Nếu GT có nhiều lớp và có person, nhập `person` vào **Lớp cần đánh giá** rồi nhấn Enter. GT của bài hình chữ nhật chỉ có rectangle, vì vậy không dùng GT đó để chấm mẫu person.
-3. Dán **khóa người gửi** vào ô **Khóa người gửi · chạy mẫu nội bộ**. Bấm **Chạy benchmark**, kiểm tra đúng bộ ảnh và xác nhận. Đợi hoàn tất, mở **Duyệt nhãn dự đoán**.
-4. Để thử nhanh, tải riêng `sample.png` ở tab **Ảnh và nhãn**, tắt Kèm GT. Ở ngưỡng xuất 0.25, mẫu nội bộ dự kiến vẽ một khung person trên ảnh có điểm sáng. Đây là kết quả cố định để thử đường truyền, không phải khả năng nhận diện người thật.
-
-### 4. Gửi TAR để đọc báo cáo
-
-Tại **Docker Images**, dùng khóa người gửi → **Nguồn → Tệp TAR · chỉ kiểm tra**. Điền tên và phiên bản. Chọn TAR không nén chứa một image Linux AMD64 hoặc ARM64, tối đa 16 MiB. Bấm **Gửi vào khu cách ly** rồi mở **Lịch sử kiểm tra → Báo cáo kiểm tra**.
-
-- **Cách ly** kèm thông tin kiến trúc và số lớp lưu trữ là kết quả kiểm tra cấu trúc. File vẫn chưa được quét bảo mật hay cấp phép chạy.
-- **Từ chối** nghĩa là file không được tiếp nhận. Xem lý do trong báo cáo, kiểm tra định dạng, kích thước và nội dung.
-- Không có bước bấm **Duyệt mẫu** cho TAR. Đổi tên, đổi phiên bản hay bật công tắc trên máy chủ cũng không biến TAR thành model chạy được.
+1. Mở **Thư viện → Docker Images**. Chế độ thường dùng khóa người gửi. Chế độ demo mở thẳng thư viện và cho phép thêm, sửa, duyệt và xóa. Mô phỏng Python chỉ có mẫu nội bộ.
+2. Nếu đã [chuẩn bị Registry demo local](IMAGE_INTAKE.md#registry-demo-local), bấm **Điền mẫu hợp lệ** hoặc **Điền mẫu bị từ chối**. Bạn cũng có thể chọn **Docker Registry**, nhập tên, phiên bản và **Image reference** có tag hoặc digest. Bấm **Tải và kiểm tra**. Để thử mẫu đã cài sẵn, chọn **Mẫu M25 · person** rồi bấm **Kiểm thử mẫu**.
+3. Theo dõi **Tiếp nhận → Pull → Cấu hình → Image ID → Kiểm thử → Xét duyệt → Sẵn sàng**. Khi dừng, mở **Báo cáo kiểm tra**. [Xem ví dụ đúng và sai](IMAGE_INTAKE.md).
+4. Khi **Chờ duyệt**, người duyệt mở danh sách bằng khóa riêng hoặc dùng phiên demo. Đối chiếu lớp, Image ID và báo cáo trước khi bấm **Duyệt mẫu**.
+5. Chọn **Mở Benchmark**, chọn dataset và xác nhận chạy. Bản thường cần khóa người gửi. Sau job, kiểm tra **Runtime · Đã thu hồi**.
+6. Để cập nhật, chọn **Sửa image**, đổi tên, phiên bản hoặc **Image reference** rồi bấm **Lưu và kiểm tra lại**. **Hủy sửa** bỏ thay đổi. Lần lưu mới thay báo cáo và cần duyệt lại. Muốn giữ cả hai bản, thêm mục mới với tên hoặc phiên bản khác.
+7. Ở chế độ thường, người gửi sửa mục chưa sẵn sàng. Người duyệt phải **Thu hồi** bản Sẵn sàng trước khi người gửi sửa. Thu hồi có thể dừng job. Trong demo, xác nhận khi sửa bản Sẵn sàng.
+8. Người duyệt hoặc người dùng demo chọn **Xóa image** để gỡ đăng ký và báo cáo M25. Image trên Registry và cache Docker vẫn còn. Chờ kiểm thử, job và runtime kết thúc trước khi sửa hoặc xóa.
 
 ## Benchmark
 
@@ -236,10 +180,10 @@ Tại **Docker Images**, dùng khóa người gửi → **Nguồn → Tệp TAR 
 
 | Ô trên màn hình | Cách hiểu và thao tác |
 |---|---|
-| Ngưỡng xuất nhãn | Bắt đầu ở 0.25. Tăng nếu có nhiều khung yếu, sau đó kiểm tra có bỏ mất vật thể thật không. |
-| Ngưỡng đánh giá | Mặc định 0.001. Phải nhỏ hơn hoặc bằng ngưỡng xuất. Hạ ngưỡng không khôi phục khung mà nguồn đã bỏ. |
-| IoU lọc trùng | Mức chồng lấp dùng để lọc các khung trùng ở runner có hỗ trợ. Giữ 0.7 khi chưa rõ. |
-| IoU sửa nhãn | Mức chồng khớp với GT dùng khi đánh giá khung cần sửa. Bắt đầu ở 0.5. |
+| Confidence Threshold · `conf_threshold` | Mặc định 0.25. Giữ khung có confidence score từ mức này để xuất nhãn, tính Precision, Recall, F1 và Confusion Matrix khi có GT. |
+| Min Confidence (mAP) · `eval_conf` | Mặc định 0.001. Lọc dự đoán từ bước suy luận để tính mAP. Giữ `0 ≤ eval_conf ≤ conf_threshold ≤ 1`. Khung có điểm 0.20 được xét cho mAP nếu model trả về, nhưng không được xuất với cấu hình mặc định. |
+| NMS IoU Threshold · `iou_threshold` | Mặc định 0.70. So sánh các khung dự đoán với nhau để lọc trùng khi runner hỗ trợ Non-Maximum Suppression. |
+| Matching IoU Threshold · `correction_iou` | Mặc định 0.50. Ghép dự đoán với GT để đếm lỗi và ước tính công sửa. mAP dùng dải IoU riêng từ 0.50 đến 0.95. |
 | Thiết bị | Nếu ô cho nhập, dùng `cpu` khi không có GPU phù hợp hoặc `cuda` trên máy chủ có hỗ trợ. Với toàn API hoặc ZIP, ô này bị khóa. |
 
 5. Chọn **Chạy riêng** để thử một lần. Khi thấy **Sẵn sàng chạy**, bấm **Chạy benchmark**. Với API, đọc hộp xác nhận trước khi gửi.
@@ -276,7 +220,7 @@ Ví dụ bạn muốn so hai phiên bản của cùng một model. Dùng bộ �
 | Trong số đối tượng thật, tìm được bao nhiêu? | Recall. Thấp thì xem các ảnh bị bỏ sót. |
 | Chất lượng phát hiện tổng thể ra sao? | mAP. Xem cùng phạm vi lớp và bộ dữ liệu. Một ma trận ở một ngưỡng không giải thích hết mAP. |
 | Có thể phải sửa bao nhiêu? | Xem nhầm lớp, lệch khung, báo dư và bỏ sót. Đây là ước tính thao tác, không phải thời gian thực tế. |
-| Vì sao không có FPS? | M25 không đo tốc độ suy luận gốc cho ZIP hoặc API. Thời gian HTTP còn gồm truyền dữ liệu. |
+| Vì sao không có FPS? | ZIP và API không cung cấp thời gian suy luận riêng. Job API và Docker mới có Request mean, Request P95 và Request FPS trong Latency · FPS và CSV. Chúng gồm cả mã hóa ảnh và truyền dữ liệu. |
 
 4. Mở **Vì sao kết quả khác nhau?**. Đọc ma trận theo hàng GT, cột dự đoán. Một khung lệch có thể xuất hiện ở hai ô nền. Dùng tổng thao tác hệ thống đã tính để tránh đếm đôi.
 5. Nếu máy chủ hỗ trợ, bấm **Phân tích với AI**. Đối chiếu giả thuyết với ảnh trong **Duyệt nhãn** trước khi kết luận. Nếu AI không khả dụng, bảng số liệu vẫn dùng được.

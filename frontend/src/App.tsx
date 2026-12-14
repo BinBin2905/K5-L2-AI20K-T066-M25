@@ -19,6 +19,7 @@ const LibraryPage = lazy(() => import("./pages/Library"));
 const BenchmarkPage = lazy(() => import("./pages/Benchmark"));
 const WorkspacePage = lazy(() => import("./pages/Workspace"));
 const ReportsPage = lazy(() => import("./pages/Reports"));
+const DocsPage = lazy(() => import("./pages/Docs"));
 const LogsPage = lazy(() => import("./pages/Logs"));
 
 const qc = new QueryClient({
@@ -39,6 +40,7 @@ function AnimatedRoutes() {
         <Route path="/benchmark" element={<BenchmarkPage />} />
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/docs" element={<DocsPage />} />
         <Route path="/logs" element={<LogsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

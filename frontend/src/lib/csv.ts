@@ -14,6 +14,15 @@ export function csv(rows: CsvRow[]) {
   return "\uFEFF" + rows.map(row => row.map(field).join(",")).join("\r\n");
 }
 
+export function classLabel(key: string) {
+  switch (key) {
+    case "precision": return "Precision";
+    case "recall": return "Recall";
+    case "num_gt": return "GT count";
+    default: return key.toUpperCase();
+  }
+}
+
 export const classKeys = ["AP", "AP50", "AP75", "num_gt", "tp", "fp", "fn", "precision", "recall", "f1"] as const;
 
 export function metricRows(jobs: MetricJob[]) {
@@ -27,12 +36,12 @@ export function metricRows(jobs: MetricJob[]) {
     }
     for (const [name, item] of Object.entries(summary.per_class ?? {})) {
       for (const key of classKeys) {
-        if (item?.[key] != null) rows.push([...id, "Per-Class Metrics", name, key, item[key], null]);
+        if (item?.[key] != null) rows.push([...id, "Per-Class Metrics", name, classLabel(key), item[key], null]);
       }
     }
     for (const point of summary.threshold_sweep ?? []) {
       for (const [key, value] of Object.entries(point)) {
-        if (key !== "conf" && value != null) rows.push([...id, "Ngưỡng confidence", point.conf, key, value, null]);
+        if (key !== "conf" && value != null) rows.push([...id, "Confidence threshold (conf)", point.conf, key === "correction_rate" ? "Correction rate" : classLabel(key), value, null]);
       }
     }
     const cm = summary.confusion_matrix;

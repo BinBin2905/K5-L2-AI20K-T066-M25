@@ -90,7 +90,7 @@ class PreLabelPipeline:
         if self.cfg.gt_path is None:
             self._resolve_target_classes()
         self._load_or_convert_gt()
-        self._scan_gt_classes()             # ← NEW
+        self._scan_gt_classes()
 
     def _check_dependencies(self) -> None:
         required = {"torch": "torch", "torchvision": "torchvision",
@@ -455,10 +455,10 @@ class PreLabelPipeline:
         ignored = int((in_target & ~in_valid).sum())   # target nhưng không có GT
 
         # Lưu prelabel + preview (dùng preds_prelabel)
-        self._save_prelabel(img_path, preds_prelabel)
+        self._save_prelabel(img_path, preds_prelabel, img.shape[:2])
         self._save_preview(img, preds_prelabel, img_path)
 
-        target, missing = self._load_ground_truth(img_path)
+        target, missing = self._load_ground_truth(img_path, img.shape[:2])
         return {
             "preds_all": preds_met_all,
             "preds_conf": preds_met_conf,
@@ -472,7 +472,7 @@ class PreLabelPipeline:
             "request_ms": round(predict_ms, 2) if self.cfg.framework == "external" else None,
         }
 
-    def _load_ground_truth(self, img_path: Path) -> tuple[dict, bool]:
+    def _load_ground_truth(self, img_path: Path, shape: tuple[int, int]) -> tuple[dict, bool]:
         empty = {"boxes": torch.empty((0, 4)),
                  "labels": torch.empty(0, dtype=torch.long)}
         if self.gt_loader is None:
@@ -480,7 +480,7 @@ class PreLabelPipeline:
         gt_path = self.gt_loader.resolve(img_path, self.image_root)
         if gt_path is None:
             return empty, True
-        raw = self.gt_loader.load(gt_path, img_path)
+        raw = self.gt_loader.load(gt_path, shape)
         if not self._gt_class_remap:
             return raw, False
 
@@ -501,15 +501,13 @@ class PreLabelPipeline:
                 "labels": torch.tensor(new_labels, dtype=torch.long)}, False
 
     # ---------------- save ----------------
-    def _save_prelabel(self, img_path: Path, preds: dict) -> None:
+    def _save_prelabel(self, img_path: Path, preds: dict, shape: tuple[int, int]) -> None:
         rel = img_path.relative_to(self.image_root)
         out = self.prelabel_dir / rel.with_suffix(".txt")
         out.parent.mkdir(parents=True, exist_ok=True)
-        img = safe_imread(img_path)
-        H, W = img.shape[:2]
+        H, W = shape
         lines = []
-        for box, score, label in zip(
-                preds["boxes"], preds["scores"], preds["labels"]):
+        for box, label in zip(preds["boxes"], preds["labels"]):
             x1, y1, x2, y2 = box.tolist()
             cx = ((x1 + x2) / 2) / W; cy = ((y1 + y2) / 2) / H
             bw = (x2 - x1) / W; bh = (y2 - y1) / H
@@ -617,6 +615,8 @@ class PreLabelPipeline:
         sweep, best_conf = threshold_sweep_block(
             preds_conf, targets, matches, num_gt) if targets else ([], None)
         lat = latency_stats(latency_samples, WARMUP_IMAGES, self.cfg.eval_conf)
+        requests = [{"predict_ms": row["request_ms"]} for row in per_image
+                    if row.get("request_ms") is not None]
         env = environment_block()
 
         gt_stats = {k: self._convert_stats.get(k, 0)
@@ -647,6 +647,7 @@ class PreLabelPipeline:
                                 0.75, 0.8, 0.85, 0.9, 0.95],
             "AP_per_class": ap_filtered,
             "latency_ms": lat["mean_ms"],
+            **({"request_latency": latency_stats(requests, 0, self.cfg.eval_conf)} if requests else {}),
             "correction_rate": corr["rate"],
             "total_time_sec": round(total_time, 2),
             "gt_geometry": list(self.cfg.gt_geometry),

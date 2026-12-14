@@ -1,4 +1,11 @@
 services:
+  registry:
+    image: registry:3
+    profiles: ["registry-demo"]
+    ports:
+      - "127.0.0.1:15000:5000"
+    volumes:
+      - registry_demo:/var/lib/registry
   sandbox:
     build:
       context: .
@@ -26,6 +33,7 @@ services:
     environment:
       WORKSPACE: /workspace
       SANDBOX_URL: http://sandbox:9000
+      M25_DEMO_MODE: "${M25_DEMO_MODE:-0}"
       M25_APPROVED_APIS: ${M25_APPROVED_APIS:-}
       M25_QWEN_COMPOSE: "1"
       M25_LOOPBACK_BRIDGE: "1"
@@ -76,3 +84,6 @@ services:
         exec /app/llama-server -m /models/qwen.gguf -a qwen3-1.7b --host 0.0.0.0 --port 8080 -t 2 -c 2048 -np 1 --reasoning-budget 0 --no-webui
     cpus: 2
     mem_limit: 4g
+
+volumes:
+  registry_demo:

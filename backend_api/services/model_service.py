@@ -1,26 +1,24 @@
-# ModelService: list, upload checkpoint hoặc ZIP, delete, resolve đường dẫn hoặc tên ultralytics.
+"""Workspace models, approved HTTP connections and job snapshots."""
 from __future__ import annotations
 
+import hashlib
 import logging
-import re
-import tempfile
-from functools import lru_cache
 import os
+import re
+import secrets
+import tempfile
 import threading
+from functools import lru_cache
 from pathlib import Path
 from time import perf_counter
 from typing import Callable, Optional
-import hashlib
+from urllib.parse import urlsplit
+
 from fastapi import UploadFile
 
+from backend_api.core import ApiError, MODEL_NAME_RE, Settings, now_iso, read_json, stream_to_disk, write_json
+from backend_api.services.image_manager_client import demo_mode
 from backend_api.services.sandbox_client import sandbox
-from backend_api.core import (
-    MODEL_NAME_RE,
-    ApiError,
-    Settings,
-    stream_to_disk,now_iso, read_json, write_json
-)
-
 
 log = logging.getLogger(__name__)
 
@@ -45,17 +43,33 @@ def model_type(name: str) -> str:
     return "rtdetr" if "rtdetr" in name.lower() else "yolo"
 
 
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def api_target(url: str) -> tuple[str, str]:
+    endpoint = url.strip().rstrip("/")
+    try:
+        parsed = urlsplit(endpoint)
+        if (not parsed.hostname or parsed.username is not None or parsed.port == 0
+                or any(c in endpoint for c in "\\?#") or any(c.isspace() or not c.isprintable() for c in endpoint)
+                or not (parsed.scheme == "https" or (parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "::1")))):
+            raise ValueError
+    except ValueError:
+        raise ApiError(422, "invalid_endpoint", "Dùng HTTPS hoặc HTTP loopback, bỏ thông tin đăng nhập, query và fragment.") from None
+    for entry in os.getenv("M25_APPROVED_APIS", "").split():
+        alias, _, approved = entry.partition("=")
+        if (approved == endpoint and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}", alias)
+                and not alias.lower().startswith("managed-")):
+            return alias, endpoint
+    if not demo_mode():
+        raise ApiError(403, "api_not_approved", "URL chưa được phép. Gửi URL gốc cho quản trị viên để duyệt.")
+    if parsed.scheme != "https" or parsed.port not in (None, 443):
+        raise ApiError(422, "invalid_endpoint", "Demo chỉ nhận HTTPS công khai cổng 443 hoặc URL đã duyệt.")
+    label = re.sub("[^a-z0-9-]", "-", parsed.hostname)[:38]
+    return f"api-{label}-{hashlib.sha256(endpoint.encode()).hexdigest()[:12]}", "public+" + endpoint
 
 
 @lru_cache(maxsize=32)
 def checkpoint_hash(path, version):
-    return _sha256_file(path)
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def file_version(path):
@@ -88,54 +102,109 @@ class ModelService:
         data = read_json(self._sidecar_path(name))
         return data if isinstance(data, dict) else None
 
+    def _api_url(self, path: Path, side: dict) -> str | None:
+        if (path.suffix != ".api" or path.name.lower().startswith(("managed-", ".probe-"))
+                or path.is_symlink() or not path.is_file() or path.stat().st_size > 8192):
+            return None
+        try:
+            raw = path.read_bytes()
+            url = raw.decode().removeprefix("public+")
+            alias, endpoint = api_target(url)
+        except (UnicodeError, ApiError):
+            return None
+        # ponytail: old registrations have no provenance. Only the local demo can adopt an exact alias.
+        legacy = not side and demo_mode() and path.stem == alias
+        if raw == endpoint.encode() and (legacy or side.get("sha256") == hashlib.sha256(raw).hexdigest()):
+            return url
+        return None
+
+    @staticmethod
+    def _metadata(path: Path, side: dict) -> dict:
+        version = file_version(path)
+        return {
+            "name": path.name,
+            "display_name": side.get("display_name") or path.stem,
+            "type": side.get("type") or model_type(path.name),
+            "sha256": checkpoint_hash(path, version) if version else None,
+            "size": version[1] if version else None,
+        }
+
     def list_models(self) -> dict:
         rows = []
         for path in sorted(self.models_dir.glob("*")):
-            if path.name.startswith(".probe-") or not path.is_file() or not MODEL_NAME_RE.fullmatch(path.name):
+            if path.name.startswith(".probe-") or not MODEL_NAME_RE.fullmatch(path.name):
                 continue
-            side = self._read_sidecar(path.name) or {}
-            rows.append({
-                "name": path.name,
-                "size_mb": round(path.stat().st_size / (1024 * 1024), 2),
-                "type": side.get("type") or model_type(path.name),
-                "sha256": checkpoint_hash(path, file_version(path)),
-                "size": path.stat().st_size,
-                "uploaded_at": side.get("uploaded_at"),
-                "display_name": side.get("display_name") or path.stem,
-                "classes": side.get("classes"),
-            })
+            # Keep the URL shown for consent and its hash in the same revision.
+            with self._lock:
+                if not path.is_file():
+                    continue
+                side = self._read_sidecar(path.name) or {}
+                meta = self._metadata(path, side)
+                rows.append({**meta, "size_mb": round(meta["size"] / 1024**2, 2),
+                             "uploaded_at": side.get("uploaded_at"), "classes": side.get("classes"),
+                             "api_url": self._api_url(path, side)})
         return {"models": rows}
 
-    def connect_api(self, url: str) -> dict:
-        # Only operator-defined names and exact endpoints can reach the worker.
-        for entry in os.getenv("M25_APPROVED_APIS", "").split():
-            name, _, endpoint = entry.partition("=")
-            if (re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}", name)
-                    and not name.lower().startswith("managed-") and endpoint
-                    and endpoint == url.strip().rstrip("/")):
-                break
-        else:
-            raise ApiError(403, "api_not_approved", "URL chưa được phép. Gửi URL gốc cho quản trị viên để duyệt.")
-        target = self.models_dir / f"{name}.api"
-        if target.exists():
-            raise ApiError(409, "model_exists", f"{name} đã có trong thư viện. Hãy kiểm tra kết nối bên dưới.")
-        probe = tempfile.NamedTemporaryFile(dir=self.models_dir, prefix=".probe-", suffix=".api", delete=False)
-        try:
-            with probe:
-                probe.write(endpoint.encode())
+    def _require_idle(self, name: str) -> None:
+        busy = self.jobs_using(name)
+        if busy:
+            raise ApiError(409, "model_in_use", "Model đang được job sử dụng", job_ids=busy)
+
+    def _require_api(self, name: str) -> Path:
+        path = self.models_dir / name
+        if (not MODEL_NAME_RE.fullmatch(name) or path.resolve().name != name
+                or not self._api_url(path, self._read_sidecar(name) or {})):
+            raise ApiError(403, "managed_endpoint", "Chỉ sửa hoặc xóa API đăng ký trên web còn được phép.")
+        return path
+
+    def connect_api(self, url: str, display_name="", *, name=None, expected_sha256=None) -> dict:
+        alias, endpoint = api_target(url)
+        raw = endpoint.encode()
+        with self._lock:
+            target = self._require_api(name) if name else self.models_dir / f"{alias}.api"
+            if name:
+                self._require_idle(name)
+            elif target.exists():
+                if self._api_url(target, self._read_sidecar(target.name) or {}) in (None, endpoint.removeprefix("public+")):
+                    raise ApiError(409, "model_exists", "Tên hoặc URL này đã được đăng ký.")
+                # The original alias may still belong to an edited connection.
+                target = self.models_dir / f"{alias}-{secrets.token_hex(4)}.api"
+        with tempfile.NamedTemporaryFile(dir=self.models_dir, prefix=".probe-", suffix=".api", delete_on_close=False) as probe:
+            probe.write(raw)
+            probe.close()
             classes = sandbox.names("external", probe.name)
-            with self._lock:
-                if target.exists():
-                    raise ApiError(409, "model_exists", "API đã có trong thư viện.")
-                Path(probe.name).replace(target)
-        finally:
-            Path(probe.name).unlink(missing_ok=True)
+            with self._lock, self._job_lock:
+                if name:
+                    self._require_api(name)
+                    self._require_idle(name)
+                    if checkpoint_hash(target, file_version(target)) != expected_sha256:
+                        raise ApiError(409, "model_changed", "API đã đổi. Tải lại danh sách trước khi sửa.")
+                elif target.exists():
+                    raise ApiError(409, "model_exists", "Tên API đã có trong thư viện.")
+                url_bytes = raw.removeprefix(b"public+")
+                for other in self.models_dir.glob("*.api"):
+                    if (other != target and not other.name.startswith(".probe-") and other.is_file()
+                            and not other.is_symlink() and other.stat().st_size <= 8192
+                            and other.read_bytes().strip().rstrip(b"/").removeprefix(b"public+") == url_bytes):
+                        raise ApiError(409, "model_exists", "URL này đã được đăng ký.")
+                sidecar = self._sidecar_path(target.name)
+                previous = self._read_sidecar(target.name)
+                write_json(sidecar, {"display_name": display_name or alias, "uploaded_at": now_iso(),
+                                     "sha256": hashlib.sha256(raw).hexdigest()})
+                try:
+                    Path(probe.name).replace(target)
+                except OSError:
+                    if previous is None:
+                        sidecar.unlink(missing_ok=True)
+                    else:
+                        write_json(sidecar, previous)
+                    raise
         return {"name": target.name, "classes": classes}
 
     def save(self, upload: UploadFile, display_name: Optional[str] = None) -> dict:
         raw = upload.filename or ""
         name = Path(raw).name
-        if raw != name or not MODEL_NAME_RE.fullmatch(name) or name.endswith(".api"):
+        if raw != name or name.lower().startswith(".probe-") or not MODEL_NAME_RE.fullmatch(name) or name.endswith(".api"):
             raise ApiError(422, "invalid_params", "Tên file model không hợp lệ",
                            missing=[], invalid=[{"field": "file",
                            "reason": "tên phải khớp ^[\\w.\\-]+\\.(pt|onnx|zip)$"}])
@@ -150,7 +219,7 @@ class ModelService:
                 limit = self.settings.max_model_bytes
                 if name.endswith(".zip"):
                     limit = min(limit, 32 * 1024**2)
-                stream_to_disk(upload, tmp, limit)
+                stream_to_disk(upload.file, tmp, limit)
                 if name.endswith(".zip"):
                     sandbox.request(f"/predictions/{name}/validate", {}, timeout=60)
                 os.replace(tmp, dest)
@@ -180,20 +249,16 @@ class ModelService:
         }
 
     def delete(self, name: str) -> dict:
-        if name.endswith(".api"):
-            raise ApiError(403, "managed_endpoint", "API do quản trị viên quản lý")
-        if not MODEL_NAME_RE.fullmatch(name):
+        if not MODEL_NAME_RE.fullmatch(name) or name.startswith(".probe-"):
             raise ApiError(404, "not_found", f"Model {name} không tồn tại")
         dest = (self.models_dir / name).resolve()
         root = self.models_dir.resolve()
-        if not dest.is_relative_to(root):
+        if dest.parent != root or dest.name != name or (self.models_dir / name).is_symlink():
             raise ApiError(404, "not_found", f"Model {name} không tồn tại")
         with self._lock, self._job_lock:
-            busy = self.jobs_using(name)
-            if busy:
-                raise ApiError(
-                    409, "model_in_use", "Model đang được job sử dụng", job_ids=busy
-                )
+            if name.endswith(".api"):
+                self._require_api(name)
+            self._require_idle(name)
             if not dest.is_file():
                 raise ApiError(404, "not_found", f"Model {name} không tồn tại")
             dest.unlink()
@@ -206,20 +271,10 @@ class ModelService:
     def get_meta(self, name: str) -> dict:
         """Trả metadata công khai cho 1 model (dùng trong snapshot job)."""
         local = Path(self.resolve(name))
-        if local.is_file():
-            side = self._read_sidecar(name) or {}
-            return {
-                "name": name,
-                "display_name": side.get("display_name") or Path(name).stem,
-                "type": side.get("type") or model_type(name),
-                "sha256": checkpoint_hash(local, file_version(local)),
-                "size": local.stat().st_size,
-            }
-        return {"name": name, "display_name": Path(name).stem,
-                "type": model_type(name), "sha256": None, "size": None}
-    
+        return self._metadata(local, self._read_sidecar(name) or {})
+
     def resolve(self, name: str) -> str:
-        if not MODEL_NAME_RE.fullmatch(name):
+        if not MODEL_NAME_RE.fullmatch(name) or name.startswith(".probe-"):
             raise ApiError(
                 422,
                 "invalid_params",
@@ -228,11 +283,11 @@ class ModelService:
                 invalid=[{"field": "models", "reason": "chọn file .pt, .onnx, .zip hoặc API đã cấu hình"}],
             )
         local = self.models_dir / name
-        if local.is_file():
+        if local.is_file() and local.resolve().name == name:
             return str(local.resolve())
         if name.endswith(".pt") and (ALLOW_ANY_MODEL or name in KNOWN_ULTRALYTICS):
             return name
-        available = sorted(path.name for path in self.models_dir.glob("*") if MODEL_NAME_RE.fullmatch(path.name))
+        available = sorted(path.name for path in self.models_dir.glob("*") if not path.name.startswith(".probe-") and MODEL_NAME_RE.fullmatch(path.name))
         raise ApiError(
             400,
             "model_not_found",

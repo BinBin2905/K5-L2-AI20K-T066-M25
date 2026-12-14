@@ -13,8 +13,9 @@
 | / | Xem kết quả gần đây, chuyển ảnh, mở Duyệt nhãn | Chọn trong các job xong thuộc 8 job gần nhất. Lịch sử đầy đủ ở Báo cáo. |
 | /library | Nhập ảnh hoặc GT riêng, bộ ZIP ảnh + GT, xem liên kết | Chọn xong cần bấm Tải lên. Khi bật Kèm GT, dùng đúng hai ZIP. |
 | /library?tab=models | Nhập .pt, .onnx hoặc ZIP dự đoán | Tên file không xác định được kiến trúc .pt. |
-| /library?tab=api | Thêm URL đã duyệt, kiểm tra lớp và mở Benchmark | Mẫu Docker nằm ở tab riêng. |
-| /library?tab=docker | Xem kiểm tra, duyệt và thu hồi mẫu | [Cần cấu hình riêng](DYNAMIC_CONTAINER.md). TAR luôn cách ly. |
+| /library?tab=api | Thêm, sửa tên và URL, kiểm tra lớp, xóa và mở Benchmark | Mẫu Docker nằm ở tab riêng. |
+| /library?tab=docker | Tải từ Registry, sửa và kiểm thử lại, xem báo cáo, duyệt, thu hồi và xóa | [Điều kiện](IMAGE_INTAKE.md) |
+| /docs | Ba tab Workflow, mỗi tab có hai sơ đồ bốn bước cùng các nhánh kết quả hoặc lỗi | ?tab=images, api, docker |
 | /benchmark | Chọn dữ liệu, lớp và 1–8 model, chạy và theo dõi | Có thể trở lại nhóm gần nhất. Dùng Benchmark mới để cấu hình lại. Kiểm tra bước tổng hợp và trạng thái cuối. |
 | /workspace?job=ID | Duyệt preview, kéo khung, thay kích thước, Accept hoặc Reject | Bản sửa theo từng ảnh chỉ tồn tại khi còn mở job. Xuất từng ảnh trước khi chuyển job, đổi trang hay reload. |
 | /reports | Theo dõi các vòng Series, chọn mốc và tải CSV | So cùng vị trí A với A, B với B. |
@@ -23,8 +24,13 @@
 
 ## Kiểm tra luồng chuyển trang
 
-- **Thư viện → Mô hình → + Thêm Custom API** mở cùng tab `?tab=api`. Khi thành công, CustomApi làm mới danh sách model. Bấm Kiểm tra kết nối chỉ đọc lớp. Lần gửi ảnh đầu tiên xảy ra khi người dùng xác nhận chạy.
-- **Docker Images** kiểm tra availability trước khi hiện ô khóa. Đổi khóa phải xóa phiên và dữ liệu biểu mẫu cũ. Mẫu ready mới có liên kết sang Benchmark. Không lưu khóa trong query string, localStorage hoặc log.
+- Từ Benchmark, Custom API, Docker Images và Hướng dẫn, bấm liên kết Workflow để đến đúng tab. Kiểm tra mũi tên nằm ngang trên desktop và dọc trên điện thoại. Docker báo tình trạng manager khi tắt hoặc ở chế độ mô phỏng.
+
+- Nút Hướng dẫn chọn nội dung theo trang và tab. Kiểm tra riêng Ảnh và nhãn, Mô hình, Custom API, Docker Images, Series và Lịch sử job. Chú thích chỉ số mở bằng chuột hoặc bàn phím, Esc đóng.
+- ProcessSteps hiển thị tiến trình API và Docker. Health và classes nằm cùng một request. imageProcess dựa vào state và history cho từng bước Registry, hiển thị lần kiểm tra mới nhất sau khi sửa và giữ đúng bước khi lỗi. Demo lấy quyền từ backend. Không đưa khóa vào VITE_.
+
+- **Thư viện → Mô hình → + Thêm Custom API** mở cùng tab `?tab=api`. Khi thành công, CustomApi làm mới danh sách model. Kiểm tra kết nối gọi health và classes. Chỉ hiện Sửa API và Xóa API khi có api_url. Khi lưu, gửi expected_sha256 của bản đã mở. Hủy sửa giữ nguyên danh sách. Lần gửi ảnh đầu tiên xảy ra khi người dùng xác nhận chạy.
+- **Docker Images** kiểm tra availability trước khi hiện ô khóa. Đổi khóa phải xóa phiên và dữ liệu biểu mẫu cũ. Sửa image dùng cùng biểu mẫu, khóa loại nguồn và làm mới catalog sau khi lưu. Chỉ bản ready có liên kết sang Benchmark. Chế độ thường phân quyền gửi và duyệt theo [bảng quyền](WORKFLOW.md#quan-ly-nguon). Không lưu khóa trong query string, localStorage hoặc log.
 - **Mở Benchmark** đi đến `/benchmark?new=1&model=...`. Trang kiểm tra lại model còn trong catalog và chọn runner theo hậu tố. Nếu đã bị thu hồi, bỏ model không khả dụng rồi chọn lại. Ô Thiết bị bị khóa khi mọi lựa chọn là API hoặc ZIP.
 - **Xuất dữ liệu** dùng [CsvButton](../frontend/src/components/CsvButton.tsx) và [csv.ts](../frontend/src/lib/csv.ts) cho lịch sử, kết quả và ảnh đang duyệt. Series tải từ backend. Xem [phạm vi từng nút](HUONG_DAN_SU_DUNG.md#csv).
 - **Báo cáo** hiển thị số liệu dù Qwen tắt. Chọn model làm mốc làm mới phép so sánh. Khi chọn nhiều job, kiểm tra số liệu cùng điều kiện và không tạo job mới do đổi mốc.

@@ -1,4 +1,4 @@
-import { classKeys, metricRows } from "../lib/csv";
+import { classKeys, classLabel, metricRows } from "../lib/csv";
 import { CsvButton } from "./CsvButton";
 import { METRIC_GROUPS } from "../content/metricGroups";
 import { useState } from "react";
@@ -52,7 +52,7 @@ export function MetricTabs({ jobs }: { jobs: MetricJob[] }) {
           }), itemStyle: { color: color(job, i), opacity: job.seriesLabel && job.delta ? .5 : 1 },
         })),
       }} />}
-      {sweep.length > 0 && <Chart option={{ tooltip: { trigger: "axis" }, legend: {}, xAxis: { type: "value", name: "conf" }, yAxis: { type: "value" }, series: sweep }} />}
+      {sweep.length > 0 && <Chart option={{ tooltip: { trigger: "axis" }, legend: {}, xAxis: { type: "value", name: "Confidence threshold (conf)", nameLocation: "middle", nameGap: 28 }, yAxis: { type: "value" }, series: sweep }} />}
       {classNames.length > 0 && <Chart option={{
         tooltip: { trigger: "axis" }, legend: {}, xAxis: { type: "category", data: classNames },
         yAxis: { type: "value", name: "AP" }, series: jobs.map((job, i) => ({
@@ -81,7 +81,7 @@ export function MetricTabs({ jobs }: { jobs: MetricJob[] }) {
               })}
             </tbody></table>}
             {matrix && <ConfusionMatrixChart cm={matrix} title={title(job)} />}
-            {classes.length > 0 && <table className="w-full text-xs"><thead><tr><th>Lớp</th>{classKeys.filter((key) => classes.some(([, item]) => item?.[key] != null)).map((key) => <th key={key} className="px-2">{key}</th>)}</tr></thead>
+            {classes.length > 0 && <table className="w-full text-xs"><thead><tr><th>Lớp</th>{classKeys.filter((key) => classes.some(([, item]) => item?.[key] != null)).map((key) => <th key={key} className="px-2">{classLabel(key)}</th>)}</tr></thead>
               <tbody>{classes.map(([name, item]) => <tr key={name}><th scope="row">{name}</th>{classKeys.filter((key) => classes.some(([, entry]) => entry?.[key] != null)).map((key) => <td key={key} className="px-2 py-1 text-right">{fmt(item?.[key], 4)}</td>)}</tr>)}</tbody></table>}
             {warnings && <WarningBadges warnings={warnings} />}
           </section>;

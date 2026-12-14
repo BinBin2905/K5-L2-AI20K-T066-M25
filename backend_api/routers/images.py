@@ -7,15 +7,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from backend_api.core import ApiError, get_services
-from backend_api.services.image_manager_client import authorize, enabled, manager
+from backend_api.services.image_manager_client import authorize, demo_mode, enabled, manager
 
 router = APIRouter(prefix="/image-submissions")
 
 
 class Version(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=64)
     version: str = Field(min_length=1, max_length=32)
+
+
+class RegistryImage(Version):
+    reference: str = Field(min_length=1, max_length=255)
 
 
 def image_path(uid):
@@ -26,13 +30,43 @@ def image_path(uid):
 
 @router.get("/availability")
 def availability():
-    return {"mode": manager("GET", "/health")["mode"] if enabled() else "disabled"}
+    result = {"mode": manager("GET", "/health")["mode"] if enabled() else "disabled"}
+    if demo_mode():
+        result["demo"] = True
+    return result
 
 
 @router.get("")
 def submissions(x_image_key: str = Header("")):
     role = authorize(x_image_key)
     return {"role": role, "items": manager("GET", "/images")}
+
+
+def check_registry(body: Version):
+    if isinstance(body, RegistryImage) and body.reference.startswith("127.0.0.1:") and not demo_mode():
+        raise ApiError(403, "demo_only", "Registry local chỉ dành cho demo.")
+
+
+@router.post("/registry", status_code=202)
+def registry(body: RegistryImage, x_image_key: str = Header("")):
+    authorize(x_image_key, "submit")
+    check_registry(body)
+    return manager("POST", "/registry", json=body.model_dump())
+
+
+@router.put("/{uid}", status_code=202)
+def update(uid: str, body: RegistryImage | Version, x_image_key: str = Header("")):
+    role = authorize(x_image_key, "submit")
+    check_registry(body)
+    image_path(uid)
+    return get_services().jobs.change_image(uid, body.model_dump(), demo=role == "demo")
+
+
+@router.delete("/{uid}")
+def remove(uid: str, x_image_key: str = Header("")):
+    authorize(x_image_key, "review")
+    image_path(uid)
+    return get_services().jobs.change_image(uid)
 
 
 @router.post("/fixtures", status_code=202)

@@ -14,9 +14,15 @@ def enabled():
     return os.getenv("M25_IMAGE_SIMULATION") == "1"
 
 
+def demo_mode():
+    return os.getenv("M25_DEMO_MODE") == "1"
+
+
 def authorize(token, role=None):
     if not enabled():
         raise ApiError(403, "simulation_disabled", "Chưa bật mô phỏng Docker Images")
+    if demo_mode() and not token:
+        return "demo"
     keys = {k: os.getenv(f"M25_{k.upper()}_KEY", "") for k in ("submit", "review", "manager")}
     if len(set(keys.values())) != 3 or any(len(k) < 32 for k in keys.values()):
         raise ApiError(503, "simulation_config", "Cần ba khóa riêng, mỗi khóa ít nhất 32 ký tự")

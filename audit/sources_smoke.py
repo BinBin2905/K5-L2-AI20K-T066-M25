@@ -40,7 +40,7 @@ class Model(BaseHTTPRequestHandler):
         self.reply({"predictions": [{"bbox": [10,20,90,80], "confidence": .99, "class_id": 0}]})
 
 
-def start(stack, env, *args):
+def start(stack, env, *args, headers=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
@@ -52,7 +52,7 @@ def start(stack, env, *args):
         for _ in range(240):
             assert proc.poll() is None, args
             try:
-                if probe.get("/health").is_success:
+                if probe.get("/health", headers=headers).is_success:
                     return url
             except (httpx.ConnectError, httpx.ConnectTimeout):
                 pass
@@ -100,6 +100,11 @@ def check(client):
         s = result["summary"]
         assert s["mAP"] == 1 and s["latency"]["fps"] is None and s["latency_ms"] is None
         assert bool(result["per_image"][0].get("request_ms")) == (s["framework"] == "external")
+        if s["framework"] == "external":
+            assert s["request_latency"]["mean_ms"] == result["per_image"][0]["request_ms"]
+            assert s["request_latency"]["fps"] > 0
+        else:
+            assert "request_latency" not in s
         assert call(path + "/preview-compare", json={})["total"] == 1
         print("PASS", s["framework"], "mAP", s["mAP"], "FPS", s["latency"]["fps"])
     ids = [j["job_id"] for j in jobs]
@@ -153,8 +158,16 @@ if __name__ == "__main__":
             assert response.status_code == 201, response.text
             assert response.json() == {"name": "approved.api", "classes": {"0": "person"}}
             assert client.post(route, json={"url": endpoint}).status_code == 409
+            row, = client.get("/models").json()["models"]
+            change = {"url": endpoint, "display_name":"Detector A", "expected_sha256":row["sha256"]}
+            assert client.put("/models/approved.api/api", json={**change, "url":endpoint+"/other"}).status_code == 403
+            assert client.put("/models/approved.api/api", json=change).raise_for_status().json() == response.json()
+            row, = client.get("/models").json()["models"]
+            assert row["api_url"] == endpoint and row["display_name"] == "Detector A"
             assert server.calls == 0
             print("PASS approved URL, class check, duplicate and unapproved URL")
             check(client)
+            assert client.delete("/models/approved.api").raise_for_status().json()["ok"]
+            assert not list(models.glob("*.api"))
         assert server.calls == 1
         print("PASS consent, API auth, preview and compare")

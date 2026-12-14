@@ -1,5 +1,8 @@
 """Prediction sources that do not execute a local checkpoint."""
 import hashlib
+import ipaddress
+import socket
+from contextlib import contextmanager
 import json
 import math
 import os
@@ -98,6 +101,27 @@ class PredictionsRunner:
         return rows_tensor(rows), None
 
 
+@contextmanager
+def public_stream(method, url, **kwargs):
+    # Pin the validated address for this request, preserving TLS hostname verification.
+    target = httpx.URL(url)
+    if target.scheme != "https" or target.port not in (None, 443) or target.userinfo:
+        raise ValueError("Public API requires HTTPS")
+    try:
+        address = socket.getaddrinfo(target.host, 443, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+    except OSError:
+        raise ValueError("Public API DNS lookup failed") from None
+    ip = ipaddress.ip_address(address)
+    if not ip.is_global or ip.is_multicast:
+        raise ValueError("Expected a public IPv4 address")
+    kwargs["headers"]["Host"] = target.raw_host.decode()
+    with httpx.Client(trust_env=False) as client:
+        kwargs.pop("trust_env", None)
+        with client.stream(method, target.copy_with(host=address),
+                           extensions={"sni_hostname": target.raw_host.decode()}, **kwargs) as response:
+            yield response
+
+
 class ExternalAPIRunner:
     suffix = ".api"
     label = "API model bên ngoài"
@@ -110,6 +134,8 @@ class ExternalAPIRunner:
         config = f"http://127.0.0.1:{int(port)}".encode() if port else Path(path).read_bytes()
         self.endpoint_sha = hashlib.sha256(config).hexdigest()
         self.url = config.decode("utf-8-sig").strip().rstrip("/")
+        self.public = self.url.startswith("public+")
+        self.url = self.url.removeprefix("public+")
         url = urlsplit(self.url)
         local = url.hostname in ("127.0.0.1", "::1")
         if (not url.hostname or url.username is not None or url.query or url.fragment
@@ -123,10 +149,11 @@ class ExternalAPIRunner:
     def request(self, route, **kwargs):
         token = self.token or json.loads(os.getenv("M25_API_TOKENS") or "{}").get(self.url)
         headers = {"Accept-Encoding": "identity"}
-        if token:
+        if token and not self.public:
             headers["Authorization"] = f"Bearer {token}"
         try:
-            with httpx.stream("POST" if kwargs else "GET", self.url + route, headers=headers,
+            stream = public_stream if self.public else httpx.stream
+            with stream("POST" if kwargs else "GET", self.url + route, headers=headers,
                               timeout=httpx.Timeout(30, connect=3), trust_env=False,
                               follow_redirects=False, **kwargs) as response:
                 if response.status_code != 200 or response.headers.get("content-encoding", "identity") != "identity":

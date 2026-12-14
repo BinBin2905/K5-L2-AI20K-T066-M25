@@ -26,6 +26,7 @@ import { useToast } from "../components/ui/Toast";
 import { Table, THead, TH, TR, TD } from "../components/ui/Table";
 import { fmtTime, shortSha, fmt, fmtInt } from "../lib/format";
 import { uploadFileUrl } from "../api/uploads";
+import { isManagedModel } from "../api/models";
 import { newEventId } from "../api/events";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { MetricLabel } from "../components/ui/MetricLabel";
@@ -239,7 +240,7 @@ function UploadSection({ inspect }: { inspect: (id: string) => void }) {
             <EmptyState
               icon="image"
               title="Chưa có bộ ảnh"
-              hint="Bước tiếp theo: tải ảnh .zip. Ví dụ: bdd_val_200.zip."
+              hint="Chọn ảnh hoặc ZIP ảnh rồi bấm Tải lên. Bật Kèm GT nếu đã có ZIP nhãn chuẩn."
             />
           )}
           {images.data && images.data.length > 0 && (
@@ -287,7 +288,7 @@ function UploadSection({ inspect }: { inspect: (id: string) => void }) {
             <EmptyState
               icon="file"
               title="Chưa có nhãn chuẩn"
-              hint="Bước tiếp theo: tải file GT (.zip). Ví dụ: bdd_val_200_gt.zip."
+              hint="Chọn bộ ảnh cần liên kết, sau đó tải nhãn đúng định dạng. Với YOLO, tên tệp phải khớp với ảnh."
             />
           )}
           {gt.data && gt.data.length > 0 && (
@@ -539,7 +540,7 @@ function ModelSection() {
     <Card
       title="Mô hình"
       icon="model"
-      subtitle="Tải model, nhập dự đoán hoặc kết nối API đã được duyệt"
+      subtitle="Tải model, nhập dự đoán hoặc kết nối Custom API"
       right={<Link className="primary-link" to="/library?tab=api">+ Thêm Custom API</Link>}
     >
       <div className="space-y-5">
@@ -550,7 +551,7 @@ function ModelSection() {
           <EmptyState
             icon="model"
             title="Chưa có model"
-            hint="Tải model hoặc ZIP dự đoán để bắt đầu benchmark."
+            hint="Tải checkpoint hoặc ZIP dự đoán. Nếu dùng dịch vụ HTTP hay mẫu nội bộ, chọn tab Custom API hoặc Docker Images."
           />
         )}
         {models.data && (models.data.models?.length ?? 0) > 0 && (
@@ -576,7 +577,7 @@ function ModelSection() {
                   <TD className="font-mono text-[11px] text-muted">{shortSha(m.sha256)}</TD>
                   <TD className="whitespace-nowrap">{fmtTime(m.uploaded_at)}</TD>
                   <TD>
-                    {m.type === "external" ? "Quản lý riêng" : <Button
+                    {m.type === "external" ? <Link className="text-accent" to={isManagedModel(m.name) ? "/library?tab=docker" : "/library?tab=api"}>Quản lý</Link> : <Button
                       size="sm"
                       variant="ghost"
                       className="!px-2 text-muted hover:!bg-danger/10 hover:!text-danger"

@@ -1,24 +1,28 @@
 """Optional Chrome check. Run from the repo root with Python Playwright and frontend npm ci."""
-import io
+import argparse
+import json
+import secrets
 import os
 import socket
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 import httpx
 from contextlib import ExitStack
 
-from PIL import Image
-from playwright.sync_api import expect, sync_playwright
 
-from dynamic_smoke import local_stack
-from sandbox_smoke import archive
+from dynamic_smoke import local_stack, practice_pair
+from sources_smoke import start
 
 
-def check(page, base, env):
+def check(page, base, env, client):
+    from playwright.sync_api import expect
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" and
+            not msg.text.startswith("Failed to load resource:") else None)
 
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
@@ -35,39 +39,112 @@ def check(page, base, env):
 
     page.goto(base + "/library")
     page.get_by_text("Kèm GT", exact=True).first.click()
-    image = io.BytesIO()
-    Image.new("RGB", (100, 100), "white").save(image, "PNG")
-    pairs = [("sample", image.getvalue()), ("two", image.getvalue())]
-    files = [
-        archive((name + ".png", data) for name, data in pairs),
-        archive([("classes.txt", "person")] + [(name + ".txt", "0 .5 .5 .8 .6") for name, _ in pairs]),
-    ]
-    for i, data in enumerate(files):
-        page.locator('input[accept=".zip"]').nth(i).set_input_files(
-            {"name": f"data{i}.zip", "mimeType": "application/zip", "buffer": data})
+    for i, kind in enumerate(("images", "gt")):
+        page.locator('input[accept=".zip"]').nth(i).set_input_files(Path(env["WORKSPACE"]).parent / f"person-{kind}.zip")
     with page.expect_response(lambda r: r.url.endswith("/uploads/pair") and r.request.method == "POST") as upload:
         button("Tải lên").click()
     assert upload.value.ok
     print("PASS upload pair and worker unavailable")
 
+    dialogs = []
+    def confirm(dialog):
+        dialogs.append(dialog.message)
+        dialog.accept()
+    page.on("dialog", confirm)
+    page.goto(base + "/library?tab=api")
+    button("Mở hướng dẫn").click()
+    expect(page.get_by_text("Hướng dẫn nhanh · Custom API")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.locator('input[type=url]').fill("https://unapproved.invalid")
+    button("Kiểm tra và thêm").click()
+    expect(page.get_by_text("Dừng tại Kiểm tra API")).to_be_visible()
+    page.locator('input[type=url]').fill(env["M25_APPROVED_APIS"].split("=", 1)[1])
+    with page.expect_response("**/models/connect-api") as connected:
+        button("Kiểm tra và thêm").click()
+    assert connected.value.ok, (connected.value.status, connected.value.json().get("error"), connected.value.json().get("message"))
+    expect(page.get_by_role("status").filter(has_text="Đã lưu")).to_be_visible()
+    button("Sửa API").click()
+    expect(page.locator('input[type=url]')).to_have_value(env["M25_APPROVED_APIS"].split("=", 1)[1])
+    button("Hủy sửa").click()
+    expect(page.locator('input[type=url]')).to_have_value("")
+    button("Sửa API").click()
+    page.get_by_role("textbox", name="Tên hiển thị", exact=True).fill("API thử")
+    button("Kiểm tra và lưu").click()
+    expect(page.get_by_role("strong").filter(has_text="API thử")).to_be_visible()
+    page.set_viewport_size({"width":390, "height":850})
+    assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth")
+    page.set_viewport_size({"width":1366, "height":850})
+    page.get_by_text("Mở Benchmark", exact=True).first.click()
+    for key, label, value in [
+        ("conf_threshold", "Confidence Threshold", "0.25"),
+        ("eval_conf", "Min Confidence (mAP)", "0.001"),
+        ("iou_threshold", "NMS IoU Threshold", "0.7"),
+        ("correction_iou", "Matching IoU Threshold", "0.5"),
+    ]:
+        field = page.get_by_role("spinbutton", name=label, exact=True)
+        expect(field).to_have_attribute("name", key)
+        expect(field).to_have_value(value)
+        expect(page.get_by_text(key, exact=True)).to_be_visible()
+    page.locator("button.dataset").first.click()
+    with page.expect_response(lambda r: r.url.endswith("/jobs") and r.request.method == "POST") as response:
+        button("Chạy benchmark").click()
+    assert response.value.status == 202
+    assert "API thử" in dialogs[-1] and env["M25_APPROVED_APIS"].split("=", 1)[1] in dialogs[-1]
+    job = response.value.json()["jobs"][0]["job_id"]
+    for _ in range(180):
+        status = client.get("/jobs/" + job).raise_for_status().json()["status"]
+        assert status != "failed"
+        if status == "done":
+            break
+        time.sleep(.5)
+    summary = client.get(f"/jobs/{job}/result").raise_for_status().json()["summary"]
+    assert summary["processed_images"] == 2 and summary["request_latency"]["fps"] > 0
+    if not env.get("M25_YOLO_WEIGHTS"):
+        assert summary["mAP"] == 1
+    print("PASS Custom API benchmark", summary["request_latency"]["mean_ms"], "ms")
+
     page.goto(base + "/library?tab=docker")
-    login("SUBMIT")
+    demo = env.get("M25_DEMO_MODE") == "1"
+    if not demo:
+        login("SUBMIT")
+    source = page.get_by_role("combobox", name="Nguồn")
+    source.select_option("demo")
     page.get_by_label("Tên image").fill("Local Demo")
     button("Kiểm thử mẫu").click()
     expect(page.get_by_text("Chờ duyệt", exact=True).first).to_be_visible(timeout=20000)
-    button("Đổi khóa").click()
-    login("REVIEW")
+    button("Sửa image").click()
+    expect(source).to_be_disabled()
+    page.get_by_label("Tên image").fill("Bỏ thay đổi")
+    button("Hủy sửa").click()
+    expect(page.get_by_label("Tên image")).to_have_value("")
+    button("Sửa image").click()
+    expect(page.get_by_label("Tên image")).to_have_value("Local Demo")
+    page.get_by_label("Tên image").fill("Demo đã sửa")
+    button("Lưu và kiểm tra lại").click()
+    expect(page.get_by_role("article").get_by_text("Demo đã sửa", exact=True)).to_be_visible()
+    expect(page.get_by_text("Chờ duyệt", exact=True).first).to_be_visible(timeout=20000)
+    print("PASS edit API and fixture")
+    if not demo:
+        button("Đổi khóa").click()
+        login("REVIEW")
+    expect(page.get_by_text("Mở báo cáo, đối chiếu", exact=False)).to_be_visible()
     button("Duyệt mẫu").click()
+    expect(page.get_by_text("Mẫu đã được duyệt.", exact=False)).to_be_visible()
     page.get_by_text("Mở Benchmark", exact=True).click()
     page.locator("button.dataset").first.click()
-    page.get_by_text("Local Demo · 1.0 (").first.click()
-    page.get_by_label("Khóa người gửi · chạy mẫu nội bộ").fill(env["M25_SUBMIT_KEY"])
-    page.on("dialog", lambda d: d.accept())
+    if demo:
+        expect(page.get_by_text("Docker Images · Demo local", exact=True).first).to_be_visible()
+        expect(page.get_by_label("Khóa người gửi · chạy mẫu nội bộ")).to_have_count(0)
+    else:
+        expect(button("Chạy benchmark")).to_be_disabled()
+        page.get_by_label("Khóa người gửi · chạy mẫu nội bộ").fill(env["M25_SUBMIT_KEY"])
     with page.expect_response(lambda r: r.url.endswith("/jobs") and r.request.method == "POST") as response:
         button("Chạy benchmark").click()
     assert response.value.status == 202
     job = response.value.json()["jobs"][0]["job_id"]
     expect(page.get_by_text("Runtime · Đã thu hồi").first).to_be_visible(timeout=45000)
+    result = client.get(f"/jobs/{job}/result").raise_for_status().json()["summary"]
+    assert result["mAP"] == 1 and result["request_latency"]["fps"] > 0
     print("PASS approved fixture, benchmark and release")
 
     url = base + "/workspace?job=" + job
@@ -95,20 +172,113 @@ def check(page, base, env):
     page.unroute(path)
     button("Thử lại").click()
     expect(export).to_be_enabled()
+    page.goto(base + "/library?tab=api")
+    button("Xóa API").click()
+    expect(button("Xóa API")).to_have_count(0)
+    page.goto(base + "/library?tab=docker")
+    if not demo:
+        login("REVIEW")
+    button("Xóa image").click()
+    expect(button("Xóa image")).to_have_count(0)
+    print("PASS library deletes")
+    if demo:
+        # Only the browser response is simulated. Registry trust is tested in test_simulation.py.
+        page.route("**/image-submissions/availability", lambda r: r.fulfill(json={"mode":"docker", "demo":True}))
+        page.reload()
+        page.get_by_label("Tên image").fill("Registry")
+        ref = page.get_by_label("Image reference", exact=False).first
+        ref.fill("ghcr.io/team/model")
+        button("Tải và kiểm tra").click()
+        expect(page.get_by_text("Image reference cần", exact=False)).to_be_visible()
+        item = dict(id="a"*16, name="Registry", version="1.0", reference="ghcr.io/team/model:v1",
+                    fixture=True, docker=True, classes={}, report="Image ID chưa được tin cậy.",
+                    state="rejected", history=["received", "pulling", "inspecting", "verifying", "rejected"])
+        page.route("**/image-submissions/registry", lambda r: r.fulfill(status=202, json=item))
+        page.route("**/image-submissions", lambda r: r.fulfill(json={"role":"demo","items":[item]}))
+        ref.fill(item["reference"])
+        button("Tải và kiểm tra").click()
+        expect(page.get_by_text("Dừng tại Image ID")).to_be_visible()
+        expect(page.get_by_role("list", name="Docker Registry").get_by_role("listitem")).to_have_count(7)
+        expect(page.get_by_text("Mở Benchmark", exact=True)).to_have_count(0)
+        button("Sửa image").click()
+        expect(ref).to_have_value(item["reference"])
+        ref.fill("ghcr.io/team/model:v2")
+        def update(route):
+            assert route.request.method == "PUT"
+            item.update(route.request.post_data_json)
+            route.fulfill(status=202, json=item)
+        page.route("**/image-submissions/" + item["id"], update)
+        button("Lưu và kiểm tra lại").click()
+        expect(page.get_by_text("ghcr.io/team/model:v2", exact=False)).to_be_visible()
+        page.set_viewport_size({"width":390, "height":850})
+        assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth")
+        print("PASS simulated Registry rejection and 7 steps")
+    for width in (1366, 390):
+        page.set_viewport_size({"width": width, "height": 850})
+        page.goto(base + "/docs")
+        for label in ("Chức năng chính", "Custom API", "Docker Registry"):
+            page.get_by_role("tab", name=label, exact=True).click()
+            expect(page.get_by_text("Kiến trúc và luồng dữ liệu")).to_be_visible()
+            panel = page.get_by_role("tabpanel")
+            expect(panel.get_by_role("list").filter(has=page.locator("svg"))).to_have_count(2)
+            expect(panel.locator("section > ol[aria-label] > li")).to_have_count(8)
+            assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth")
+    print("PASS docs desktop/mobile")
     assert not errors, errors
     print("PASS review across images, TXT download and retry")
 
 
+def practice(base, endpoint, env):
+    print(f"Web   {base}/library\nAPI   {endpoint}")
+    print("Image", env.get("M25_FIXTURE_IMAGE") or "simulation")
+    print("Gõ submit hoặc review để chép khóa tạm vào clipboard. Gõ quit để xóa phiên.")
+    while (role := input("> ").strip().lower()) != "quit":
+        if role in ("submit", "review"):
+            subprocess.run(["clip.exe"], input=env[f"M25_{role.upper()}_KEY"].encode("utf-16le"), check=True)
+            print("Đã chép khóa", role)
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--practice", action="store_true")
+    parser.add_argument("--docker", action="store_true", help="Build the trusted fixture locally")
+    parser.add_argument("--demo", action="store_true")
+    args = parser.parse_args()
+    os.environ["M25_DEMO_MODE"] = "1" if args.demo else "0"
+    if args.docker:
+        os.environ["M25_FIXTURE_IMAGE"] = subprocess.check_output(
+            ["docker", "build", "--provenance=false", "-q", "examples/custom_model_api"], text=True).strip()
+    else:
+        os.environ["M25_FIXTURE_IMAGE"] = ""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     base = os.environ["FRONTEND_URL"] = f"http://127.0.0.1:{port}"
     with tempfile.TemporaryDirectory() as root, ExitStack() as stack:
+        token = secrets.token_hex()
+        yolo = os.getenv("M25_YOLO_WEIGHTS")
+        factory = "yolo" if yolo else "server"
+        endpoint = start(stack, dict(os.environ, M25_DEMO_TOKEN=token), "-m", "uvicorn",
+                         f"examples.custom_model_api.{factory}:create_app", "--factory",
+                         "--host", "127.0.0.1", headers={"Authorization": "Bearer " + token})
+        if yolo:
+            from ultralytics.utils import ASSETS
+            result = httpx.post(endpoint + "/predict", headers={"Authorization": "Bearer " + token},
+                                files={"image": ("bus.jpg", (ASSETS / "bus.jpg").read_bytes())},
+                                data={"conf": .25, "iou": .45}, timeout=60).raise_for_status().json()
+            assert result["predictions"]
+            print("PASS YOLO person", len(result["predictions"]))
+        os.environ["M25_APPROVED_APIS"] = "demo=" + endpoint
+        os.environ["M25_API_TOKENS"] = json.dumps({endpoint: token})
         client, env = local_stack(stack, root)
+        for kind, data in practice_pair().items():
+            (Path(root) / f"person-{kind}.zip").write_bytes(data)
+        if args.practice:
+            print("Dữ liệu tạm", root)
         vite = subprocess.Popen(
             ["node", "node_modules/vite/bin/vite.js", "--strictPort"],
-            cwd="frontend", env=dict(os.environ, VITE_API_URL=str(client.base_url)))
+            cwd="frontend", stdin=subprocess.PIPE,
+            env=dict(os.environ, M25_API_TOKENS="", VITE_API_URL=str(client.base_url)))
         stack.callback(vite.wait, 10)
         stack.callback(vite.terminate)
         with httpx.Client(trust_env=False) as probe:
@@ -117,11 +287,15 @@ if __name__ == "__main__":
                 try:
                     if probe.get(base).is_success:
                         break
-                except httpx.ConnectError:
+                except (httpx.ConnectError, httpx.ConnectTimeout):
                     time.sleep(.1)
             else:
                 raise TimeoutError(base)
+        if args.practice:
+            practice(base, endpoint, env)
+            raise SystemExit
+        from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel="chrome", headless=True)
-            check(browser.new_page(), base, env)
+            check(browser.new_page(), base, env, client)
             browser.close()

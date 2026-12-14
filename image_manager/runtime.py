@@ -23,7 +23,7 @@ class Runtime:
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.port = self.sock.getsockname()[1]
-        self.server = uvicorn.Server(uvicorn.Config(model_api(self.token, **options), log_level="error",
+        self.server = uvicorn.Server(uvicorn.Config(model_api(self.token, classes={"0": "person"}, **options), log_level="error",
                                     access_log=False, lifespan="off", timeout_graceful_shutdown=1))
         self.thread = threading.Thread(target=self.server.run, kwargs={"sockets": [self.sock]}, daemon=True)
 
@@ -75,8 +75,8 @@ def probe(runtime, timeout, test):
         return classes
 
 
-def docker(*args):
-    return subprocess.run(["docker", *args], check=True, timeout=10,
+def docker(*args, timeout=10):
+    return subprocess.run(["docker", *args], check=True, timeout=timeout,
                           capture_output=True, text=True).stdout.strip()
 
 
@@ -85,7 +85,13 @@ def resource_flags():
     memory = int(os.getenv("M25_RUNTIME_MEMORY_MB", "256"))
     if not (0.25 <= cpus <= 2 and 128 <= memory <= 3072):
         raise ValueError("Expected 0.25–2 CPUs and 128–3072 MiB")
-    return [f"--cpus={cpus:g}", f"--memory={memory}m", f"--memory-swap={memory}m"]
+    flags = [f"--cpus={cpus:g}", f"--memory={memory}m", f"--memory-swap={memory}m"]
+    gpu = os.getenv("M25_RUNTIME_GPU", "")
+    if gpu:
+        if not re.fullmatch(r"[0-9]+", gpu):
+            raise ValueError("Expected a single GPU index")
+        flags.extend(["--gpus", f"device={gpu}"])
+    return flags
 
 
 class DockerRuntime(Runtime):

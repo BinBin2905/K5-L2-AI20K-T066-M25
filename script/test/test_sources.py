@@ -52,10 +52,60 @@ def test_no_path_traversal(tmp_path):
         zipped(tmp_path/"m.zip", {"classes.txt": "car", "../x.txt": ""})
 
 
+def test_web_api_edits_require_valid_probe_permission_and_idle_model(tmp_path, monkeypatch):
+    from backend_api.services.model_service import sandbox
+    monkeypatch.setenv("WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("M25_DEMO_MODE", "0")
+    a, b = "https://model.example.org/a", "https://model.example.org/b"
+    monkeypatch.setenv("M25_APPROVED_APIS", f"first={a} next={b}")
+    models = ModelService(Settings())
+    monkeypatch.setattr(sandbox, "names", lambda *_: {0: "person"})
+    name = models.connect_api(a, "Bản A")["name"]
+    row, = models.list_models()["models"]
+    assert row["display_name"] == "Bản A" and row["api_url"] == a
+    edit = dict(name=name, expected_sha256=row["sha256"])
+    models.jobs_using = lambda _: ["busy"]
+    for action in (lambda: models.connect_api(b, **edit), lambda: models.delete(name)):
+        with pytest.raises(ApiError) as exc:
+            action()
+        assert exc.value.status == 409
+    models.jobs_using = lambda _: []
+    with pytest.raises(ApiError) as exc:
+        models.connect_api("https://unapproved.invalid", **edit)
+    assert exc.value.status == 403
+    with monkeypatch.context() as ctx:
+        def offline(*_):
+            raise ApiError(503, "offline", "offline")
+        ctx.setattr(sandbox, "names", offline)
+        with pytest.raises(ApiError):
+            models.connect_api(b, **edit)
+    assert models.list_models()["models"] == [row] and not list(models.models_dir.glob(".probe-*"))
+    assert models.connect_api(b, "Bản B", **edit)["name"] == name
+    updated, = models.list_models()["models"]
+    assert updated["api_url"] == b and updated["sha256"] != row["sha256"]
+    with pytest.raises(ApiError) as exc:
+        models.connect_api(a, **edit)
+    assert exc.value.status == 409
+    with pytest.raises(ApiError):
+        models.connect_api(b)
+    again = models.connect_api(a)["name"]
+    assert again != name and models.delete(again)["ok"]
+    manual = models.models_dir / "admin.api"
+    monkeypatch.setenv("M25_APPROVED_APIS", f"first={a} next={b} admin=https://private.example.org")
+    manual.write_text("https://private.example.org")
+    assert models.list_models()["models"][0]["api_url"] is None
+    for protected in (manual.name, "managed-0123456789abcdef.api", "../other.api", "file.pt"):
+        with pytest.raises(ApiError):
+            models.connect_api(a, name=protected, expected_sha256=row["sha256"])
+    with pytest.raises(ApiError):
+        models.delete(manual.name)
+    assert models.delete(name)["ok"] and manual.is_file()
+
+
 def test_admin_only_and_checkpoint_policy(tmp_path, monkeypatch):
     monkeypatch.setenv("WORKSPACE", str(tmp_path))
     models = ModelService(Settings())
-    for name in ("remote.api", "custom.tar", "model.py"):
+    for name in ("remote.api", "custom.tar", "model.py", ".probe-hidden.pt"):
         with pytest.raises(ApiError):
             models.save(UploadFile(filename=name, file=io.BytesIO(b"example")))
     with pytest.raises(ApiError):

@@ -1,4 +1,54 @@
-# M25 Prelabel Metrics · Phòng thực hành riêng trên Windows
+# M25 Prelabel Bench · Phòng thực hành riêng trên Windows
+
+Để mở quyền thêm, sửa, xóa và duyệt trong phiên tạm, thêm `--demo` vào lệnh bên dưới. Bỏ qua các bước nhập khóa. Dữ liệu chỉ tồn tại trong phiên.
+
+## Thử Custom API và Docker Images trong một phiên
+
+Mở PowerShell ở gốc repo. Cần Python trong .venv đã cài requirements, Node.js và frontend/node_modules như bước A2. Mở Docker Desktop ở chế độ Linux. Chỉ dùng máy tin cậy. Đóng phiên Vite khác của cùng thư mục frontend trước khi bắt đầu. Không cần dừng website Compose.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 audit/ui_smoke.py --practice --docker
+```
+
+Lệnh build mẫu nội bộ từ mã nguồn, khởi động dịch vụ trên loopback và in đường dẫn **Dữ liệu tạm** cùng ba dòng **Web**, **API**, **Image**. Cổng và khóa đổi theo phiên. Mở URL **Web** vừa in, giữ terminal mở. Nếu chưa có Docker, bỏ `--docker` để thử mô phỏng. Chế độ thực hành không cần Playwright hoặc Qwen. Không nhập dữ liệu thật. Chờ job xong và tải kết quả trước khi gõ `quit` vì dữ liệu phiên nằm trong thư mục tạm.
+
+### 1. Tải dữ liệu một lần
+
+Trong **Thư viện → Ảnh và nhãn**, bật **Kèm GT**, lần lượt chọn `person-images.zip` và `person-gt.zip` trong thư mục **Dữ liệu tạm** rồi bấm **Tải lên**. Giữ nguyên ZIP. Hai ảnh sample.png và two.png kích thước 100 × 100 có nền trắng và cam. Mỗi GT ghi `0 .5 .5 .8 .6`. Tên lớp person dùng để thử giao thức. Dữ liệu này không đo khả năng phát hiện người.
+
+### 2. Chạy Custom API
+
+1. Vào **Thư viện → Custom API**, dán đúng URL **API** từ terminal, bỏ đuôi /predict. Bấm **Kiểm tra và thêm**. Mong đợi demo.api và lớp person.
+2. Bấm **Mở Benchmark**, chọn bộ hai ảnh và kiểm tra demo.api đã được chọn. Giữ conf_threshold 0.25, bấm **Chạy benchmark** và xác nhận gửi ảnh.
+3. Mở kết quả. Mẫu cố định trả một khung từ (10,20) đến (90,80) trên mỗi ảnh. Mong đợi TP 2, FP 0, FN 0 và mAP 1. Trong **Latency · FPS**, xem Request mean, Request P95 và Request FPS.
+
+### 3. Chạy Docker Images
+
+1. Trong terminal đang chạy, gõ `submit` rồi Enter. Lệnh chép khóa người gửi vào clipboard. Vào **Thư viện → Docker Images**, dán khóa và bấm **Mở danh sách**. Chọn **Mẫu M25 · person**, nhập person-demo và v1, bấm **Kiểm thử mẫu**. Bấm **Làm mới** nếu cần.
+2. Khi thấy **Chờ duyệt**, bấm **Đổi khóa**. Gõ `review` trong terminal, dán khóa mới và mở danh sách. Kiểm tra lớp person, tên, phiên bản và 64 ký tự của Image ID trong **Báo cáo kiểm tra** với phần sau sha256: ở terminal. Trong chế độ mô phỏng chỉ có mã mẫu. Chỉ bấm **Duyệt mẫu** khi khớp.
+3. Gõ lại `submit`, đổi về vai trò người gửi, mở danh sách. Ở dòng **Sẵn sàng**, chọn **Mở Benchmark**, chọn cùng dataset và dán lại khóa gửi vào **Khóa người gửi · chạy mẫu nội bộ**. Chạy và xác nhận. Chờ **Runtime · Đã thu hồi**. Kết quả dự kiến giống bước 2. Phiên thực hành dùng một worker. Stack chính có thể cấu hình hai worker theo [workflow](WORKFLOW.md).
+4. Nếu có image đã phát hành, làm theo [hướng dẫn Registry](IMAGE_INTAKE.md). Cần chế độ Docker. Mô phỏng chỉ dùng mẫu nội bộ.
+
+### Thử sửa và xóa trong phiên tạm
+
+- **Custom API**. Bấm **Sửa API**, đổi tên rồi **Hủy sửa**. Tên phải giữ nguyên. Làm lại và bấm **Kiểm tra và lưu**. Kiểm tra lớp person và ID demo.api, sau đó **Xóa API**. API ở terminal vẫn hoạt động.
+- **Docker Images**. Chờ job kết thúc. Dùng khóa duyệt để **Thu hồi**, đổi sang khóa gửi rồi **Sửa image**. Đổi phiên bản sang v2 và bấm **Lưu và kiểm tra lại**. Khi **Chờ duyệt**, kiểm tra báo cáo mới. Dùng khóa duyệt để duyệt lại hoặc **Xóa image**. Trong demo có thể sửa bản Sẵn sàng trực tiếp khi không bận.
+
+Các lệnh submit và review ghi đè clipboard. Chỉ dùng khóa phiên này cho website tạm. Gõ `quit` sau khi đã lưu kết quả. Nếu gặp lỗi Vite đang chạy, thoát phiên thực hành cũ trước.
+
+### 4. Thử YOLO thật thay cho API mẫu
+
+Sau khi thoát phiên trước, chỉ định checkpoint COCO tin cậy có lớp 0 là person. Điều chỉnh đường dẫn theo máy.
+
+```powershell
+$env:M25_YOLO_WEIGHTS = "$PWD\workspace\compose-qwen\models\yolo26n.pt"
+.\.venv\Scripts\python.exe -X utf8 audit/ui_smoke.py --practice --docker
+Remove-Item Env:M25_YOLO_WEIGHTS
+```
+
+Trước khi mở web, chương trình gọi /predict trên ảnh bus.jpg của Ultralytics. Trong phiên mới, đăng ký lại URL API. Tắt **Kèm GT**, tải riêng `.venv\Lib\site-packages\ultralytics\assets\bus.jpg`, chạy demo.api và mở **Duyệt nhãn dự đoán**. Kiểm tra khung người bằng mắt. Không gắn GT hình chữ nhật cho ảnh này. Số khung có thể đổi theo checkpoint và ngưỡng. Mẫu Docker vẫn là mẫu cố định.
+
+## Hai bài cài đặt thủ công độc lập
 
 **Phạm vi bài thực hành** — A và B dành cho máy phát triển độc lập. Không dùng các cổng, khóa hoặc URL thử trong cấu hình máy chủ chính. Bài A tạo API thật chạy trên loopback và tắt Docker Images có chủ đích. Bài B khởi động một project Compose CPU có manager. Để dùng GPU, Qwen và manager trong cùng dự án, chọn workflow chính bên dưới thay vì ghép lệnh A và B.
 
@@ -12,7 +62,7 @@ Bạn sẽ đưa hai ảnh vào M25, chọn nơi tạo nhãn rồi mở kết qu
 |---|---|---|
 | Kết nối một chương trình dự đoán đang chạy | [Chuẩn bị](#chuẩn-bị) → [A. Custom API](#custom-api) → [Chạy và xem kết quả](#chạy-và-xem-kết-quả) | Một model tên **demo-local** |
 | Chạy mẫu đóng gói trong Docker | [Chuẩn bị](#chuẩn-bị) → [B. Docker Images](#docker-images) → [Chạy và xem kết quả](#chạy-và-xem-kết-quả) | Mẫu **person-demo · v1 (Docker)** sau khi duyệt |
-| Gửi file Docker `.tar` để kiểm tra | Làm B1–B3 rồi đến [Thử gửi TAR](#thử-gửi-tar) | Báo cáo cấu trúc, không có model để chạy |
+| Tải image từ Registry | [Kiểm tra Image ID](IMAGE_INTAKE.md) | Báo cáo và kết quả xét duyệt |
 | Đã có file `.pt`, `.onnx`, ZIP dự đoán hoặc nhãn chuẩn | [Chọn runner và tải file](#chọn-runner-và-tải-file) | Model trong Thư viện |
 
 **Nếu chưa biết chọn gì, bắt đầu với A.** Hai bài độc lập, dùng hai trang web và hai thư mục dữ liệu riêng. Bạn cần tải lại ảnh khi đổi bài. Không cần làm A trước B.
@@ -165,7 +215,7 @@ Với Compose, thư mục trên máy là `<M25_DATA>\models`. Địa chỉ 127.0
 ### B1. Phân biệt hai lựa chọn trong tab Docker Images
 
 - **Mẫu M25 · person** là chương trình đi kèm dự án. Bạn đóng gói nó thành một Docker image, tức gói chứa chương trình và môi trường chạy. Khi kiểm thử hoặc chạy job, Image Manager tạo container tạm từ đúng gói đã chọn.
-- **Tệp TAR · chỉ kiểm tra** là nơi gửi file để xem báo cáo cấu trúc. M25 không chạy code trong TAR. Nếu mục tiêu là chạy model Docker riêng, hãy dùng dịch vụ HTTP của model đó theo A7.
+- **Docker Registry** nhận địa chỉ image đã phát hành. Xem [hai ví dụ và hợp đồng](IMAGE_INTAKE.md).
 
 Cần Docker Desktop chạy **Linux containers**, Docker Compose v2 và kết nối mạng cho lần build đầu. Chỉ làm trên máy cá nhân có quyền dùng Docker. Image Manager có quyền điều khiển Docker qua socket. Không thay mẫu trong bài bằng image lạ.
 
@@ -245,33 +295,7 @@ Set-Clipboard -Value $env:M25_REVIEW_KEY
 3. Bấm **Duyệt mẫu**, đợi **Sẵn sàng**. Lúc này mới có **Mở Benchmark**. Nếu chưa có ảnh, làm bước tải ảnh bên dưới trước.
 4. Khi chạy job bạn sẽ cần **khóa người gửi** một lần nữa. Không dùng khóa duyệt hoặc khóa manager. M25 tự đăng ký mẫu dưới tên nội bộ `managed-….api`. Bạn không phải tạo file này.
 
-Tiếp tục đến [Chạy và xem kết quả](#chạy-và-xem-kết-quả). Phần TAR dưới đây là bài phụ, có thể bỏ qua.
-
-### Thử gửi TAR
-
-Nếu đã có TAR từ `docker image save`, kiểm tra đó là một image Linux AMD64 hoặc ARM64, TAR không nén, tối đa 16 MiB. Không đổi đuôi ZIP, không dùng `docker export`. Image Python ở B2 có thể lớn hơn giới hạn.
-
-**Nếu chưa có TAR**, tạo một image rất nhỏ chỉ chứa file chữ, không chạy nó. Dùng cửa sổ B3.
-
-```powershell
-$thu = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("m25-tar-" + [guid]::NewGuid()))
-Set-Content -Path "$thu\note.txt" -Value 'M25' -Encoding ascii
-Set-Content -Path "$thu\Dockerfile" -Value @('FROM scratch','COPY note.txt /note.txt') -Encoding ascii
-docker build -t m25-tar-manual:v1 $thu.FullName
-```
-
-Nếu build thành công, lưu image ra TAR và mở thư mục chứa file.
-
-```powershell
-docker image save -o "$thu\sample.tar" m25-tar-manual:v1
-Get-Item "$thu\sample.tar" | Select-Object FullName,Length
-Invoke-Item $thu.FullName
-```
-
-1. Trong **Docker Images**, đăng nhập bằng khóa người gửi như B4. Chọn **Tệp TAR · chỉ kiểm tra**.
-2. Điền `tar-demo` và `v1`. Chọn `sample.tar`, bấm **Gửi vào khu cách ly**.
-3. Bấm **Làm mới**, mở **Báo cáo kiểm tra**. Nếu bộ đọc chấp nhận cấu trúc, bạn thấy kiến trúc Linux, số layer và trạng thái **Cách ly**. Nếu thấy **Từ chối**, đọc lý do. Không phải mọi biến thể TAR do Docker xuất đều phù hợp với bộ đọc.
-4. Không có nút **Duyệt mẫu** cho TAR. Hoàn thành bài này khi bạn đã đọc được báo cáo. Kiểm tra cấu trúc không chứng nhận an toàn.
+Tiếp tục đến [Chạy và xem kết quả](#chạy-và-xem-kết-quả).
 
 ## Chạy và xem kết quả
 
@@ -293,7 +317,7 @@ Invoke-Item $thu.FullName
 | B | person-demo · v1 (Docker) | API model bên ngoài | Chạy lại dòng Set-Clipboard ở B4 và dán vào **Khóa người gửi · chạy mẫu nội bộ** |
 
 3. Cả hai đều dùng **API model bên ngoài** vì worker nhận kết quả qua HTTP. **Custom · TorchScript Nx6** dành cho file .pt, không dùng ở đây. Ô **Thiết bị** bị khóa khi chỉ chọn API là đúng.
-4. Đặt **Ngưỡng xuất nhãn** là `0.25`, giữ **Ngưỡng đánh giá** mặc định `0.001`. Để nguyên hai ô IoU. Chọn **Chạy riêng**. Bấm **Chạy benchmark**.
+4. Đặt **Confidence Threshold** (`conf_threshold`) là `0.25`, giữ **Min Confidence (mAP)** (`eval_conf`) mặc định `0.001`. Để nguyên hai ô IoU. Chọn **Chạy riêng**. Bấm **Chạy benchmark**.
 5. Hộp xác nhận sẽ hỏi có gửi toàn bộ ảnh đến nơi dự đoán hay không. Kiểm tra đúng bộ ảnh thử và đúng model. Chỉ đồng ý nếu bạn có quyền gửi ảnh. Theo dõi job (một lần chạy một model) đến khi hoàn tất.
 
 ### 3. Tự kiểm tra bằng mắt và Notepad
@@ -346,9 +370,9 @@ Runner là cách M25 đọc mô hình hoặc lấy dự đoán. Trong **Benchmar
 | Faster R-CNN ResNet50 FPN v1 `.pt` | Mô hình | **Torchvision · Faster R-CNN** |
 | TorchScript `.pt` trả về N × 6 sau NMS | Mô hình | **Custom · TorchScript Nx6** |
 | Dự đoán có sẵn `.zip` | Mô hình | **Nhập dự đoán · YOLO / COCO / M25** |
-| Dịch vụ HTTP đã đăng ký bằng `.api` | Quản trị viên cấu hình | **API model bên ngoài** (`external`) |
+| Dịch vụ HTTP đã đăng ký bằng `.api` | Custom API hoặc quản trị viên cấu hình | **API model bên ngoài** (`external`) |
 | Mẫu Docker nội bộ đã duyệt | Docker Images | **API model bên ngoài** (`external`), thêm khóa người gửi |
-| Docker image dạng `.tar` do bạn tải lên | Docker Images | Không có runner. TAR chỉ được kiểm tra và cách ly. |
+| Docker Registry | Docker Images | external sau khi kiểm thử và duyệt |
 
 ### File model hoặc ZIP dự đoán
 
@@ -373,12 +397,12 @@ Giữ cùng dữ liệu, lớp và ngưỡng. Chọn thiết bị nếu ô cho p
 |---|---|
 | Không thấy demo-local | Kiểm tra đang mở web cổng 13000, tìm tên trong [danh sách model](http://127.0.0.1:18000/models) và kiểm tra file không bị đổi thành .api.txt. |
 | Không thấy Docker Images hoạt động | Dùng web cổng 13001, kiểm tra lại B3. Trang báo đã kết nối chỉ xác nhận backend và worker. |
-| Không có nút Duyệt mẫu | Cần vai trò Người duyệt, nguồn Mẫu M25 và trạng thái Chờ duyệt. |
-| Lỗi 409 khi gửi image | Dùng lại mẫu đã có hoặc đổi phiên bản. TAR trùng nội dung vẫn bị chặn dù đổi tên. |
+| Không có nút Duyệt mẫu | Cần khóa người duyệt hoặc demo. Mẫu M25 hoặc Registry phải ở trạng thái Chờ duyệt. |
+| Lỗi 409 khi gửi image | Dùng phiên bản mới hoặc kiểm tra manager đã bật Docker. |
 | Cổng đã được sử dụng | Kiểm tra cửa sổ đã mở ở bước trước. Không tắt tiến trình lạ. Nếu đổi cổng, thay cả địa chỉ bên gọi và bên nhận. |
 | Nút chạy bị khóa | Đã chọn ảnh và model, ghép đủ lớp, nhập khóa người gửi nếu dùng mẫu nội bộ chưa? |
 | Không thấy API | Kiểm tra đúng workspace, đuôi `.api` và tải lại trang. Nếu lỗi 401, kiểm tra token của worker. |
-| Không thấy mẫu Docker | Kiểm tra Image Manager và trạng thái **Sẵn sàng**. TAR cách ly không thể chạy. |
+| Không thấy image | Kiểm tra Image Manager và trạng thái **Sẵn sàng**. |
 | Không đọc được lớp | Kiểm tra runner của .pt, cấu hình ONNX hoặc kết nối đến `/health` và `/classes` của API. |
 | Job lỗi hoặc API báo 503 | Mở log job trong Benchmark, ghi lại job ID và kiểm tra worker. Dùng **Nhật ký hệ thống** trên máy local để tra thêm. |
 | ZIP dự đoán hoặc API thiếu FPS | M25 không đo tốc độ suy luận của hai nguồn này. Vẫn có thể đánh giá độ chính xác nếu có GT. |

@@ -1,5 +1,5 @@
 // Job endpoints: list/create/detail/result/logs/cancel/patch/delete/file helpers.
-import { absoluteUrl, apiUrl, http, qs, request } from "./client";
+import { apiUrl, http, qs, request } from "./client";
 import type {
   JobCreateRequest,
   JobCreateResponse,
@@ -65,7 +65,7 @@ export const deleteJob = (id: string) =>
   http.del<OkResponse>(`/jobs/${encodeURIComponent(id)}`);
 
 export function jobFilePath(jobId: string, path: string): string {
-  return absoluteUrl(
+  return apiUrl(
     `/jobs/${encodeURIComponent(jobId)}/files/${encodeURIComponent(path)}`,
   );
 }
@@ -74,11 +74,7 @@ export async function fetchJobFileText(
   jobId: string,
   path: string,
 ): Promise<string | null> {
-  const res = await fetch(
-    apiUrl(
-      `/jobs/${encodeURIComponent(jobId)}/files/${encodeURIComponent(path)}`,
-    ),
-  );
+  const res = await fetch(jobFilePath(jobId, path));
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();

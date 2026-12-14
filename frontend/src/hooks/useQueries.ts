@@ -1,3 +1,4 @@
+import { http } from "../api/client";
 import type { UploadTransfer } from "../api/uploads";
 // Hook bọc TanStack Query cho từng resource.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -47,6 +48,23 @@ export function useHealth() {
     refetchOnWindowFocus: true,
     retry: 0,
   });
+}
+
+export function useImageAvailability() {
+  return useQuery({
+    queryKey: ["image-manager-mode"],
+    queryFn: () => http.get<{demo?: boolean; mode: "docker" | "simulation" | "disabled"}>("/image-submissions/availability"),
+  });
+}
+
+export function useDemoMode() {
+  const availability = useImageAvailability();
+  const access = useQuery({
+    queryKey: ["model-access"],
+    queryFn: () => http.get<{demo: boolean}>("/models/access"),
+    enabled: availability.isError,
+  });
+  return (availability.isError ? access.data : availability.data)?.demo === true;
 }
 
 export function useModels() {

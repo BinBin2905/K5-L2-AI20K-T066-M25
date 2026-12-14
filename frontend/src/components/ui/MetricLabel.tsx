@@ -17,10 +17,12 @@ export function MetricLabel({
   k,
   name,
   compact,
+  htmlFor,
 }: {
   k: MetricKey | ParamKey;
   name?: string;
   compact?: boolean;
+  htmlFor?: string;
 }) {
   if (isMetricKey(k)) {
     const e = GLOSSARY_METRICS[k];
@@ -29,7 +31,8 @@ export function MetricLabel({
       <span className="inline-flex items-center gap-1">
         <span>{name ?? METRIC_LABELS[k]}</span>
         <InfoTip
-          meaning={e.meaning}
+          label={`Chú thích ${name ?? METRIC_LABELS[k]}`}
+          meaning={e.meaning + " · " + k}
           howToRead={e.howToRead}
           example={e.example}
         />
@@ -40,8 +43,8 @@ export function MetricLabel({
   const e = GLOSSARY_PARAMS[k];
   return (
     <span className="inline-flex items-center gap-1">
-      <span>{name ?? k}</span>
-      <InfoTip meaning={e.meaning} howToRead="—" example={e.example} />
+      {htmlFor ? <label htmlFor={htmlFor}>{name ?? k}</label> : <span>{name ?? k}</span>}
+      <InfoTip label={`Chú thích ${name ?? k}`} meaning={e.meaning} example={e.example} />
     </span>
   );
 }

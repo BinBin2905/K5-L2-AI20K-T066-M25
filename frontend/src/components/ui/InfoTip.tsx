@@ -1,5 +1,6 @@
 // Nút ⓘ mở tooltip 3 dòng (Ý nghĩa / Cách đọc / Ví dụ). Esc đóng, aria-describedby.
-import { useEffect, useId, useRef, useState } from "react";
+import { useLayoutEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export function InfoTip({
   meaning,
@@ -8,7 +9,7 @@ export function InfoTip({
   label = "Xem chú thích",
 }: {
   meaning: string;
-  howToRead: string;
+  howToRead?: string;
   example: string;
   label?: string;
 }) {
@@ -17,7 +18,21 @@ export function InfoTip({
   const [pinned, setPinned] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
+  const tip = useRef<HTMLDivElement>(null);
+  const visible = hovered || pinned;
+  useLayoutEffect(() => {
+    if (!visible) return;
+    function place() {
+      const node = tip.current;
+      const anchor = wrapRef.current?.getBoundingClientRect();
+      if (!node || !anchor) return;
+      const left = Math.min(anchor.left + anchor.width / 2 - node.offsetWidth / 2, innerWidth - node.offsetWidth - 12);
+      const top = anchor.bottom + 8 + node.offsetHeight <= innerHeight - 12
+        ? anchor.bottom + 8 : anchor.top - node.offsetHeight - 8;
+      node.style.left = Math.max(12, left) + "px";
+      node.style.top = Math.max(12, Math.min(top, innerHeight - node.offsetHeight - 12)) + "px";
+    }
+    place();
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setPinned(false);
@@ -25,19 +40,21 @@ export function InfoTip({
       }
     }
     function onClick(e: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      if (!wrapRef.current?.contains(e.target as Node) && !tip.current?.contains(e.target as Node)) {
         setPinned(false);
       }
     }
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onClick);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onClick);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
     };
-  }, []);
-
-  const visible = hovered || pinned;
+  }, [visible]);
 
   return (
     <span
@@ -56,7 +73,7 @@ export function InfoTip({
             : "border-border-strong text-muted hover:border-accent/50 hover:text-accent"
         }`}
         onFocus={() => setHovered(true)}
-        onBlur={() => setHovered(false)}
+        onBlur={() => { setHovered(false); setPinned(false); }}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -65,28 +82,28 @@ export function InfoTip({
       >
         i
       </button>
-      {visible && (
+      {visible && createPortal(
         <div
+          ref={tip}
           id={id}
           role="tooltip"
-          className="absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 animate-fade-in rounded-lg border border-border-strong bg-surface-2 p-3 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-fg shadow-pop"
+          className="fixed z-[100] max-h-[calc(100dvh-24px)] w-72 max-w-[calc(100vw-24px)] overflow-auto rounded-lg border border-border-strong bg-surface-2 p-3 text-left text-xs font-normal leading-relaxed text-fg shadow-pop"
         >
-          <span className="absolute -top-[5px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-l border-t border-border-strong bg-surface-2" />
           <dl className="relative space-y-1.5">
             <div>
               <dt className="eyebrow !text-[9.5px]">Ý nghĩa</dt>
               <dd className="text-fg">{meaning}</dd>
             </div>
-            <div>
+            {howToRead && <div>
               <dt className="eyebrow !text-[9.5px]">Cách đọc</dt>
               <dd className="text-fg-dim">{howToRead}</dd>
-            </div>
-            <div>
+            </div>}
+            {example !== "—" && <div>
               <dt className="eyebrow !text-[9.5px]">Ví dụ</dt>
               <dd className="text-fg-dim">{example}</dd>
-            </div>
+            </div>}
           </dl>
-        </div>
+        </div>, document.body
       )}
     </span>
   );

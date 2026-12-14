@@ -170,10 +170,6 @@ def find_gt_yolo(image_path: Path, images_root: Path, gt_yolo_dir: Path) -> Opti
     return p if p.exists() else None
 
 
-def find_prelabel(image_path: Path, images_root: Path, prelabel_root: Path) -> Optional[Path]:
-    return find_gt_yolo(image_path, images_root, prelabel_root)
-
-
 def collect_yolo_side(image_path: Path, images_root: Path, yolo_dir: Path,
                       class_names: list[str]
                       ) -> list[tuple[str, list[float]]]:

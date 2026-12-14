@@ -10,11 +10,13 @@ it("includes all metric tabs and deltas for the selected comparison", () => {
   const rows = metricRows([{ job_id: "a", model: "A", delta: { mAP: -0.1 }, summary: {
     model: "A", device: "cpu", framework: "custom", total_images: 1, processed_images: 1,
     evaluated_images: 1, missing_gt_images: 0, failed_images: 0, mAP: 0,
+    request_latency: { mean_ms: 125, p95_ms: 125, fps: 8 },
     per_class: { car: { AP: 0.4 } }, threshold_sweep: [{ conf: 0.5, recall: 0 }],
     confusion_matrix: { labels: ["car", "bg"], bg_index: 1, matrix: [[1, 0], [0, 0]] },
   } }]).map(row => row.slice(4));
   expect(rows).toContainEqual(["mAP", "", "mAP", 0, -0.1]);
+  expect(rows).toContainEqual(["Latency · FPS", "", "Request FPS", 8, null]);
   expect(rows).toContainEqual(["Per-Class Metrics", "car", "AP", 0.4, null]);
-  expect(rows).toContainEqual(["Ngưỡng confidence", 0.5, "recall", 0, null]);
+  expect(rows).toContainEqual(["Confidence threshold (conf)", 0.5, "Recall", 0, null]);
   expect(rows).toContainEqual(["Confusion Matrix (GT → Prediction)", "car", "bg", 0, null]);
 });

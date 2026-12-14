@@ -1,0 +1,34 @@
+services:
+  sandbox2:
+    image: ${COMPOSE_PROJECT_NAME}-sandbox:latest
+    pull_policy: never
+    network_mode: service:sandbox
+    depends_on:
+      sandbox:
+        condition: service_healthy
+        restart: true
+    command: ["python", "script/worker_api.py", "--host", "0.0.0.0", "--port", "9001"]
+    volumes:
+      - ${M25_DATA:-./workspace}:/workspace
+    environment:
+      WORKSPACE: /workspace
+      M25_IMAGE_SIMULATION: "1"
+      M25_MANAGER_KEY: ${M25_MANAGER_KEY:?Missing manager key}
+      M25_API_TOKENS: "${M25_API_TOKENS:-}"
+      M25_TRUSTED_SHA256: "${M25_TRUSTED_SHA256:-}"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    gpus: all
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9001/health',timeout=4)"]
+      interval: 8s
+      start_period: 60s
+      retries: 5
+  backend:
+    environment:
+      SANDBOX_URL_2: http://sandbox:9001
+    depends_on:
+      sandbox2:
+        condition: service_healthy

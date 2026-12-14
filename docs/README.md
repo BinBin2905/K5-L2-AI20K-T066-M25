@@ -1,6 +1,8 @@
-# M25 Prelabel Metrics · Chọn cách sử dụng
+# M25 Prelabel Bench · Chọn cách sử dụng
 
-Đã có địa chỉ website? Mở [hướng dẫn thao tác](HUONG_DAN_SU_DUNG.md). Bạn có thể dùng [bộ thực hành](demo/m25-practice.zip) và xem kết quả ngay cả khi chưa có model. Người dùng web không cần cài Python, Docker hay sửa .env.
+[Tải image từ Registry và đối chiếu ID](IMAGE_INTAKE.md) · [Bật quyền demo local](../README.md) · [Hướng dẫn web](HUONG_DAN_SU_DUNG.md)
+
+Đã có địa chỉ website? Mở [hướng dẫn thao tác](HUONG_DAN_SU_DUNG.md) hoặc [bảng quyền thêm, sửa, xóa nguồn dự đoán](WORKFLOW.md#quan-ly-nguon). Người dùng web không cần cài Python, Docker hay sửa .env.
 
 [Tải repo và chạy local](../README.md) · [Trước khi host](WORKFLOW.md#hosting) · [Duyệt Custom API](WORKFLOW.md#custom-api-host) · [Cấp quyền Docker Images](WORKFLOW.md#docker-images-host)
 
@@ -45,7 +47,7 @@ Mỗi lần dùng, mở **ba terminal** tại gốc dự án. Chạy lần lư�
 docker compose up --build
 ```
 
-Compose build frontend, backend, sandbox và [Qwen](../qwen/Dockerfile). Image Qwen mặc định chứa model. BuildKit tải khoảng 1,83 GB và kiểm tra SHA-256 trước khi lưu vào /models/qwen.gguf. Nếu gặp lỗi bind source path does not exist trên bản cũ, cập nhật cả compose.yaml lẫn qwen/Dockerfile rồi chạy lại lệnh triển khai cũ với --build. Giữ nguyên tên dự án và các tùy chọn GPU, dynamic nếu đang dùng.
+[Compose](../compose.yaml) build frontend, backend, sandbox và target `runtime` của [Qwen](../qwen/Dockerfile). Khi khởi động, Qwen dùng `/models/qwen.gguf` trong thư mục `qwen` dưới M25_DATA, mặc định là `workspace/qwen`. Nếu thiếu, container tải khoảng 1,83 GB từ Hugging Face vào file tạm rồi đổi tên. Máy cần mạng và quyền ghi vào thư mục này. Chỉ target `bundled` của Dockerfile kiểm tra SHA-256 khi build. Compose mặc định không dùng target đó.
 
 <a id="qwen-local"></a>
 ### Dùng file GGUF có sẵn
@@ -62,7 +64,7 @@ Một cấu hình từng dùng trong thử nghiệm đặt cổng 13831/13832 v�
 
 Nếu workspace còn dữ liệu thử lịch sử, mở [Báo cáo → Lịch sử job](http://127.0.0.1:13831/reports?tab=jobs). Chọn `6c54cb773280`, `42adc266ceb6`, `cddaeaec09a2` cùng confidence 0.25. Chọn YOLO26n làm mốc, mở **Vì sao kết quả khác nhau?** và bấm **Phân tích với AI**. Job `d28aa6457581` dùng confidence 0.4, xem riêng. Nếu cổng đang bận, chọn cổng khác trước khi chạy và đổi URL tương ứng.
 
-Backend gọi `qwen:8080` nội bộ. Compose giới hạn Qwen ở 2 CPU và 4 GiB RAM, chỉ đọc file GGUF. Không công khai port của Qwen. [Health ứng dụng](http://127.0.0.1:13831/api/health) kiểm tra kết nối worker. Nếu phân tích lỗi, xem `docker compose logs --tail 50 qwen backend`.
+Backend gọi `qwen:8080` nội bộ. Compose giới hạn Qwen ở 2 CPU và 4 GiB RAM. Không công khai cổng của Qwen. [Health ứng dụng ở cổng mặc định](http://127.0.0.1:3000/api/health) kiểm tra kết nối worker. Nếu phân tích lỗi, xem `docker compose logs --tail 50 qwen backend`.
 
 Kiểm tra trong terminal khác bằng `docker compose ps`. Dừng bằng Ctrl+C hoặc `docker compose down`. Khi đổi mã nguồn và cần build lại image, dùng `docker compose up --build`. Để thử Docker Images theo job, xem [hướng dẫn riêng](DYNAMIC_CONTAINER.md).
 
@@ -81,7 +83,7 @@ docker compose -f compose.yaml -f compose.parallel.yaml stats --no-stream
 
 Dừng bằng `docker compose -f compose.yaml -f compose.parallel.yaml down`. Cấu hình này dành cho CPU, giới hạn một luồng OpenMP/BLAS mỗi worker. Với 2 OCPU và 12 GB RAM, thử một worker trước, theo dõi RAM và thời gian hoàn thành rồi mới tăng. Đo tốc độ từng model với một worker để tránh cạnh tranh CPU.
 
-Khi chạy trực tiếp, mở thêm terminal cùng môi trường và WORKSPACE, chạy `python script/worker_api.py --port 9001`. Đặt `SANDBOX_URL_2=http://127.0.0.1:9001` cho backend và khởi động lại backend. Có thể khai báo thêm đến SANDBOX_URL_8. Mỗi URL phải trỏ đến tiến trình riêng cùng cấu hình. Chỉ chạy một tiến trình backend. Health và kiểm tra model dùng worker chính. Worker phụ mất kết nối có thể làm job nhận bởi nó thất bại. Image Manager vẫn chỉ cấp một runtime mẫu tại một thời điểm.
+Khi chạy trực tiếp, mở thêm terminal cùng môi trường và WORKSPACE, chạy `python script/worker_api.py --port 9001`. Đặt `SANDBOX_URL_2=http://127.0.0.1:9001` cho backend và khởi động lại backend. Có thể khai báo thêm đến SANDBOX_URL_8. Mỗi URL phải trỏ đến tiến trình riêng cùng cấu hình. Chỉ chạy một tiến trình backend. Health và kiểm tra model dùng worker chính. Worker phụ mất kết nối có thể làm job nhận bởi nó thất bại. Image Manager mặc định cấp một runtime. Dùng [workflow chính](WORKFLOW.md) với M25_RUNTIME_SLOTS=2 để cấp hai runtime cùng lúc trên hai worker chung mạng.
 
 ## Phân tích bằng Qwen trên CPU (tùy chọn)
 
@@ -109,8 +111,8 @@ Thiếu GT thì chỉ đánh giá được kết quả trực quan và tốc đ�
 
 ## Tìm đúng tài liệu
 
-- [Sơ đồ hệ thống và từng module](WORKFLOW.md) · [Prompt bàn giao](AGENT.md) · [Lịch sử quyết định](M25_CHAT_MEMORY.md)
+- [Sơ đồ hệ thống và từng module](WORKFLOW.md) · [Prompt bàn giao](AGENT.md)
 - [CLI và runner](RUNNERS.md) · [API và cấu hình](BACKEND.md) · [Giao diện](FRONTEND.md)
-- [Kiểm thử và giới hạn](TEST_PIPELINE.md) · [Runtime mẫu](DYNAMIC_CONTAINER.md) · [Thiết kế cho TAR ngoài](IMAGE_INTAKE.md)
+- [Kiểm thử và giới hạn](TEST_PIPELINE.md) · [Runtime mẫu](DYNAMIC_CONTAINER.md) · [Docker Registry và ví dụ image](IMAGE_INTAKE.md)
 
 Chỉ dùng trong môi trường tin cậy. Các API thông thường chưa có cơ chế phân quyền từng người dùng. Không đưa khóa, dữ liệu riêng hay checkpoint không rõ nguồn vào bản demo.

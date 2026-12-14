@@ -9,6 +9,7 @@ const nav: { to: string; label: string; icon: IconName }[] = [
   { to: "/benchmark", label: "Benchmark", icon: "benchmark" },
   { to: "/workspace", label: "Duyệt nhãn", icon: "workspace" },
   { to: "/reports", label: "Báo cáo", icon: "reports" },
+  { to: "/docs", label: "Tài liệu", icon: "file" },
   { to: "/logs", label: "Nhật ký", icon: "terminal" },
 ];
 
@@ -45,7 +46,7 @@ export function Sidebar({ position, collapsed, setPosition, toggle }: {
   return <aside className="rail" data-compact={collapsed}>
     <div className="rail-brand">
       <BrandMark size={28} />
-      <strong className="text-sm leading-tight">M25 Prelabel Metrics</strong>
+      <strong className="text-sm leading-tight">M25 Prelabel Bench</strong>
       <button type="button" className="rounded p-1.5 text-slate-400 hover:text-white" aria-expanded={!collapsed}
         aria-controls="main-navigation" aria-label={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
         title={collapsed ? "Mở rộng" : "Thu gọn"} onClick={toggle}>

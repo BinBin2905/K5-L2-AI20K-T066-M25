@@ -107,7 +107,7 @@ function SeriesTab() {
           <EmptyState
             icon="layers"
             title="Chưa có series"
-            hint="Bước tiếp theo: tạo series qua API hoặc xem hướng dẫn. Ví dụ: series bdd-round-1."
+            hint="Trong Benchmark, chọn bộ ảnh có GT rồi mở Tạo series mới. Các lượt chạy lẻ nằm ở Lịch sử job."
           />
         )}
         {items.length > 0 && (
@@ -316,7 +316,7 @@ function JobsTab() {
       <Card
         title="Jobs (lịch sử)"
         icon="terminal"
-        subtitle="Tick từ 2 job trở lên để so sánh"
+        subtitle="Chọn ít nhất hai job đã hoàn tất trên cùng bộ ảnh, GT và cấu hình đánh giá."
         right={
           selected.length > 0 ? (
             <span className="flex items-center gap-1.5">

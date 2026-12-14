@@ -47,7 +47,7 @@ export default function Overview() {
   const job = done.find(j => j.job_id === id) ?? done[0];
   const metrics = job?.metrics_brief;
   return <div className="page">
-    <PageHeader title="Tổng quan" right={<Link className="primary-link" to="/benchmark?new=1"><Icon name="plus" size={16}/>Benchmark mới</Link>}/>
+    <PageHeader title="Tổng quan" description="Bắt đầu ở Thư viện nếu chưa có ảnh. Xem các lần chạy trước trong Báo cáo → Lịch sử job." right={<Link className="primary-link" to="/benchmark?new=1"><Icon name="plus" size={16}/>Benchmark mới</Link>}/>
     {jobs.error && <ErrorBanner error={jobs.error}/>}
     {jobs.isLoading && <div className="skeleton h-64"/>}
     {job && <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,1fr)]">

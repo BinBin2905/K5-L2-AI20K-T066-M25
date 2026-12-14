@@ -44,6 +44,8 @@ def inspect_tar(path):
         layers = item["Layers"]
         if (config["os"] != "linux" or config["architecture"] not in ("amd64", "arm64")
                 or not isinstance(layers, list) or not layers or len(layers) > 128
-                or any(layer not in files for layer in layers)):
+                or any(not isinstance(layer, str) or layer not in files
+                       or layer in ("manifest.json", item["Config"]) or files[layer][1] == 0
+                       for layer in layers)):
             raise ValueError("Invalid platform or layers")
         return config["architecture"], len(layers)

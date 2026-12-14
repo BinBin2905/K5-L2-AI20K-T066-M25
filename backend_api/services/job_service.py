@@ -53,7 +53,10 @@ class JobService:
         self._reserved: set[str] = set()
         self._restore()
         self.series = series
-        self._runtime_lock = threading.Lock()
+        slots = int(os.getenv("M25_RUNTIME_SLOTS", "1"))
+        if slots not in (1, 2):
+            raise ValueError("Expected one or two runtime slots")
+        self._runtime_lock = threading.BoundedSemaphore(slots)
         workers = [sandbox]
         for i in range(2, 9):
             key = f"SANDBOX_URL_{i}"
@@ -72,6 +75,15 @@ class JobService:
     def jobs_using(self, upload_id: str) -> list[str]:
         with self._lock:
             return self._using_locked({upload_id}, None)
+
+    def change_image(self, uid, update=None, *, demo=False):
+        with self._lock:
+            if self.jobs_using_model(f"managed-{uid}.api"):
+                raise ApiError(409, "model_in_use", "Image đang được job sử dụng.")
+            path = "/images/" + uid
+            if update is None:
+                return images.manager("DELETE", path)
+            return images.manager("PUT", path, json=update, params={"demo": demo})
 
     def jobs_using_model(self, name: str) -> list[str]:
         with self._lock:
@@ -92,21 +104,13 @@ class JobService:
      # ------------- create -------------
     
     def create(self, body: JobCreateRequest, *, image_key="") -> tuple[dict, int]:
-        # 1. Chuẩn hoá models[] thành [(spec, kind)] với kind='new'|'reuse'
-        specs = []
-        for idx, raw in enumerate(body.models):
-            if isinstance(raw, str):
-                spec = ModelSpec(model=raw)
-            else:
-                spec = raw.model_copy()
-            kind = "reuse" if spec.job_id else "new"
-            specs.append((spec, kind))
+        specs = [ModelSpec(model=item) if isinstance(item, str) else item.model_copy() for item in body.models]
 
         # 2. Xử lý Series (nếu có)
         series = None
         if body.series_id:
             series = self._require_series(body.series_id)
-        elif any(k == "reuse" for _, k in specs):
+        elif any(spec.job_id for spec in specs):
             raise ApiError(400, "invalid_request", "job_id chỉ hợp lệ khi có series_id")
 
         # 3. Xác định Dataset và Config (từ Series, từ from_job_id, hoặc từ body)
@@ -152,20 +156,20 @@ class JobService:
 
         # 4. Xử lý Slot (A, B...)
         resolved = []
-        for idx, (spec, kind) in enumerate(specs):
+        for idx, spec in enumerate(specs):
             slot = spec.slot or chr(ord("A") + idx)
             if not SLOT_RE.match(slot):
                 raise ApiError(422, "invalid_params", f"slot {slot!r} không hợp lệ")
-            resolved.append((spec, kind, slot))
+            resolved.append((spec, slot))
         
-        slots = [s for _, _, s in resolved]
+        slots = [s for _, s in resolved]
         if len(set(slots)) != len(slots):
             raise ApiError(409, "slot_conflict", f"slot trùng trong lượt: {slots}")
 
         # 5. Validate các job được tái sử dụng (reuse)
         reused_jobs = []
-        for spec, kind, slot in resolved:
-            if kind == "reuse":
+        for spec, slot in resolved:
+            if spec.job_id:
                 old = self._must(spec.job_id)
                 if old["status"] != "done":
                     raise ApiError(409, "job_not_done", f"Job {spec.job_id} chưa done")
@@ -178,13 +182,13 @@ class JobService:
                 reused_jobs.append((old, slot))
 
         suffixes = {}
-        if any(kind == "new" for _, kind, _ in resolved):
+        if any(not spec.job_id for spec in specs):
             suffixes = {p["id"]: p["suffix"] for p in sandbox.profiles()}
         model_paths = {}
         versions = {}
         metadata = {}
-        for spec, kind, _ in resolved:
-            if kind == "new":
+        for spec in specs:
+            if not spec.job_id:
                 if not spec.model:
                     raise ApiError(422, "invalid_params", "model bắt buộc khi không dùng job_id")
                 framework = spec.framework or cfg_defaults.get("framework", "ultralytics")
@@ -238,6 +242,8 @@ class JobService:
                 raise ApiError(409, "dataset_changed", "Dataset đã đổi trong lúc kiểm tra")
             for name, path in model_paths.items():
                 if images.managed(name):
+                    if images.metadata(name)["sha256"] != metadata[name]["sha256"]:
+                        raise ApiError(409, "model_changed", "Image đã thay đổi.")
                     continue
                 if versions[name] != file_version(path) or path != self.resolve_model(name):
                     raise ApiError(409, "model_changed", f"{name} đã đổi trong lúc kiểm tra")
@@ -248,8 +254,8 @@ class JobService:
 
             pending = []
             # 7.1. Tạo Job mới
-            for spec, kind, slot in resolved:
-                if kind == "reuse":
+            for spec, slot in resolved:
+                if spec.job_id:
                     continue
                 
                 name = spec.model
@@ -688,7 +694,6 @@ class JobService:
                     with self._lock:
                         job["model_meta"]["runtime_state"] = status
                         self._write_job(job)
-                # Image Manager permits a single live lease per workspace.
                 with self._runtime_lock, images.runtime(job, cancel_event, update) as heartbeat:
                     state = worker.run(job_id, cancel_event, started, progress_cb, heartbeat=heartbeat)
             else:

@@ -25,6 +25,9 @@ export type MetricKey =
   | "latency_p50"
   | "latency_p95"
   | "fps"
+  | "request_mean"
+  | "request_p95"
+  | "request_fps"
   | "latency_stages"
   | "confusion_matrix"
   | "threshold_sweep"
@@ -64,29 +67,14 @@ export type ParamKey =
   | "rounds";
 
 export type WarningKey =
+  | "runner_fallback_cpu"
   | "no_gt"
   | "cuda_unavailable_fallback_cpu"
   | "classes_not_in_model"
   | "device_mismatch"
   | "class_set_mismatch";
 
-export type ErrorKey =
-  | "images_required"
-  | "invalid_gt"
-  | "too_many_files"
-  | "too_large"
-  | "already_linked"
-  | "upload_in_use"
-  | "model_in_use"
-  | "model_exists"
-  | "unfair_compare"
-  | "dataset_changed"
-  | "series_config_conflict"
-  | "slot_conflict"
-  | "already_in_series"
-  | "job_not_done"
-  | "upload_missing"
-  | "import_not_allowed";
+export type ErrorKey = keyof typeof ERROR_HINTS;
 
 export type HigherIsBetter = "high" | "low" | null;
 
@@ -104,8 +92,8 @@ export interface ParamEntry {
 
 export const METRIC_LABELS: Record<MetricKey, string> = {
   mAP: "mAP",
-  mAP_50: "mAP@50",
-  mAP_75: "mAP@75",
+  mAP_50: "mAP@0.50",
+  mAP_75: "mAP@0.75",
   mAP_small: "mAP small",
   mAP_medium: "mAP medium",
   mAP_large: "mAP large",
@@ -126,16 +114,34 @@ export const METRIC_LABELS: Record<MetricKey, string> = {
   latency_p50: "P50 (ms)",
   latency_p95: "P95 (ms)",
   fps: "FPS",
+  request_mean: "Request mean (ms)",
+  request_p95: "Request P95 (ms)",
+  request_fps: "Request FPS",
   latency_stages: "Latency stages",
-  confusion_matrix: "Confusion matrix",
+  confusion_matrix: "Confusion Matrix",
   threshold_sweep: "Threshold sweep",
-  best_f1_conf: "Best F1 conf",
+  best_f1_conf: "Best F1 confidence threshold",
   ap_per_class: "AP per class",
   delta: "Δ",
   iou: "IoU",
 };
 
 export const GLOSSARY_METRICS: Record<MetricKey, MetricEntry> = {
+  request_mean: {
+    meaning: "Thời gian trung bình cho một yêu cầu dự đoán thành công, gồm mã hóa PNG, truyền ảnh và nhận kết quả.",
+    howToRead: "So trên cùng bộ ảnh và điều kiện mạng, tính cả ảnh đầu.",
+    example: "Hai lần gọi mất 80 và 120 ms cho trung bình 100 ms.", higherIsBetter: "low",
+  },
+  request_p95: {
+    meaning: "Mốc thời gian mà ít nhất 95% yêu cầu dự đoán thành công không vượt quá.",
+    howToRead: "P95 cao hơn nhiều so với trung bình gợi ý có ảnh xử lý chậm.",
+    example: "P95 180 ms nghĩa là ít nhất 95% yêu cầu xong sau ≤ 180 ms.", higherIsBetter: "low",
+  },
+  request_fps: {
+    meaning: "Số ảnh mỗi giây ước tính khi worker gọi API tuần tự, gồm cả thời gian truyền dữ liệu.",
+    howToRead: "Lấy 1.000 chia cho Request mean. Tính cả truyền dữ liệu.",
+    example: "125 ms mỗi ảnh tương ứng 8 ảnh/giây.", higherIsBetter: "high",
+  },
   mAP: {
     meaning: "Độ chính xác phát hiện tổng thể, chấm khắt khe (IoU 0.50–0.95).",
     howToRead: "Cao hơn là tốt.",
@@ -288,7 +294,7 @@ export const GLOSSARY_METRICS: Record<MetricKey, MetricEntry> = {
   },
   threshold_sweep: {
     meaning: "Kết quả khi giữ box ở các ngưỡng tin cậy 0.1 → 0.9.",
-    howToRead: "Chọn ngưỡng có F1 cao hoặc corr_rate thấp.",
+    howToRead: "Chọn ngưỡng có F1 cao hoặc correction_rate thấp.",
     example: "Ngưỡng 0.5 cho F1 cao nhất.",
     higherIsBetter: null,
   },
@@ -306,7 +312,7 @@ export const GLOSSARY_METRICS: Record<MetricKey, MetricEntry> = {
   },
   delta: {
     meaning: "Chênh lệch so với mốc so sánh (baseline).",
-    howToRead: "mAP, FPS tăng tốt; latency, corr_rate giảm tốt.",
+    howToRead: "Ưu tiên mAP, FPS cao và latency, correction_rate thấp.",
     example: "mAP +0.03 = tốt hơn 3 điểm.",
     higherIsBetter: null,
   },
@@ -320,20 +326,20 @@ export const GLOSSARY_METRICS: Record<MetricKey, MetricEntry> = {
 
 export const GLOSSARY_PARAMS: Record<ParamKey, ParamEntry> = {
   conf_threshold: {
-    meaning: "Chỉ giữ box có độ tin cậy ≥ ngưỡng (prelabel, preview).",
-    example: "0.25 bỏ box dưới 25%.",
+    meaning: "Điểm confidence tối thiểu để giữ khung cho nhãn dự đoán. Khi có GT, M25 cũng dùng các khung này để tính Precision, Recall, F1 và Confusion Matrix.",
+    example: "Đặt 0.25 thì khung có điểm 0.20 bị loại khỏi nhãn, nhưng vẫn có thể được tính vào mAP.",
   },
   eval_conf: {
-    meaning: "Ngưỡng thấp để tính mAP đúng chuẩn COCO. Thường giữ nguyên.",
-    example: "0.001",
+    meaning: "Điểm confidence tối thiểu khi suy luận để giữ dự đoán cho mAP. Đặt eval_conf ≤ conf_threshold để không bỏ sớm các khung có điểm thấp.",
+    example: "Với 0.001, khung có điểm 0.20 vẫn được xét khi tính mAP nếu model trả về khung đó.",
   },
   iou_threshold: {
-    meaning: "NMS: 2 box chồng nhau hơn mức này thì chỉ giữ 1.",
-    example: "0.7",
+    meaning: "Ngưỡng IoU giữa các khung dự đoán khi runner hỗ trợ Non-Maximum Suppression (NMS). NMS ưu tiên khung có điểm cao hơn.",
+    example: "Với ngưỡng 0.70, hai khung cùng lớp có IoU 0.85 thường chỉ còn khung có điểm cao hơn.",
   },
   correction_iou: {
-    meaning: "Box dự đoán coi là khớp GT khi IoU ≥ mức này.",
-    example: "0.5",
+    meaning: "Ngưỡng IoU để ghép khung dự đoán với Ground Truth (GT) khi đếm lỗi và ước tính số lần sửa. mAP dùng dải IoU riêng.",
+    example: "Với ngưỡng 0.50, khung đúng lớp có IoU 0.60 với GT chưa ghép có thể được tính là TP.",
   },
   classes: {
     meaning: "Chỉ chạy và đánh giá các class này. Để trống = tất cả.",
@@ -344,7 +350,7 @@ export const GLOSSARY_PARAMS: Record<ParamKey, ParamEntry> = {
     example: '{"pedestrian": 0}',
   },
   device: {
-    meaning: "cuda = GPU, cpu = CPU. Không có GPU sẽ tự chạy CPU.",
+    meaning: "Chọn CUDA hoặc CPU cho checkpoint. API tự quyết định thiết bị. ZIP dùng kết quả có sẵn.",
     example: "cuda",
   },
   skip_missing_gt: {
@@ -419,11 +425,11 @@ export const GLOSSARY_PARAMS: Record<ParamKey, ParamEntry> = {
     example: "—",
   },
   btn_accept_reject: {
-    meaning: "Accept giữ box; Reject loại box khỏi file xuất.",
+    meaning: "Accept đánh dấu đã duyệt. Reject loại khung khỏi file YOLO. Khung đang chờ vẫn được xuất.",
     example: "—",
   },
   btn_export_txt: {
-    meaning: "Xuất box đã giữ hoặc sửa thành YOLO .txt. Chưa lưu lên server.",
+    meaning: "Tải các khung chưa bị Reject của ảnh hiện tại, gồm cả khung đang chờ. Chỉnh sửa chỉ lưu trong phiên.",
     example: "image_001.txt",
   },
   baseline: {
@@ -434,6 +440,7 @@ export const GLOSSARY_PARAMS: Record<ParamKey, ParamEntry> = {
 };
 
 export const WARNING_HINTS: Record<WarningKey, string> = {
+  runner_fallback_cpu: "Kiểm tra thiết bị và khả năng hỗ trợ CUDA của runner trước khi so tốc độ.",
   no_gt:
     'Chạy không có GT nên mAP, correction_rate là "–". Chọn GT khi chạy để có số liệu.',
   cuda_unavailable_fallback_cpu:
@@ -446,16 +453,54 @@ export const WARNING_HINTS: Record<WarningKey, string> = {
     "Tập class được đánh giá khác nhau, mAP có thể lệch. Dùng cùng danh sách classes.",
 };
 
-export const ERROR_HINTS: Record<ErrorKey, string> = {
+export const ERROR_HINTS = {
+  analysis_classes: "Đối chiếu số lượng GT từng lớp giữa hai lượt và kiểm tra mapping.",
+  analysis_counts: "Chọn hai job có bảng đếm lỗi đầy đủ trước khi yêu cầu Qwen phân tích.",
+  analysis_data: "Chọn hai job có GT, cùng số ảnh đánh giá và không có ảnh lỗi.",
+  analysis_matrix: "Kiểm tra Confusion Matrix của cả hai job và đối chiếu danh sách lớp.",
+  convert_failed: "Kiểm tra định dạng nhãn và đường dẫn ảnh trong bộ GT trước khi tải lại.",
+  dataset_mismatch: "Chọn cùng bộ ảnh, GT và phiên bản dữ liệu cho các lượt cần so sánh.",
+  invalid_archive: "Kiểm tra ZIP có mở được và chứa đúng tệp cần tải.",
+  invalid_kind: "Chọn đúng loại dữ liệu ảnh hoặc nhãn chuẩn trước khi tải.",
+  invalid_params: "Kiểm tra các trường được báo lỗi. Với API, thử kiểm tra kết nối trong Thư viện.",
+  invalid_request: "Đối chiếu lựa chọn với thông báo trên rồi gửi lại.",
+  invalid_type: "Kiểm tra định dạng tệp theo yêu cầu của ô tải lên.",
+  job_changed: "Làm mới lịch sử và kiểm tra lại job trước khi thao tác.",
+  local_only: "Xem log riêng của job trong Benchmark hoặc nhờ người vận hành xem log máy chủ.",
+  managed_endpoint: "Chỉ sửa hoặc xóa API đăng ký trên web còn được cấp phép. Với cấu hình riêng, liên hệ quản trị viên.",
+  manager_config: "Nhờ người vận hành kiểm tra địa chỉ và cổng Image Manager.",
+  model_not_found: "Mở Thư viện, kiểm tra model còn tồn tại và chọn lại trong Benchmark.",
+  no_valid_files: "Kiểm tra phần mở rộng và nội dung tệp trong thư mục hoặc ZIP.",
+  not_found: "Làm mới danh sách và chọn lại mục còn tồn tại.",
+  same_job: "Chọn hai job khác nhau để so sánh.",
+  unknown_image: "Làm mới lịch sử Docker Images và chọn đúng phiên bản.",
+  sandbox_failed: "Xem log job để kiểm tra worker và tài nguyên đang dùng.",
+  preview_failed: "Thử mở ảnh khác, sau đó kiểm tra ảnh nguồn và kết quả của job.",
+  api_not_approved: "Đối chiếu URL gốc với quản trị viên. Bỏ /predict và kiểm tra đúng giao thức, cổng, đường dẫn.",
+  external_consent: "Chọn lại dịch vụ rồi xác nhận gửi bộ ảnh khi chạy Benchmark.",
+  model_changed: "Tải lại danh sách, chọn lại phiên bản model và kiểm tra mapping.",
+  image_unavailable: "Mở Docker Images để kiểm tra trạng thái. Chọn mẫu Sẵn sàng.",
+  unauthorized: "Bấm Đổi khóa và nhập lại khóa đúng vai trò. Benchmark chỉ nhận khóa người gửi.",
+  manager_error: "Làm mới lịch sử để kiểm tra trạng thái, phiên bản và báo cáo trước khi gửi lại.",
+  manager_unavailable: "Kiểm tra trạng thái Image Manager trên máy chủ rồi làm mới danh sách.",
+  simulation_disabled: "Nhờ người vận hành bật Image Manager trước khi dùng Docker Images.",
+  simulation_config: "Nhờ quản trị viên kiểm tra cấu hình ba khóa riêng của Image Manager.",
+  invalid_size: "Chọn tệp TAR không nén, có dữ liệu và tối đa 16 MiB.",
+  sandbox_unavailable: "Kiểm tra trạng thái worker ở thanh trên cùng rồi thử lại khi đã kết nối.",
+  network_error: "Kiểm tra kết nối. Làm mới danh sách để tránh gửi trùng nếu máy chủ đã nhận yêu cầu.",
+  analysis_clean: "Chọn model còn lỗi làm đối tượng phân tích hoặc xem bảng chỉ số.",
+  analysis_busy: "Chờ Qwen xử lý xong cặp hiện tại rồi thử lại.",
+  analysis_offline: "Kiểm tra dịch vụ Qwen. Bạn vẫn có thể đọc và xuất bảng số liệu.",
+  analysis_invalid: "Phản hồi chưa qua kiểm tra. Dùng bảng so sánh để đối chiếu.",
   images_required:
     'GT định dạng này cần bộ ảnh. Dùng "Kèm GT" hoặc liên kết GT với bộ ảnh.',
-  invalid_gt: "COCO cần đúng 1 file .json.",
+  invalid_gt: "Kiểm tra định dạng GT và tên ảnh. Với COCO, chọn đúng một tệp JSON.",
   too_many_files: "Tối đa 5000 file và 2GB mỗi lần. Chia nhỏ dữ liệu.",
   too_large: "Tối đa 5000 file và 2GB mỗi lần. Chia nhỏ dữ liệu.",
   already_linked: "Bộ này đã có liên kết. Chọn bộ chưa liên kết.",
   upload_in_use: "Đang có job dùng. Hủy job rồi thử lại.",
   model_in_use: "Đang có job dùng. Hủy job rồi thử lại.",
-  model_exists: "Tên file đã tồn tại. Đổi tên file rồi tải lại.",
+  model_exists: "Với API, bấm Kiểm tra kết nối ở danh sách đã đăng ký. Với file, chọn tên khác.",
   unfair_compare:
     "Hai job khác cấu hình nên không so được. Chạy lại với cùng cấu hình.",
   dataset_changed:
@@ -470,46 +515,82 @@ export const ERROR_HINTS: Record<ErrorKey, string> = {
 };
 
 export interface PageGuideEntry {
+  title: string;
   steps: string[];
   example: string;
 }
 
 export const PAGE_GUIDES: Record<
-  "library" | "benchmark" | "workspace" | "reports",
+  "overview" | "library" | "models" | "api" | "docker" | "benchmark" | "workspace" | "reports" | "jobs" | "logs" | "docs",
   PageGuideEntry
 > = {
+  overview: {
+    title: "Tổng quan",
+    steps: ["Mở Thư viện để tải ảnh và chọn nguồn dự đoán.", "Chọn Benchmark mới để chạy. Mở Duyệt nhãn từ kết quả gần đây."],
+    example: "Tìm các lần chạy cũ trong Báo cáo → Lịch sử job.",
+  },
   library: {
-    steps: [
-      "Tải ảnh (.zip).",
-      'Tải GT, hoặc bật "Kèm GT" để tải cùng lúc.',
-      "Tải model .pt hoặc .onnx (tùy chọn).",
-    ],
-    example: "bdd_val_200.zip + bdd_val_200_gt.zip",
+    title: "Ảnh và nhãn",
+    steps: ["Tải ảnh riêng hoặc ZIP ảnh. Bật Kèm GT nếu đã có nhãn chuẩn.", "Khi bật Kèm GT, chọn ZIP ảnh và ZIP nhãn rồi bấm Tải lên.", "Chọn ID bộ ảnh để kiểm tra tệp và GT đã liên kết."],
+    example: "Với YOLO, sample.png đi cùng sample.txt và classes.txt. Thiếu GT thì vẫn duyệt được dự đoán.",
+  },
+  models: {
+    title: "Mô hình",
+    steps: ["Chọn checkpoint .pt, .onnx hoặc ZIP dự đoán rồi tải lên.", "Ở Benchmark, chọn runner phù hợp với kiến trúc và đối chiếu lớp với GT."],
+    example: "Nếu đã có dịch vụ HTTP, mở Custom API. Nếu có image trên Registry, mở Docker Images.",
+  },
+  api: {
+    title: "Custom API",
+    steps: ["Nếu model đã có trong danh sách, bấm Kiểm tra kết nối. Demo nhận HTTPS công khai hoặc URL đã duyệt. Chế độ thường chỉ nhận URL đã duyệt.", "Bấm Kiểm tra và thêm. Worker kiểm tra /health và đọc /classes trước khi lưu vào thư viện chung.", "Đối chiếu tên lớp, mở Benchmark và thử một ảnh được phép chia sẻ để xác minh /predict.", "Chọn Sửa API rồi Kiểm tra và lưu để đổi tên hoặc URL. Xóa API gỡ kết nối chung khi không có job sử dụng."],
+    example: "Khi worker chạy trong Docker, 127.0.0.1 thuộc mạng của worker. Nếu kết nối lỗi, nhờ quản trị viên kiểm tra URL và token từ worker.",
+  },
+  docker: {
+    title: "Docker Images",
+    steps: ["Chọn Docker Registry, nhập tên, phiên bản và image reference.", "Bấm Tải và kiểm tra. Xem kết quả pull, kiến trúc và Image ID.", "Chỉ image tin cậy mới được thử. Đọc báo cáo trước khi duyệt.", "Mở Benchmark khi Sẵn sàng. Người gửi có thể Sửa image rồi kiểm tra và duyệt lại. Người duyệt thu hồi bản Sẵn sàng trước khi sửa hoặc chọn Xóa image khi không bận. Demo gộp hai vai trò."],
+    example: "Dùng docker.io/nhom/model:v1 hoặc ghcr.io/nhom/model:v1. Cần image tương thích M25. Trong chế độ mô phỏng chỉ có mẫu nội bộ.",
+  },
+  docs: {
+    title: "Tài liệu",
+    steps: ["Chọn quy trình cần xem. Đọc các bước và sơ đồ dữ liệu tương ứng."],
+    example: "Mở Docker Registry để xem định dạng image và lý do bị từ chối.",
+  },
+  logs: {
+    title: "Nhật ký hệ thống",
+    steps: ["Chọn file, lọc mức lỗi và nguồn phát.", "Dùng ID job làm từ khóa. Bỏ bớt bộ lọc nếu chưa thấy kết quả."],
+    example: "Nếu không có quyền đọc log máy chủ, mở log của job trong Benchmark. Không chia sẻ khóa hoặc token.",
+  },
+  jobs: {
+    title: "Lịch sử job",
+    steps: ["Lọc các job hoàn tất và chọn ít nhất hai job để so sánh.", "Kiểm tra cùng bộ ảnh, GT và ngưỡng. Chọn mốc trước khi đọc chênh lệch."],
+    example: "Nếu dữ liệu đã thay đổi, chạy lại các model trên cùng phiên bản dữ liệu.",
   },
   benchmark: {
+    title: "Benchmark",
     steps: [
       "Chọn series hoặc chạy lẻ.",
-      "Chọn bộ ảnh + GT.",
+      "Chọn bộ ảnh. Thêm GT để tính mAP, Precision và Recall.",
       "Chọn 1–8 model, runner từng slot và kiểm tra mapping GT.",
-      "Bấm Chạy, đợi xong để xem so sánh.",
+      "Docker chỉ cần khóa người gửi ở chế độ thường. Với API, kiểm tra nơi nhận ảnh. Bấm Chạy benchmark và theo dõi đến khi hoàn tất.",
     ],
     example: "A = yolo26m.pt, B = rtdetr-l.pt",
   },
   workspace: {
+    title: "Duyệt nhãn",
     steps: [
       "Chọn job đã xong.",
       "Chọn ảnh.",
       "Xem GT (nét đứt) và dự đoán.",
       "Accept/Reject, chỉnh box, tải .txt.",
     ],
-    example: "image_001.jpg → accept 3 box, reject 1",
+    example: "Xuất từng ảnh đã chỉnh trước khi đổi job, chuyển trang hoặc tải lại. Bản chỉnh sửa chỉ giữ trong phiên đang mở.",
   },
   reports: {
+    title: "Báo cáo theo Series",
     steps: [
-      "Series: xem các lượt, chọn baseline, tải CSV.",
-      "Jobs: lịch sử, sửa ghi chú, xóa.",
+      "Chọn Series và các lượt cần đối chiếu. So cùng vị trí model giữa các lượt.",
+      "Chọn lượt mốc, xem thay đổi từng chỉ số và tải CSV.",
     ],
-    example: 'Series "bdd round 1-3" → CSV',
+    example: "So lượt 3 với lượt 1 để xem thay đổi tổng thể hoặc với lượt 2 để xem thay đổi gần nhất.",
   },
 };
 
@@ -523,13 +604,13 @@ export interface WorkflowStep {
 export const WORKFLOW_STEPS: WorkflowStep[] = [
   {
     label: "Dữ liệu",
-    detail: "Tải ảnh + GT ở Library.",
+    detail: "Tải ảnh ở Thư viện. Thêm GT nếu cần đánh giá chất lượng.",
     example: "200 ảnh BDD100K + nhãn.",
     link: "/library",
   },
   {
     label: "Model",
-    detail: "Chọn file .pt hoặc .onnx và runner tương ứng.",
+    detail: "Chọn checkpoint, ZIP dự đoán, Custom API hoặc Docker Image đã duyệt.",
     example: "yolo26m.pt, rtdetr-l.pt.",
     link: "/library",
   },

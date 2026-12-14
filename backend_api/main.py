@@ -40,7 +40,7 @@ class Services:
 
 set_services(Services())
 
-app = FastAPI(title="PreLabel Eval API", version=settings.version)
+app = FastAPI(title="M25 Prelabel Bench", version=settings.version)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

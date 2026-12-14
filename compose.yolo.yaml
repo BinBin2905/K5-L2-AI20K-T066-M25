@@ -1,0 +1,33 @@
+# Private HTTP adapter. Only the worker network namespace sees loopback.
+services:
+  yolo_api:
+    image: ${COMPOSE_PROJECT_NAME}-sandbox:latest
+    pull_policy: never
+    network_mode: service:sandbox
+    depends_on:
+      sandbox:
+        condition: service_healthy
+        restart: true
+    command: ["python", "-m", "uvicorn", "examples.custom_model_api.yolo:create_app", "--factory", "--host", "127.0.0.1", "--port", "19100", "--no-access-log"]
+    volumes:
+      - ./examples/custom_model_api:/app/examples/custom_model_api:ro
+      - type: bind
+        source: ${M25_YOLO_WEIGHTS:?Set trusted COCO checkpoint}
+        target: /weights/person.pt
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      M25_YOLO_WEIGHTS: /weights/person.pt
+      M25_DEMO_TOKEN: ${M25_DEMO_TOKEN:?Missing local API token}
+      OMP_NUM_THREADS: "2"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:19100/health', headers={'Authorization':'Bearer '+os.environ['M25_DEMO_TOKEN']}), timeout=4)"]
+      interval: 8s
+      start_period: 60s
+      retries: 5
+  backend:
+    depends_on:
+      yolo_api:
+        condition: service_healthy

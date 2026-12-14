@@ -29,6 +29,25 @@ def archive(files: dict[str, bytes]) -> bytes:
     return output.getvalue()
 
 
+def test_path_and_upload_share_hash_and_gt_links(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("ALLOWED_IMPORT_ROOTS", str(tmp_path))
+    uploads = UploadService(Settings())
+    src = tmp_path / "source"
+    src.mkdir()
+    (src / "a.jpg").write_bytes(jpeg())
+    (src / "a.txt").write_text("0 0.5 0.5 0.2 0.2\n")
+    for root in (tmp_path.parent, tmp_path):
+        with pytest.raises(ApiError):
+            uploads.import_from_path("images", str(root), None, None, None, None)
+    images = uploads.import_from_path("images", str(src), None, None, None, None)
+    direct = uploads.save("images", [file("a.jpg", jpeg())], None, None, None, None)
+    assert images["content_hash"] == direct["content_hash"]
+    assert images["sample_files"] == ["a.jpg"] and images["skipped"] == 1
+    gt = uploads.import_from_path("gt", str(src / "a.txt"), None, images["upload_id"], None, None)
+    assert gt["converted"] and uploads.get(images["upload_id"])["linked_upload_id"] == gt["upload_id"]
+
+
 def test_gt_defaults_to_yolo_and_requires_matching_images(tmp_path, monkeypatch):
     monkeypatch.setenv("WORKSPACE", str(tmp_path))
     uploads = UploadService(Settings())
@@ -59,6 +78,24 @@ def test_coco_zip_keeps_only_converted_yolo(tmp_path, monkeypatch):
     assert {path.name for path in root.iterdir()} == {"gt_yolo"}
     assert (root / "gt_yolo" / "a.txt").is_file()
     assert (root / "gt_yolo" / "classes.txt").is_file()
+
+
+@pytest.mark.parametrize("name", ["../outside.jpg", "/outside.jpg", r"C:\outside.jpg"])
+def test_gt_image_names_stay_relative(name):
+    from convert import _image_relative_path
+    with pytest.raises(ValueError):
+        _image_relative_path(name)
+
+
+def test_voc_boxes_use_linked_image_size(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORKSPACE", str(tmp_path))
+    uploads = UploadService(Settings())
+    xml = (b"<annotation><filename>a.jpg</filename><object><name>car</name><bndbox>"
+           b"<xmin>2</xmin><ymin>4</ymin><xmax>10</xmax><ymax>8</ymax></bndbox></object></annotation>")
+    pair = uploads.save_pair([file("a.jpg", jpeg())], [file("a.xml", xml)], None, "voc", None)
+    gt = tmp_path / "uploads" / pair["gt"]["upload_id"] / "gt_yolo"
+    assert (gt / "classes.txt").read_text() == "car"
+    assert list(map(float, (gt / "a.txt").read_text().split())) == [0, .375, .375, .5, .25]
 
 
 def test_zip_pair_auto_converts_datasetninja_to_yolo(tmp_path, monkeypatch):

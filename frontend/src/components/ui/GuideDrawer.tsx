@@ -1,6 +1,6 @@
 // Ngăn kéo "?" ở topbar: luồng hoạt động + danh sách chỉ số đọc từ glossary.
-import { useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
 import {
   WORKFLOW_STEPS,
   PAGE_GUIDES,
@@ -17,31 +17,28 @@ export function GuideDrawer({
   open: boolean;
   onClose: () => void;
 }) {
-  const page = useLocation().pathname.slice(1);
+  const { pathname, search } = useLocation();
+  const tab = new URLSearchParams(search).get("tab") ?? "";
+  const page = pathname === "/library" && ["models", "api", "docker"].includes(tab) ? tab
+    : pathname === "/reports" && tab === "jobs" ? tab : pathname.slice(1) || "overview";
   const guide = Object.entries(PAGE_GUIDES).find(([id]) => id === page)?.[1];
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    if (open) window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    const node = dialog.current;
+    if (!open || !node) return;
+    node.showModal();
+    return () => node.close();
+  }, [open]);
 
   if (!open) return null;
   const keys = Object.keys(GLOSSARY_METRICS) as MetricKey[];
 
   return (
-    <div className="fixed inset-0 z-50 flex">
-      <div
-        className="flex-1 bg-black/55 backdrop-blur-[2px] animate-fade-in"
-        onClick={onClose}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
+    <dialog ref={dialog} onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 text-fg backdrop:bg-black/55 backdrop:backdrop-blur-[2px]"
         aria-label="Hướng dẫn"
-        className="h-full w-full max-w-md overflow-auto border-l border-border-strong bg-surface shadow-pop animate-slide-in-right"
-      >
+    >
+      <aside className="ml-auto h-full w-full max-w-md overflow-auto overscroll-contain border-l border-border-strong bg-surface shadow-pop motion-safe:animate-slide-in-right">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface/90 px-5 py-4 backdrop-blur">
           <div>
             <div className="eyebrow">Tài liệu</div>
@@ -58,11 +55,13 @@ export function GuideDrawer({
         </header>
 
         {guide && <section className="border-b border-border p-5 text-[13px]">
-          <h4 className="mb-3 font-semibold">Hướng dẫn nhanh · {page}</h4>
+          <h4 className="mb-3 font-semibold">Hướng dẫn nhanh · {guide.title}</h4>
           <ol className="list-decimal space-y-2 pl-4">{guide.steps.map(step => <li key={step}>{step}</li>)}</ol>
           <p className="mt-3 text-muted">{guide.example}</p>
         </section>}
         <section className="px-5 pb-2 pt-5">
+          <Link className="mb-4 inline-block font-medium text-accent" onClick={onClose}
+            to={"/docs?tab=" + (tab === "api" || tab === "docker" ? tab : "images")}>Xem sơ đồ Workflow</Link>
           <h4 className="eyebrow mb-3">Luồng hoạt động</h4>
           <ol className="relative space-y-4 border-l border-border pl-5">
             {WORKFLOW_STEPS.map((s, i) => (
@@ -115,6 +114,6 @@ export function GuideDrawer({
           </dl>
         </section>
       </aside>
-    </div>
+    </dialog>
   );
 }

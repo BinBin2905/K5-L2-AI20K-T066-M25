@@ -17,19 +17,26 @@ Dùng `python -m backend_api` từ gốc. [core.py](../backend_api/core.py) gi�
 
 | Lệnh | Đầu vào và kết quả |
 |---|---|
-| POST /models/connect-api | JSON `{"url":"https://model.example.org/v1"}`. So khớp M25_APPROVED_APIS trước khi gọi worker. Thành công 201 kèm name và classes. 403 nếu không được duyệt. 409 khi tên đã tồn tại. |
+| GET /models/access | Trả demo để giao diện hiển thị quyền. Backend luôn tự kiểm tra lại. |
+| GET /models | Trả name, display_name, sha256 và api_url. Chỉ có giá trị api_url khi được phép quản lý kết nối qua web. |
+| POST /models/connect-api | Gửi url và display_name tùy chọn. Kiểm tra quyền, health và classes rồi trả 201 kèm name và classes. |
+| PUT /models/{name}/api | Gửi url, display_name tùy chọn và expected_sha256 từ GET /models. Giữ tên file. Trả 409 nếu URL trùng, cấu hình URL đã đổi hoặc job đang sử dụng. |
+| DELETE /models/{name} | Gỡ model không bận. Với .api chỉ gỡ mục web được phép. Dùng /image-submissions cho managed-*.api. |
 | GET /models/{name}/classes?framework=external | Đọc lại lớp của API hiện có. Với tên managed, dùng metadata đã duyệt. |
 | GET /image-submissions/availability | Không cần khóa. Trả mode disabled, simulation hoặc docker. Tách lỗi manager_unavailable khỏi trạng thái disabled. |
 | GET /image-submissions | X-Image-Key xác định vai trò và danh sách chung. Không trả khóa trong kết quả. |
 | POST /image-submissions/fixtures | Vai trò submit gửi JSON name và version. Đọc trạng thái sau khi kiểm thử nền hoàn tất. |
-| POST /image-submissions?name=...&version=... | Vai trò submit, body TAR không nén, Content-Type application/x-tar, tối đa 16 MiB. Không thực thi. |
+| POST /image-submissions/registry | Người gửi hoặc demo gửi name, version, reference. Trả 202, đọc trạng thái qua danh sách. |
+| PUT /image-submissions/{id} | Cùng quyền gửi. Nhận name, version và reference nếu là Registry. Giữ ID và loại nguồn, trả 202 rồi kiểm thử và duyệt lại. Bản ready ở chế độ thường cần thu hồi trước. |
+| DELETE /image-submissions/{id} | Người duyệt hoặc demo gỡ đăng ký không bận, giữ cache và Registry. |
+| POST /image-submissions?name=...&version=... | Tương thích TAR cũ, chỉ cách ly. |
 | GET /image-submissions/{id}/report | Đọc lịch sử, lớp, digest của mẫu hoặc mã băm TAR. |
 | POST /image-submissions/{id}/approve?digest=... | Vai trò review. Chỉ mẫu đang chờ duyệt và đúng digest. Các thao tác reject và revoke có điều kiện theo trạng thái. |
-| POST /jobs | Với nguồn external, dùng tên và sha256 từ GET /models trong từng ModelSpec, bật allow_external khi đã xác nhận. Mẫu managed cần X-Image-Key của người gửi. |
+| POST /jobs | Với nguồn external, đặt model và expected_sha256 theo name và sha256 từ GET /models trong từng ModelSpec, bật allow_external khi đã xác nhận. Ngoài demo, mẫu managed cần X-Image-Key của người gửi. |
 
-**Vùng dữ liệu** — API tạm kiểm tra bằng file .probe- trong models, chỉ công bố tên chính thức sau khi đọc lớp thành công. Lỗi kết nối không được để lại model khả dụng. Tên managed-{id}.api là mục ảo. Thư mục cách ly của manager độc lập với workspace. Thay đổi allowlist không tự xóa API đã lưu.
+**Vùng dữ liệu** — Backend tạo file tạm `.probe-*.api` trong models để worker kiểm tra. Khi đã có lớp, backend kiểm tra job, phiên bản và URL trùng rồi thay file. Nếu kết nối lỗi, cấu hình cũ vẫn dùng được. Tên hiển thị, thời điểm lưu và SHA-256 nằm trong `models/.metadata/{name}.json`. Tên managed-{id}.api là mục ảo. Thư mục cách ly của manager độc lập với workspace. Thay đổi allowlist không tự xóa API đã lưu.
 
-**Giới hạn truy cập** — danh sách model thuộc workspace chung. Một URL đã được quản trị viên cho phép có thể được đăng ký bởi người truy cập ứng dụng. Cần kiểm soát truy cập ở tầng triển khai trước khi dùng dữ liệu riêng. Không gắn Docker socket cho frontend, backend hoặc worker.
+**Giới hạn truy cập** — danh sách model thuộc workspace chung. Người truy cập có thể thêm, sửa hoặc gỡ API web còn được phép. File quản trị thiếu metadata, cấu hình đã đổi ngoài ứng dụng và tên managed không có nút sửa. Xem [quy tắc tương thích demo](RUNNERS.md#đăng-ký-qua-giao-diện). Cần kiểm soát truy cập ở tầng triển khai trước khi dùng dữ liệu riêng. Không gắn Docker socket cho frontend, backend hoặc worker.
 
 ## Dữ liệu và thao tác
 
@@ -38,7 +45,7 @@ Dùng `python -m backend_api` từ gốc. [core.py](../backend_api/core.py) gi�
 | Kiểm tra | GET /health hỏi worker về CUDA. GET /runners lấy danh sách adapter. |
 | Nhập | POST /uploads với kind images hoặc gt. POST /uploads/pair nhận đồng thời cả hai. GT liên kết 1–1 với bộ ảnh. POST /uploads/from-path chỉ đọc dưới ALLOWED_IMPORT_ROOTS. |
 | Quản lý | GET /uploads/{id}/files phân trang. PUT /uploads/{id} thay dữ liệu. DELETE mặc định cascade=true có thể xóa cả bộ liên kết. Tải bản sao trước khi xóa. |
-| Model | GET, POST /models và DELETE /models/{name}. GET /models/{name}/classes rồi POST /models/{name}/mapping với framework, gt_id và phạm vi. |
+| Model | GET, POST /models, PUT /models/{name}/api và DELETE /models/{name}. GET /models/{name}/classes rồi POST /models/{name}/mapping với framework, gt_id và phạm vi. |
 | Chạy | POST /jobs nhận 1–8 model khác nhau, mặc định slot A–H. Trả 202 khi có job mới, 200 khi chỉ dùng lại. GET /jobs/{id} theo dõi, POST /jobs/{id}/cancel yêu cầu dừng. |
 | Kết quả | GET /jobs/{id}/result, /logs, /images hoặc /files/{path} dưới job. POST /jobs/{id}/preview-compare tạo đối chiếu. PATCH sửa ghi chú. DELETE xóa job. |
 | So sánh | GET /compare chọn một trong job_ids, group_id, series_id. Thêm format=csv để tải. /series lưu dataset, cấu hình và các vòng chạy. |
@@ -63,6 +70,8 @@ Với GT, thêm gt_upload_id. Mapping nằm trong models[].class_map, khóa là 
 ## Cấu hình
 
 [.env.example](../.env.example) liệt kê URL và biến tùy chọn. Với backend, biến tiến trình ưu tiên hơn .env rồi .env.example. Chỉ đưa dữ liệu công khai vào VITE_*. FRONTEND_URL liên quan Vite và CORS, VITE_API_URL quyết định địa chỉ API, SANDBOX_URL nối worker. Đổi xong phải restart, build lại FE nếu dùng bản tĩnh. ALLOWED_IMPORT_ROOTS trên Windows phân cách bằng dấu chấm phẩy.
+
+Upload file, giải nén ZIP và nhập từ đường dẫn được phép dùng chung hàm ghi dữ liệu có giới hạn dung lượng. Import từ đường dẫn yêu cầu ALLOWED_IMPORT_ROOTS và không nhận thư mục chứa kho upload.
 
 WORKSPACE mặc định là workspace. Thư mục uploads và uploads_meta giữ dữ liệu nhập và metadata, models giữ model, jobs giữ kết quả theo ID, series giữ lịch sử. Không chia sẻ cùng thư mục cho hai stack đang chạy. Tránh sửa tay trong lúc có job.
 

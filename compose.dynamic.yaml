@@ -1,6 +1,7 @@
 # Trusted fixture only. Use with compose.yaml and a single sandbox.
 x-runtime: &runtime
   M25_IMAGE_SIMULATION: "1"
+  M25_RUNTIME_SLOTS: ${M25_RUNTIME_SLOTS:-1}
   M25_MANAGER_KEY: ${M25_MANAGER_KEY:?Set a separate manager secret}
 
 services:
@@ -25,9 +26,11 @@ services:
     environment:
       <<: *runtime
       M25_FIXTURE_IMAGE: ${M25_FIXTURE_IMAGE:?Set the full trusted local image ID}
+      M25_TRUSTED_IMAGE_IDS: "${M25_TRUSTED_IMAGE_IDS:-}"
       M25_IMAGE_STORE: /store
       M25_RUNTIME_CPUS: ${M25_RUNTIME_CPUS:-1}
       M25_RUNTIME_MEMORY_MB: ${M25_RUNTIME_MEMORY_MB:-256}
+      M25_RUNTIME_GPU: "${M25_RUNTIME_GPU:-}"
     volumes:
       - image_store:/store
       - ${M25_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock

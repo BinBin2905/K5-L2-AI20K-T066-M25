@@ -8,10 +8,10 @@ import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, BinaryIO, Callable, Optional
 
 from backend_api.m25_env import cors_origins
-from fastapi import Request, UploadFile
+from fastapi import Request
 
 
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
@@ -155,14 +155,11 @@ def safe_join(base: Path, rel: str) -> Path:
     return target
 
 
-def stream_to_disk(upload: UploadFile, dest: Path, max_bytes: int) -> int:
+def stream_to_disk(source: BinaryIO, dest: Path, max_bytes: int) -> int:
     dest.parent.mkdir(parents=True, exist_ok=True)
     written = 0
     with open(dest, "wb") as out:
-        while True:
-            chunk = upload.file.read(1024 * 1024)
-            if not chunk:
-                break
+        while chunk := source.read(1024 * 1024):
             written += len(chunk)
             if written > max_bytes:
                 raise ApiError(400, "too_large", "Dung lượng vượt giới hạn")

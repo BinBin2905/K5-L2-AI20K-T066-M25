@@ -9,5 +9,7 @@ RUN sed -i 's/\r$//' requirements.txt && sed -e '/^# --- backend_api/,/^# --- sc
     if [ "$TORCH_VARIANT" = cpu ]; then sed -i 's/^onnxruntime-gpu/onnxruntime/' worker.txt; fi && \
     pip install --no-cache-dir --index-url "$TORCH_INDEX_BASE/$TORCH_VARIANT" $(grep -E '^torch(vision)?==' worker.txt)
 RUN pip install --no-cache-dir -r worker.txt && pip check
+# The private YOLO API shares this image and accepts multipart PNG uploads.
+RUN pip install --no-cache-dir $(grep '^python-multipart==' requirements.txt)
 COPY script/ script/
 CMD ["python","script/worker_api.py","--host","0.0.0.0"]

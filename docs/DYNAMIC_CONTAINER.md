@@ -1,5 +1,7 @@
 # Docker Images · Mẫu tin cậy theo job
 
+[Tải image từ Registry và đối chiếu ID](IMAGE_INTAKE.md) · [Bật quyền demo local](../README.md) · [Hướng dẫn web](HUONG_DAN_SU_DUNG.md)
+
 ## Chọn cách vận hành
 
 | Hoàn cảnh | Hướng dẫn |
@@ -90,7 +92,7 @@ $env:M25_FIXTURE_IMAGE = (Get-Content workspace/fixture-id.txt).Trim()
 .\.venv\Scripts\python.exe -X utf8 audit/dynamic_smoke.py
 ```
 
-Với giao diện, giữ biến trên **chỉ ở terminal chạy Image Manager** tại bước 3. Dùng ID đầy đủ dạng sha256 và 64 ký tự hex. Manager đối chiếu với image local, từ chối tag và không tự pull. Khi đổi ID, các mẫu đang sẵn sàng hoặc chờ duyệt có digest cũ bị thu hồi khi khởi động lại. Tạo phiên bản mới rồi duyệt lại. Muốn quay về mô phỏng, mở terminal mới không đặt biến này.
+Chỉ cấu hình Image ID ở Image Manager. Mẫu cục bộ dùng ID đầy đủ. Riêng luồng Registry thực hiện pull trước khi đối chiếu ID tin cậy. Khi đổi danh sách, mục đã duyệt có ID ngoài danh sách bị thu hồi khi manager khởi động lại.
 
 ```mermaid
 flowchart LR
@@ -98,7 +100,8 @@ flowchart LR
   A -->|PNG và hai ngưỡng qua stdin| C[Container mẫu]
   C -->|JSON stdout| A
   A -->|Predictions| W
-  U[TAR người dùng] --> Q[Kho cách ly]
+  U[Docker Registry] --> Q[Pull và inspect]
+  Q -->|ID tin cậy| C
 ```
 
 Container không mở cổng, dùng network none, filesystem chỉ đọc, không mount workspace, UID/GID 65532, bỏ capabilities và bật no-new-privileges. Giới hạn 1 CPU, 256 MiB RAM, 64 PID và 1.800 giây cho tiến trình mẫu. Manager cần quyền Docker trên máy chủ. Worker chỉ gọi HTTP loopback. Health và classes do adapter trả về, hai ảnh thử đen và trắng phải đi qua container trước khi cấp quyền dùng. Nếu manager khởi động lại, nó tra tên và nhãn lease để dọn container đã ghi nhận còn dang dở. Không gắn Docker socket cho backend hay worker.
@@ -145,7 +148,12 @@ Mặc định dữ liệu quản lý nằm tại thư mục cùng cấp với WO
 
 ## Quyền và vòng đời
 
-Một workspace dùng một khóa người gửi, một khóa người duyệt và một khóa dịch vụ. Hai vai trò dùng X-Image-Key qua backend, cùng thấy lịch sử. Đây chưa phải tài khoản đa người dùng. Chỉ dùng localhost với dữ liệu thử. API /image-submissions nhận TAR, /fixtures tạo mẫu, /{id}/report xem kết quả. Duyệt cần đúng digest của mẫu.
+Mỗi workspace có một khóa người gửi và một khóa người duyệt. Hai vai trò dùng `X-Image-Key` qua backend, cùng thấy lịch sử. Khóa dịch vụ chỉ dùng giữa các tiến trình. Demo local gộp hai vai trò khi không gửi khóa. Xem [bảng quyền](WORKFLOW.md#quan-ly-nguon).
+
+- **Người gửi** thêm mẫu qua `POST /image-submissions/fixtures` hoặc [Registry](IMAGE_INTAKE.md) qua `POST /image-submissions/registry`. `PUT /image-submissions/{id}` sửa cùng nguồn và trả 202. Tên và phiên bản phải là cặp duy nhất.
+- **Người duyệt** đọc `GET /image-submissions/{id}/report`, duyệt đúng digest, từ chối, thu hồi hoặc xóa đăng ký. Thu hồi có thể dừng job. Ở chế độ thường cần thu hồi bản ready trước khi sửa.
+- **Khi lưu lại**, manager giữ ID và lịch sử trạng thái, tạo báo cáo mới. Với Registry, manager đọc lại nền tảng, digest và lớp trước khi xin duyệt. Chưa duyệt lại thì mẫu không có trong `GET /models`.
+- Backend chặn sửa hoặc xóa nếu có job queued hoặc running. Manager chặn khi đang kiểm tra hoặc có runtime. `DELETE /image-submissions/{id}` gỡ mục và báo cáo, giữ image ở Registry và cache Docker. TAR không thể sửa hoặc chạy. Xóa TAR sẽ gỡ cả file cách ly.
 
 ```mermaid
 sequenceDiagram
@@ -169,7 +177,7 @@ sequenceDiagram
  M->>R: Dừng server và đóng socket
 ```
 
-API nội bộ dùng X-Manager-Key. Chỉ worker nhận port và token runtime trong bước connect của luồng job. Không ghi token hoặc địa chỉ vào job.json. TTL 60 giây, heartbeat khoảng 10 giây khi Backend poll worker, rà soát 2 giây một lần. Giới hạn một runtime job hoạt động. Cấp lặp cho cùng job đang chạy trả lại cùng lease. Thu hồi lặp không tạo runtime mới. Cleanup lỗi chuyển cleanup_failed và thử lại. Khi manager khởi động lại, phiên còn mở được đánh dấu expired rồi released sau khi dọn phiên cũ. Job gián đoạn không tự chạy lại.
+API nội bộ dùng X-Manager-Key. Chỉ worker nhận port và token runtime trong bước connect của luồng job. Không ghi token hoặc địa chỉ vào job.json. TTL 60 giây, heartbeat khoảng 10 giây khi Backend poll worker, rà soát 2 giây một lần. Mặc định một runtime job. Với M25_RUNTIME_SLOTS=2, m25.py up thêm worker thứ hai cùng mạng và tăng giới hạn lên hai ở cả backend và manager. M25_RUNTIME_GPU là chỉ số GPU tùy chọn dùng chung, không chia VRAM. Xem [cấu hình](WORKFLOW.md). Cấp lặp cho cùng job đang chạy trả lại cùng lease. Thu hồi lặp không tạo runtime mới. Cleanup lỗi chuyển cleanup_failed và thử lại. Khi manager khởi động lại, phiên còn mở được đánh dấu expired rồi released sau khi dọn phiên cũ. Job gián đoạn không tự chạy lại.
 
 ## Trước khi nhận workload thật
 

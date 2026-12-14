@@ -39,6 +39,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/models/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Access */
+        get: operations["access_models_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models/connect-api": {
         parameters: {
             query?: never;
@@ -50,6 +67,23 @@ export interface paths {
         put?: never;
         /** Connect Api */
         post: operations["connect_api_models_connect_api_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{name}/api": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Api */
+        put: operations["update_api_models__name__api_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -159,6 +193,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/image-submissions/registry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Registry */
+        post: operations["registry_image_submissions_registry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/image-submissions/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_image_submissions__uid__get"];
+        /** Update */
+        put: operations["update_image_submissions__uid__put"];
+        post?: never;
+        /** Remove */
+        delete: operations["remove_image_submissions__uid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/image-submissions/fixtures": {
         parameters: {
             query?: never;
@@ -185,23 +255,6 @@ export interface paths {
         };
         /** Status */
         get: operations["status_image_submissions__uid__report_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/image-submissions/{uid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Status */
-        get: operations["status_image_submissions__uid__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -597,10 +650,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Body_connect_api_models_connect_api_post */
-        Body_connect_api_models_connect_api_post: {
+        /** ApiConnection */
+        ApiConnection: {
             /** Url */
             url: string;
+            /**
+             * Display Name
+             * @default
+             */
+            display_name: string;
+        };
+        /** ApiUpdate */
+        ApiUpdate: {
+            /** Url */
+            url: string;
+            /**
+             * Display Name
+             * @default
+             */
+            display_name: string;
+            /** Expected Sha256 */
+            expected_sha256: string;
         };
         /** Body_create_pair_uploads_pair_post */
         Body_create_pair_uploads_pair_post: {
@@ -1027,6 +1097,8 @@ export interface components {
             classes?: {
                 [key: string]: string;
             } | null;
+            /** Api Url */
+            api_url?: string | null;
         };
         /** ModelListResponse */
         ModelListResponse: {
@@ -1080,6 +1152,8 @@ export interface components {
             classes?: {
                 [key: string]: string;
             } | null;
+            /** Api Url */
+            api_url?: string | null;
         };
         /** NamedUrl */
         NamedUrl: {
@@ -1095,6 +1169,15 @@ export interface components {
              * @default true
              */
             ok: boolean;
+        };
+        /** RegistryImage */
+        RegistryImage: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Reference */
+            reference: string;
         };
         /** SeriesCreateRequest */
         SeriesCreateRequest: {
@@ -1375,6 +1458,26 @@ export interface operations {
             };
         };
     };
+    access_models_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     connect_api_models_connect_api_post: {
         parameters: {
             query?: never;
@@ -1384,12 +1487,47 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_connect_api_models_connect_api_post"];
+                "application/json": components["schemas"]["ApiConnection"];
             };
         };
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_models__name__api_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1617,6 +1755,144 @@ export interface operations {
             };
         };
     };
+    registry_image_submissions_registry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-image-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistryImage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_image_submissions__uid__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-image-key"?: string;
+            };
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_image_submissions__uid__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-image-key"?: string;
+            };
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistryImage"] | components["schemas"]["Version"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_image_submissions__uid__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-image-key"?: string;
+            };
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     fixture_image_submissions_fixtures_post: {
         parameters: {
             query?: never;
@@ -1653,39 +1929,6 @@ export interface operations {
         };
     };
     status_image_submissions__uid__report_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-image-key"?: string;
-            };
-            path: {
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    status_image_submissions__uid__get: {
         parameters: {
             query?: never;
             header?: {
@@ -2824,6 +3067,7 @@ export interface Summary {
   threshold_sweep?: ThresholdPoint[] | null;
   best_f1_conf?: number | null;
   latency?: Latency | null;
+  request_latency?: Latency | null;
   environment?: Environment | null;
   gt_geometry?: string[] | null;
   gt_stats?: GtStats | null;

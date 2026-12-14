@@ -168,6 +168,13 @@ def load_yolo(gt_dir, images_dir, classes_file, categories):
     return coco, dict(skipped)
 
 
+def _image_relative_path(name: str) -> Path:
+    rel = Path(name.replace("\\", "/"))
+    if not rel.name or rel.anchor or ".." in rel.parts or ":" in name:
+        raise ValueError("Tên ảnh GT phải là đường dẫn tương đối trong bộ ảnh.")
+    return rel
+
+
 def load_voc(gt_dir, images_dir, categories=None):
     coco = _empty()
     xmls = sorted(gt_dir.rglob("*.xml"))
@@ -187,7 +194,7 @@ def load_voc(gt_dir, images_dir, categories=None):
     for x in xmls:
         try: root = ET.parse(x).getroot()
         except Exception: skipped["bad_xml"] += 1; continue
-        fname = root.findtext("filename", default=x.stem + ".jpg")
+        fname = _image_relative_path(root.findtext("filename", default=x.stem + ".jpg")).as_posix()
         sz = root.find("size")
         if sz is not None:
             w = int(sz.findtext("width", default="0"))
@@ -231,7 +238,7 @@ def save_yolo(coco: dict, output_dir: Path) -> list[str]:
     for a in coco["annotations"]:
         anns_by_img[a["image_id"]].append(a)
     for img in coco["images"]:
-        rel = Path(img["file_name"])
+        rel = _image_relative_path(img["file_name"])
         out = (output_dir / rel).with_suffix(".txt")
         out.parent.mkdir(parents=True, exist_ok=True)
         W, H = img["width"], img["height"]

@@ -1,4 +1,27 @@
-# Kiểm thử M25 Prelabel Metrics
+# Kiểm thử M25 Prelabel Bench
+
+<a id="crud"></a>
+## Quản lý Custom API và Docker Registry · 14/12/2026
+
+Chạy từ gốc repo với Python 3.13 trong .venv, dữ liệu tạm riêng và tắt nạp .env. Mẫu Docker được mô phỏng bằng Python. Các phép thử Registry thay Docker CLI bằng hàm giả và kiểm tra giao diện bằng phản hồi mô phỏng.
+
+| Lệnh | Phạm vi |
+|---|---|
+| `python -m pytest -q --tb=short audit/test_stack.py image_manager/test_simulation.py script/test backend_api` với `CHECK_CUDA=1` | 110 đạt. Starlette cảnh báo về httpx trong TestClient. Có kiểm tra URL trùng, cấu hình cũ, job bận, phê duyệt, đổi reference qua HTTP, nhập dữ liệu và chuyển GT từ VOC, COCO, Dataset Ninja và YOLO. |
+| `npm.cmd --prefix frontend test` | 26 đạt trong 8 file. Kiểm tra lại tiến trình từ lần nhận mới nhất. |
+| `npm.cmd --prefix frontend run lint` và `npm.cmd --prefix frontend run build` | Đạt. Vite cảnh báo chunk SeriesResults lớn hơn 500 kB. |
+| `python audit/sources_smoke.py` | Đạt. API loopback có token thử, lưu, sửa, chạy, so sánh và gỡ. |
+| `python audit/dynamic_smoke.py` | Đạt. Phân quyền, cách ly TAR, sửa, duyệt, hủy, thu hồi và xóa. |
+| `audit/sandbox_smoke.py` gọi hàm `smoke(client)` trên stack tạm | Đạt. Hai lượt TorchScript lần lượt nạp mới và dùng lại model. Có ảnh preview, hủy được job ở giai đoạn predict. |
+| `python audit/ui_smoke.py` và `python audit/ui_smoke.py --demo` | Chrome đạt ở cả hai chế độ. Thử hủy sửa, lưu lại, xác nhận đích gửi ảnh, Benchmark, thu hồi runtime, tải TXT, xóa và kiểm tra Tài liệu ở 1366 và 390 px. Demo mô phỏng sửa reference và từ chối Image ID. |
+
+Các bài kiểm tra này chưa xác minh pull, chạy container hoặc kết nối dịch vụ bên ngoài trên máy triển khai. Các số liệu Docker thật ở phần lịch sử thuộc bản cũ.
+
+## Kiểm tra Registry và demo
+
+Chạy `python -m pytest -q image_manager/test_simulation.py` để kiểm tra ID được phép, ID bị từ chối trước khi chạy, xóa khi bận và quyền demo. Test dùng Docker giả lập. Dùng `python audit/ui_smoke.py --demo` với Chrome và Playwright để thử thêm, hủy sửa, lưu, duyệt, chạy, xóa và xem trang Tài liệu ở hai kích thước. Bỏ --demo để kiểm tra phân quyền thường.
+
+Khi kiểm tra [Registry local](IMAGE_INTAKE.md#registry-demo-local), pull cả hai reference trong Thư viện. Xác minh bản invalid dừng ở Image ID và không thể duyệt. Bản person phải đi qua kiểm thử, duyệt, chạy Benchmark với actual_device=docker và runtime_state=released. API nội bộ phải phản hồi /predict với ít nhất một ảnh. Không dùng kết quả kiểm thử tổng hợp để kết luận chất lượng detector.
 
 ## Chọn kiểm thử theo phần đã sửa
 
@@ -11,7 +34,36 @@
 | So sánh và Qwen | backend_api/test_qwen.py và frontend/src/lib/explainComparison.test.ts | Muốn kiểm chứng phản hồi thật cần chạy Qwen riêng |
 | Compose đầy đủ | Kiểm tra config, sau đó khi được phép chạy [workflow](WORKFLOW.md) và xác nhận CUDA, mode, một job cho từng nguồn | Config hợp lệ không chứng minh image build được hoặc dịch vụ đã khởi động |
 
-## Kết quả kiểm tra gần nhất trên mã nguồn ngày 13/12/2026
+## Các lần thử stack trước khi bổ sung chức năng sửa ngày 14/12/2026
+
+### Stack chính
+
+Phân tích Qwen qua POST /compare/analysis trả 200 khi model cần kiểm tra có lỗi. Nếu model đó không còn lỗi tại ngưỡng đang xem, API trả 409 analysis_clean theo thiết kế.
+
+- Chạy `python -m pytest -q audit/test_stack.py image_manager/test_simulation.py script/test backend_api` với CHECK_CUDA=1. 101 kiểm thử đạt. Kiểm tra riêng hai container mẫu cùng chạy, cùng được cấp GPU 0, mạng none và dọn xong. Đây là kiểm thử cấp tài nguyên.
+- Chạy `python m25.py up -p m25dev` với cấu hình [hai worker và YOLO](WORKFLOW.md). Web, backend, sandbox, sandbox2, image_manager, yolo_api và Qwen hoạt động. Đăng ký yolo-person.api, duyệt mẫu nội bộ sau khi đối chiếu digest. Không dùng TAR.
+- Để tạo lượt kiểm tra mới, chạy `python audit/stack_compare.py ID_MAU` từ thư mục gốc, thay ID_MAU bằng 16 ký tự hex giữa managed- và .api của mẫu đã duyệt. Cần khóa gửi trong .env. Lệnh ghi một bộ ảnh, GT và ba job vào stack chính. Chỉ dùng khi được phép tạo dữ liệu thực hành.
+- Kiểm tra đã đạt trên hai ảnh tổng hợp với yolo26n.pt chạy CUDA, yolo-person.api qua HTTP và mẫu Docker. Chrome mở kết quả, hiển thị Request FPS. Ảnh bus.jpg không kèm GT trả 4 khung person qua API nội bộ. Không so chất lượng YOLO bằng GT hình chữ nhật.
+
+### Phiên thử độc lập
+
+Từ gốc repo, dùng Python trong .venv. Bài Chrome cần Chrome, Playwright cho Python và frontend đã cài gói. Chạy tuần tự, mỗi lần chỉ một Vite cho cùng thư mục. Dùng Docker Desktop Linux cho hai lệnh cuối.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m pytest -q image_manager/test_simulation.py script/test/test_sources.py
+.\.venv\Scripts\python.exe -X utf8 audit/sources_smoke.py
+.\.venv\Scripts\python.exe -X utf8 audit/dynamic_smoke.py
+.\.venv\Scripts\python.exe -X utf8 audit/ui_smoke.py --docker
+$env:M25_YOLO_WEIGHTS = "$PWD\workspace\compose-qwen\models\yolo26n.pt"
+.\.venv\Scripts\python.exe -X utf8 audit/ui_smoke.py --docker
+```
+
+- 39 kiểm thử Python đạt. 23 kiểm thử frontend đạt, lint và build đạt. Cảnh báo Starlette TestClient và chunk Vite lớn.
+- sources_smoke kiểm tra URL, quyền, token, dự đoán, request_latency, preview và so sánh. dynamic_smoke đã chạy cả mô phỏng và Docker ghim ID. Bản dùng file inspection.tar và đối chiếu SHA-256 được kiểm tra ở chế độ mô phỏng.
+- Chrome tải hai ZIP do phiên kiểm thử tạo tạm, đăng ký API, tạo job, duyệt mẫu Docker, chạy job, kiểm tra thu hồi runtime, duyệt nhãn và tải TXT. Hai mẫu cố định đạt mAP 1 trên dữ liệu tổng hợp. Đây là phép kiểm tra giao thức. YOLO26n trả 4 box person qua /predict trên bus.jpg trong phép thử riêng. Job Chrome dùng hai ảnh tổng hợp, không suy ra độ chính xác YOLO từ chúng.
+- Phiên này dùng backend, manager và worker Python tạm cùng container Docker thật. Docker nhận RTX 3050 Laptop 4096 MiB khi chạy nvidia-smi với GPU được cấp riêng. Container mẫu mặc định chạy CPU. [Thử thủ công](THUC_HANH_LOCAL.md).
+
+## Kết quả ngày 13/12/2026
 
 - Windows, Python trong .venv, CHECK_CUDA=1, workspace tạm. 96 kiểm thử pytest đạt. Starlette có cảnh báo về httpx trong TestClient.
 - Frontend có 21 kiểm thử đạt trên 6 file. Lint và build đạt. Vite cảnh báo có chunk sau minify vượt 500 kB.
@@ -26,7 +78,7 @@
 | [Docker Images](DYNAMIC_CONTAINER.md) | Mẫu chờ duyệt chưa chạy được, mẫu đã duyệt xuất hiện, thu hồi xong không tạo được job mới. TAR luôn cách ly hoặc bị từ chối. |
 | So sánh | Đổi mốc không tạo job. Khi Qwen không sẵn sàng, bảng vẫn đọc được. |
 
-Các mục trên là tiêu chí kiểm tra. Phần dưới ghi lại những lần chạy trước, không xác nhận stack mới nhất.
+Kết quả mới nhất nằm ở [đầu trang](#crud). Phần bên dưới lưu các lần chạy trước và điều kiện tái hiện.
 
 Phạm vi là working tree trên Windows, Python 3.13, Chrome headless, worker và API local. Dữ liệu tổng hợp nằm trong thư mục tạm. Mỗi bài HTTP dùng cổng và workspace riêng. Các lượt Compose CPU và Docker mẫu chạy riêng, kết quả ở dưới.
 

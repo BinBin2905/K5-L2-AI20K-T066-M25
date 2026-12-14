@@ -4,6 +4,7 @@ import os
 import secrets
 import tempfile
 import json
+import hashlib
 import tarfile
 import time
 from contextlib import ExitStack
@@ -17,7 +18,27 @@ from sandbox_smoke import Detector, archive
 from sources_smoke import start
 
 
+def practice_pair():
+    images = []
+    labels = [("classes.txt", "person")]
+    for name, color in (("sample", "white"), ("two", "orange")):
+        png = io.BytesIO()
+        Image.new("RGB", (100, 100), color).save(png, "PNG")
+        images.append((name + ".png", png.getvalue()))
+        labels.append((name + ".txt", "0 .5 .5 .8 .6"))
+    return {"images": archive(images), "gt": archive(labels)}
+
+
 def local_stack(stack, root):
+    with tarfile.open(Path(root) / "inspection.tar", "w") as tar:
+        for name, content in (
+            ("manifest.json", b'[{"Config":"config.json","Layers":["layer.tar"]}]'),
+            ("config.json", b'{"os":"linux","architecture":"amd64"}'),
+            ("layer.tar", b"placeholder"),
+        ):
+            item = tarfile.TarInfo(name)
+            item.size = len(content)
+            tar.addfile(item, io.BytesIO(content))
     env = dict(os.environ, WORKSPACE=str(Path(root)/"data"), M25_IMAGE_STORE=str(Path(root)/"store"),
                M25_IMAGE_SIMULATION="1", M25_TRUSTED_SHA256="", M25_MANAGER_KEY=secrets.token_hex(),
                M25_SUBMIT_KEY=secrets.token_hex(), M25_REVIEW_KEY=secrets.token_hex())
@@ -37,14 +58,7 @@ def run(client, env):
     assert client.get(route + "/availability").json() == {"mode": mode}
     assert client.get(route).status_code == 403
     version = dict(name="Sample", version="1")
-    payload = io.BytesIO()
-    with tarfile.open(fileobj=payload, mode="w") as tar:
-        for name, content in {"manifest.json": b'[{"Config":"config.json","Layers":["x.tar"]}]',
-                              "config.json": b'{"os":"linux","architecture":"amd64"}', "x.tar": b"placeholder"}.items():
-            entry = tarfile.TarInfo(name)
-            entry.size = len(content)
-            tar.addfile(entry, io.BytesIO(content))
-    upload = dict(params={**version,"name":"Archive"}, content=payload.getvalue(),
+    upload = dict(params={**version,"name":"Archive"}, content=(Path(env["WORKSPACE"]).parent / "inspection.tar").read_bytes(),
                   headers={**submit,"Content-Type":"application/x-tar"})
     tar_id = client.post(route, **upload).raise_for_status().json()["id"]
     assert client.post(route, **upload).status_code == 409
@@ -54,15 +68,31 @@ def run(client, env):
                       headers={**submit, "Content-Type": "application/x-tar"}).raise_for_status().json()
     item = client.post(route+"/fixtures", json=version, headers=submit).raise_for_status().json()
     path = f"{route}/{item['id']}"
-    for _ in range(300):
-        info = client.get(path, headers=review).raise_for_status().json()
-        if info["state"] == "pending_review":
-            break
-        time.sleep(.1)
-    assert info["state"] == "pending_review", info
+
+    def wait_for_review():
+        for _ in range(300):
+            info = client.get(path, headers=review).raise_for_status().json()
+            if info["state"] == "pending_review":
+                return info
+            time.sleep(.1)
+        raise AssertionError(info)
+
+    wait_for_review()
     report = client.get(f"{route}/{tar_id}/report", headers=review).json()
     assert report["state"] == "quarantined" and report["archive_sha256"] and report["digest"] is None
+    assert report["archive_sha256"] == hashlib.sha256(upload["content"]).hexdigest()
     assert client.get(route+"/"+bad["id"], headers=submit).json()["state"] == "rejected"
+    assert client.put(f"{route}/{tar_id}", json=version, headers=submit).status_code == 409
+    assert client.put(path, json=version, headers=review).status_code == 403
+    assert client.put(path, json={**version, "reference":"127.0.0.1:15000/m25/person:v1"}, headers=submit).status_code == 403
+    registry = {**version, "reference": "ghcr.io/example/model:v1"}
+    assert client.put(path, json=registry, headers=submit).status_code == 409
+    if mode == "simulation":
+        assert client.post(route+"/registry", json=registry, headers=submit).status_code == 409
+    updated = client.put(path, json={"name":"Edited", "version":"2"}, headers=submit).raise_for_status().json()
+    assert updated["id"] == item["id"] and updated["state"] == "quarantined"
+    info = wait_for_review()
+    assert info["name"] == "Edited" and info["history"].count("pending_review") == 2
     assert client.post(path+"/approve", headers=submit).status_code == 403
     assert client.post(path+"/approve", headers=review, params={"digest":"bad"}).status_code == 409
     client.post(path+"/approve", headers=review, params={"digest":info["digest"]}).raise_for_status()
@@ -84,6 +114,8 @@ def run(client, env):
                 models=[dict(model="baseline.pt", framework="custom"), spec])
     assert client.post("/jobs", json=body).status_code == 403
     jobs = client.post("/jobs", json=body, headers=submit).raise_for_status().json()["jobs"]
+    assert client.put(path, json=version, headers=submit).json()["error"] == "model_in_use"
+    assert client.delete(path, headers=review).json()["error"] == "model_in_use"
 
     def wait(job, cancel=False):
         job_path = "/jobs/"+job["job_id"]
@@ -117,6 +149,9 @@ def run(client, env):
     wait(cancel.raise_for_status().json()["jobs"][0], True)
     client.post(path+"/revoke", headers=review).raise_for_status()
     assert client.post("/jobs", json=body, headers=submit).status_code == 409
+    assert client.delete(path, headers=submit).status_code == 403
+    assert client.delete(path, headers=review).raise_for_status().json()["ok"]
+    assert client.get(path, headers=submit).status_code == 404
     for f in Path(env["WORKSPACE"]).rglob("job.json"):
         content = f.read_text(encoding="utf8")
         assert "http://127.0.0.1" not in content and all(env[k] not in content for k in ("M25_SUBMIT_KEY","M25_REVIEW_KEY","M25_MANAGER_KEY"))

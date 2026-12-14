@@ -30,6 +30,8 @@ class Stub:
 @pytest.fixture(autouse=True)
 def clear_image(monkeypatch):
     monkeypatch.delenv("M25_FIXTURE_IMAGE", raising=False)
+    monkeypatch.delenv("M25_RUNTIME_GPU", raising=False)
+    monkeypatch.delenv("M25_RUNTIME_SLOTS", raising=False)
 
 
 @pytest.fixture
@@ -45,8 +47,8 @@ def approve(manager):
     return Lease(image_id=row["id"], digest=row["digest"])
 
 
-def tar(path, extra=None, arch='amd64'):
-    entries = {"manifest.json": json.dumps([{"Config":"config.json","Layers":["layer.tar"]}]),
+def tar(path, extra=None, arch='amd64', layer='layer.tar'):
+    entries = {"manifest.json": json.dumps([{"Config":"config.json","Layers":[layer]}]),
                "config.json": json.dumps({"os":"linux","architecture":arch}), "layer.tar":"placeholder"}
     if extra:
         entries[extra] = "not executed"
@@ -57,11 +59,43 @@ def tar(path, extra=None, arch='amd64'):
             f.addfile(item, io.BytesIO(content.encode()))
 
 
+@pytest.mark.parametrize("layer", ["config.json", "manifest.json", None])
+def test_reject_invalid_layer_reference(tmp_path, layer):
+    path = tmp_path / "invalid.tar"
+    tar(path, layer=layer)
+    with pytest.raises(ValueError):
+        inspect_tar(path)
+
+
 def test_runtime_flags(monkeypatch):
     from image_manager.runtime import resource_flags
     monkeypatch.setenv("M25_RUNTIME_CPUS", "0.5")
     monkeypatch.setenv("M25_RUNTIME_MEMORY_MB", "384")
     assert resource_flags() == ["--cpus=0.5", "--memory=384m", "--memory-swap=384m"]
+    monkeypatch.setenv("M25_RUNTIME_GPU", "0")
+    assert resource_flags()[-2:] == ["--gpus", "device=0"]
+    monkeypatch.setenv("M25_RUNTIME_GPU", "all")
+    with pytest.raises(ValueError):
+        resource_flags()
+
+
+def test_two_slots(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "Runtime", Stub)
+    monkeypatch.setenv("M25_RUNTIME_SLOTS", "2")
+    manager = Manager(tmp_path)
+    spec = approve(manager)
+    manager.allocate("a", spec)
+    manager.allocate("b", spec)
+    with pytest.raises(HTTPException) as exc:
+        manager.allocate("c", spec)
+    assert exc.value.status_code == 429
+    manager.release("a")
+    manager.allocate("c", spec)
+    manager.review(spec.image_id, "revoke", "")
+    assert not manager.live
+    monkeypatch.setenv("M25_RUNTIME_SLOTS", "0")
+    with pytest.raises(ValueError):
+        Manager(tmp_path)
 
 
 def test_unsupported_arch(tmp_path):
@@ -98,6 +132,8 @@ def test_untrusted_tar_never_runs(manager, tmp_path, monkeypatch, arch):
         manager.allocate("job", Lease(image_id=uid,digest="1"*64))
     with pytest.raises(HTTPException):
         manager.submit(spec)
+    with pytest.raises(HTTPException):
+        manager.submit(spec, uid=uid, demo=True)
     manager.review(uid, "reject", "")
 
 
@@ -191,6 +227,7 @@ def test_predict_timeout_and_release(monkeypatch):
         raise httpx.ReadTimeout("test")
     monkeypatch.setattr(httpx, "stream", timeout)
     runner = object.__new__(ExternalAPIRunner)
+    runner.public = False
     runner.url, runner.token = "http://127.0.0.1:1234", "mock"
     calls = []
     monkeypatch.setattr(api, "manager", lambda method, path, **kwargs:calls.append(method))
@@ -229,3 +266,118 @@ def test_docker_cleanup_matches_lease(monkeypatch):
     assert "name=^/m25-fixture-" + uid + "$" in commands[0]
     assert "label=m25.lease=m25-fixture-" + uid in commands[0]
     assert commands[1] == ("rm", "-f", "c" * 64)
+
+
+def test_registry_pull_trust_review_and_delete(tmp_path, monkeypatch):
+    pinned = "sha256:" + "a" * 64
+    monkeypatch.setenv("M25_FIXTURE_IMAGE", pinned)
+    calls = []
+    def docker(*args, **kwargs):
+        calls.append(args)
+        if args[0] == "pull":
+            return args[-1]
+        if args[-1] == pinned:
+            return pinned
+        return "linux/amd64 " + (pinned if args[-1].endswith(":v1") else "sha256:" + "b" * 64)
+    monkeypatch.setattr(main, "docker", docker)
+    runs = []
+    monkeypatch.setattr(main, "DockerRuntime", lambda digest, uid: runs.append(digest) or Stub())
+    manager = Manager(tmp_path)
+    for ref in ("127.0.0.1:15000/m25/person:v1", "127.0.0.1:15000/m25/invalid:v1"):
+        assert main.RegistrySubmission(name="demo", version="1", reference=ref).reference == ref
+    for ref in ["127.0.0.1:15000/other/model:v1", "127.0.0.1:5000/m25/person:v1", "ghcr.io/org/model", "https://ghcr.io/org/model:v1", "other.invalid/org/model:v1", "--help"]:
+        with pytest.raises(ValueError):
+            main.RegistrySubmission(name="model", version="1", reference=ref)
+    for version in ("v2", "v1"):
+        spec = main.RegistrySubmission(name="model", version=version, reference="ghcr.io/org/model:" + version)
+        uid = manager.submit(spec)["id"]
+        with pytest.raises(HTTPException):
+            manager.delete(uid)
+        with pytest.raises(HTTPException):
+            manager.submit(spec, uid=uid)
+        manager.validate(uid)
+        row = manager.get(uid)
+        assert ("pull", "--quiet", spec.reference) in calls
+        if version == "v2":
+            assert row["state"] == "rejected" and not runs
+        else:
+            assert row["history"] == ["received", "pulling", "inspecting", "verifying", "testing", "pending_review"]
+            manager.review(uid, "approve", row["digest"])
+            manager.allocate("job", Lease(image_id=uid, digest=row["digest"]))
+            assert runs == [pinned[7:]] * 2
+            with pytest.raises(HTTPException):
+                manager.delete(uid)
+            with pytest.raises(HTTPException):
+                manager.submit(spec, uid=uid, demo=True)
+            manager.release("job")
+            with pytest.raises(HTTPException):
+                manager.submit(spec, uid=uid)
+            fixed = main.RegistrySubmission(name="new", version="2", reference="ghcr.io/org/model:v2")
+            changed = manager.submit(fixed, uid=uid, demo=True)
+            assert changed["id"] == uid and changed["state"] == "received"
+            assert not changed["digest"] and not changed["classes"] and not changed.get("platform")
+            with pytest.raises(HTTPException):
+                manager.review(uid, "approve", pinned[7:])
+            manager.validate(uid)
+            assert manager.get(uid)["state"] == "rejected" and len(runs) == 2
+            monkeypatch.setenv("M25_IMAGE_SIMULATION", "1")
+            monkeypatch.setenv("M25_MANAGER_KEY", "m"*32)
+            monkeypatch.setattr(main.app.state, "manager", manager, raising=False)
+            client = TestClient(main.app, headers={"X-Manager-Key": "m"*32})
+            result = client.put(f"/images/{uid}", json=spec.model_dump())
+            assert result.status_code == 202 and result.json()["reference"] == spec.reference
+            assert manager.get(uid)["state"] == "pending_review" and len(runs) == 3
+            assert Manager(tmp_path).get(uid)["history"].count("received") == 3
+        manager.delete(uid)
+        assert uid not in manager.images and not (tmp_path / (uid + ".json")).exists()
+
+
+def test_demo_permissions_and_public_api(tmp_path, monkeypatch):
+    from backend_api.services import model_service
+    from backend_api.core import Settings
+    from prediction_sources import public_stream
+    import socket
+    monkeypatch.setenv("M25_IMAGE_SIMULATION", "1")
+    monkeypatch.setenv("M25_DEMO_MODE", "1")
+    monkeypatch.setenv("M25_APPROVED_APIS", "")
+    assert api.authorize("", "submit") == api.authorize("", "review") == "demo"
+    monkeypatch.setattr(model_service.sandbox, "names", lambda *_: {0: "person"})
+    monkeypatch.setenv("WORKSPACE", str(tmp_path))
+    models = model_service.ModelService(Settings())
+    for url in ("http://example.org", "https://example.org?secret=1", "https://user@example.org"):
+        with pytest.raises(ApiError):
+            models.connect_api(url)
+    name = models.connect_api("https://example.org/model")["name"]
+    assert (models.models_dir / name).read_text().startswith("public+https://")
+    monkeypatch.setenv("M25_DEMO_MODE", "0")
+    with pytest.raises(ApiError):
+        models.delete(name)
+    monkeypatch.setenv("M25_DEMO_MODE", "1")
+    models.jobs_using = lambda _: ["busy"]
+    with pytest.raises(ApiError) as exc:
+        models.delete(name)
+    assert exc.value.status == 409
+    models.jobs_using = lambda _: []
+    assert models.delete(name)["ok"]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_: [(0, 0, 0, "", ("127.0.0.1", 443))])
+    with pytest.raises(ValueError, match="public IPv4"):
+        with public_stream("GET", "https://example.org/health", headers={}):
+            pytest.fail("Private address was accepted")
+
+
+def test_public_api_pins_https_and_sends_no_worker_token(tmp_path, monkeypatch):
+    import socket
+    endpoint = "https://model.example.org"
+    path = tmp_path / "demo.api"
+    path.write_text("public+" + endpoint)
+    monkeypatch.setenv("M25_API_TOKENS", json.dumps({endpoint: "private"}))
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_: [(0, 0, 0, "", ("1.1.1.1", 443))])
+    def answer(request):
+        assert request.url.host == "1.1.1.1"
+        assert request.headers["Host"] == request.extensions["sni_hostname"] == "model.example.org"
+        assert "authorization" not in request.headers
+        body = b'{"status":"ok"}' if request.url.path == "/health" else b'{"classes":{"0":"car"}}'
+        return httpx.Response(200, stream=httpx.ByteStream(body))
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(answer), **kw))
+    assert ExternalAPIRunner(path, "cpu").names == {"0": "car"}

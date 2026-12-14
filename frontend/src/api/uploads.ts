@@ -1,5 +1,5 @@
 // Upload endpoints: list/detail/files/pair/from-path/replace/delete.
-import { absoluteUrl, apiUrl, http, parseErrPayload, qs, request } from "./client";
+import { apiUrl, http, parseErrPayload, qs, request } from "./client";
 import type {
   FileItem,
   OkResponse,
@@ -31,7 +31,7 @@ export const listUploadFiles = (id: string, offset = 0, limit = 100) =>
   );
 
 export function uploadFileUrl(uploadId: string, path: string): string {
-  return absoluteUrl(
+  return apiUrl(
     `/uploads/${encodeURIComponent(uploadId)}/files/${encodeURIComponent(path)}`,
   );
 }

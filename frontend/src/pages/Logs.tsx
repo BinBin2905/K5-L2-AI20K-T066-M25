@@ -27,7 +27,7 @@ export default function LogsPage() {
 
   return <div className="page pb-24">
     <PageHeader title="Nhật ký hệ thống"
-      description="Tra cứu log API theo file, mức độ, nguồn phát và từ khóa." />
+      description="Nhập ID job để tìm sự kiện liên quan. Nếu chưa thấy kết quả, kiểm tra file và bỏ bớt bộ lọc." />
     <section aria-label="Bộ lọc">
       <form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();

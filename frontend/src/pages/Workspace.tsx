@@ -286,7 +286,7 @@ function ImageReview({
               </Badge>
             )}
             {labels.isSuccess && <CsvButton filename="duyet-nhan" rows={() => [
-              ["Job ID", "Ảnh", "ID lớp", "cx", "cy", "w", "h", "Confidence", "Trạng thái"],
+              ["Job ID", "Ảnh", "ID lớp", "cx", "cy", "w", "h", "Confidence score", "Trạng thái"],
               ...predBoxes.map(b => [jobId, file, b.classId, b.cx, b.cy, b.w, b.h, b.conf, b.status]),
             ]}>Tải CSV ảnh này</CsvButton>}
             <Button size="sm" onClick={exportYolo} disabled={!labels.isSuccess}>
@@ -469,7 +469,7 @@ export default function WorkspacePage() {
     <div className="page">
       <PageHeader
         title="Duyệt nhãn"
-        description="Đối chiếu với GT, chỉnh khung và xuất nhãn YOLO cho từng ảnh."
+        description="Xuất nhãn YOLO cho từng ảnh đã sửa trước khi đổi job, rời trang hoặc tải lại. Bản sửa chỉ được giữ trong phiên này."
       />
       <div className="space-y-5">
         <ErrorBoundary>

@@ -4,12 +4,13 @@ import logging
 from time import perf_counter
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, File, UploadFile, Form, Request
+from fastapi import APIRouter, Depends, File, UploadFile, Form, Request
 from starlette.concurrency import run_in_threadpool
 
 from backend_api.core import get_services, ApiError
 from backend_api.services import image_manager_client as images
 from backend_api.schemas.jobs import Framework
+from backend_api.schemas.models import ApiConnection, ApiUpdate
 from backend_api.services.sandbox_client import sandbox
 from backend_api.schemas import ModelListResponse, ModelUploadResponse, OkResponse
 
@@ -30,9 +31,19 @@ def list_models(svc=Depends(get_services)) -> dict:
     return result
 
 
+@router.get("/models/access")
+def access():
+    return {"demo": images.demo_mode()}
+
+
 @router.post("/models/connect-api", status_code=201)
-def connect_api(url: str = Body(embed=True, min_length=1, max_length=2048), svc=Depends(get_services)):
-    return svc.models.connect_api(url)
+def connect_api(body: ApiConnection, svc=Depends(get_services)):
+    return svc.models.connect_api(**body.model_dump())
+
+
+@router.put("/models/{name}/api")
+def update_api(name: str, body: ApiUpdate, svc=Depends(get_services)):
+    return svc.models.connect_api(name=name, **body.model_dump())
 
 
 @router.post("/models", status_code=201, response_model=ModelUploadResponse)

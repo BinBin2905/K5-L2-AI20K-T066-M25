@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   useUploads, useUploadDetail, useUploadFiles,
-  useModels,
+  useModels, useDemoMode,
   useCreateJobs,
   useCancelJob,
   useCompareGroup,
@@ -33,6 +33,7 @@ import { getJobLogs } from "../api/jobs";
 import { useToast } from "../components/ui/Toast";
 import type { JobCreateRequest, JobDetailResponse } from "../api/schema";
 import { ApiError, http } from "../api/client";
+import { ProcessSteps } from "../components/ui/ProcessSteps";
 import { HintText } from "../components/ui/HintText";
 import { MetricLabel } from "../components/ui/MetricLabel";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -151,25 +152,8 @@ function JobProgress({
         Runtime · {({provisioning:"Đang cấp", running:"Đang chạy", releasing:"Đang thu hồi", released:"Đã thu hồi", cleanup_failed:"Thu hồi thất bại"} as Record<string,string>)[job.model_meta.runtime_state]}
       </p>}
       {job.started_at && <p className="text-xs text-muted">Thời gian chạy: {Math.max(0, Math.floor(((job.finished_at ? Date.parse(job.finished_at) : now) - Date.parse(job.started_at)) / 1000))} giây</p>}
-      <div className="rounded-lg border border-border bg-surface p-3">
-        <div className="mb-3 flex justify-between text-xs font-medium">
-          <span>Quy trình</span>
-          <span aria-live="polite">{stopped ? "Dừng tại " : ""}{steps[stage]}</span>
-        </div>
-        <ol className="grid grid-cols-5 text-center text-[11px] leading-tight">
-          {steps.map((label, i) => {
-            const done = i < stage || stage === 4;
-            const tone = done ? "text-ok" : i !== stage ? "text-muted" : stopped ? "text-danger" : "text-accent";
-            return <li key={label} className={`relative ${tone}`} aria-current={i === stage ? "step" : undefined}>
-              {i > 0 && <span className={`absolute top-3 right-1/2 w-full border-t ${i <= stage ? "border-ok" : "border-border"}`} />}
-              <span className="relative z-10 mx-auto mb-1 grid size-6 place-items-center rounded-full border border-current bg-surface font-mono">
-                {done ? <Icon name="check" size={14} /> : i + 1}
-              </span>{label}
-            </li>;
-          })}
-        </ol>
-        {stage === 3 && running && <p className="mt-3 text-xs text-muted">Đã xử lý ảnh. Đang tổng hợp chỉ số và ghi báo cáo.</p>}
-      </div>
+      <ProcessSteps steps={steps} stage={stage} state={stopped ? "stopped" : stage === 4 ? "done" : stage === 0 ? "waiting" : "active"}
+        detail={stage === 3 && running ? "Đã xử lý ảnh. Đang tổng hợp chỉ số và ghi báo cáo." : undefined}/>
       <ProgressBar
         percent={job.progress.percent ?? 0}
         label={`${job.progress.done}/${job.progress.total} ảnh`}
@@ -262,8 +246,9 @@ export default function BenchmarkPage() {
     return params.has("new") && name?.endsWith(".api") ? [name] : [];
   });
   const [imageKey, setImageKey] = useState("");
-  const managed = selectedModels.some(isManagedModel);
-  const create = useCreateJobs(managed ? imageKey : undefined);
+  const demo = useDemoMode();
+  const managed = selectedModels.some(isManagedModel) && !demo;
+  const create = useCreateJobs(managed ? imageKey.trim() : undefined);
   const [classes, setClasses] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [confThreshold, setConfThreshold] = useState(0.25);
@@ -395,7 +380,10 @@ export default function BenchmarkPage() {
     }
     if (!mappingReady) return;
     const external = selectedModels.filter(name => runnerFor(name) === "external");
-    const destinations = external.map(name => catalog.find(m => m?.name === name)?.display_name || name);
+    const destinations = external.map(name => {
+      const model = catalog.find(m => m?.name === name);
+      return [model?.display_name || name, model?.api_url].filter(Boolean).join(" · ");
+    });
     if (external.length && !window.confirm(`Gửi toàn bộ ảnh của bộ ${selectedImagesId} đến ${destinations.join(", ")} để dự đoán? Chỉ tiếp tục nếu bạn được phép chia sẻ ảnh.`)) return;
     const specs = panels.map(({model, resolved}, i) => ({
       allow_external: external.includes(model),
@@ -449,7 +437,13 @@ export default function BenchmarkPage() {
     }
   }
 
-  const canRun = !((!seriesId && !imagesId) || selectedModels.length < 1);
+  const blocked = seriesId && !seriesDetail.data ? "Đợi tải cấu hình Series hoặc chọn lại Series."
+    : !selectedImagesId ? "Chọn bộ ảnh để chạy Benchmark."
+    : !selectedModels.length ? "Chọn ít nhất một mô hình."
+    : !seriesId && !thresholdsValid ? "Cần 0 ≤ eval_conf ≤ conf_threshold ≤ 1."
+    : !mappingReady ? "Kiểm tra mô hình và ghép đủ lớp GT, mỗi lớp dùng một ID riêng."
+    : managed && !imageKey.trim() ? "Nhập khóa người gửi để chạy mẫu Docker."
+    : "";
 
   // Nhãn slot hiển thị trên thẻ model, khớp với cách run() gán slot.
   function slotOf(name: string): string | null {
@@ -608,8 +602,8 @@ export default function BenchmarkPage() {
                             <span className="block truncate font-mono text-[12.5px] text-fg">
                               {m.display_name ?? m.name}
                             </span>
-                            <span className="block text-[11px] text-muted">{m.type === "external"
-                              ? isManagedModel(m.name) ? "Mẫu nội bộ · Cần khóa người gửi" : "Custom API"
+                            <span className="block truncate text-[11px] text-muted" title={m.api_url ?? undefined}>{m.type === "external"
+                              ? isManagedModel(m.name) ? (demo ? "Docker Images · Demo local" : "Docker Images · Cần khóa người gửi") : m.api_url ? "Custom API · " + m.api_url : "Custom API"
                               : `${m.type.toUpperCase()} · ${m.size_mb.toFixed(1)} MB`}</span>
                           </span>
                           <span
@@ -646,51 +640,26 @@ export default function BenchmarkPage() {
                   })}
                 </section>
               </div>
-              <Card className="lg:sticky lg:top-5" title="Cấu hình chạy" icon="benchmark" bodyClassName="!p-0">
+              <Card className="lg:sticky lg:top-5" title="Cấu hình chạy" icon="benchmark" bodyClassName="!p-0"
+                right={<Link className="text-xs font-medium text-accent" to="/docs?tab=images">Xem Workflow</Link>}>
                 <div className="p-5">
                   {!thresholdsValid && !seriesId && <p role="alert" className="text-warn text-xs">Cần 0 ≤ eval_conf ≤ conf_threshold ≤ 1.</p>}
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className="block">
-                      <span className="form-label"><MetricLabel k="conf_threshold" name="Ngưỡng xuất nhãn" /></span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={confThreshold}
-                        onChange={(e) => setConfThreshold(+e.target.value)}
-                        className="w-full field font-mono"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="form-label"><MetricLabel k="eval_conf" name="Ngưỡng đánh giá" /></span>
-                      <input
-                        type="number"
-                        step="0.001"
-                        value={evalConf}
-                        onChange={(e) => setEvalConf(+e.target.value)}
-                        className="w-full field font-mono"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="form-label"><MetricLabel k="iou_threshold" name="IoU lọc trùng" /></span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={iouThreshold}
-                        onChange={(e) => setIouThreshold(+e.target.value)}
-                        className="w-full field font-mono"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="form-label"><MetricLabel k="correction_iou" name="IoU sửa nhãn" /></span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={correctionIou}
-                        onChange={(e) => setCorrectionIou(+e.target.value)}
-                        className="w-full field font-mono"
-                      />
-                    </label>
-                    <label className="col-span-2 block">
+                  <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+                    {([
+                      ["conf_threshold", "Confidence Threshold", confThreshold, setConfThreshold],
+                      ["eval_conf", "Min Confidence (mAP)", evalConf, setEvalConf],
+                      ["iou_threshold", "NMS IoU Threshold", iouThreshold, setIouThreshold],
+                      ["correction_iou", "Matching IoU Threshold", correctionIou, setCorrectionIou],
+                    ] as const).map(([key, label, value, setValue]) => (
+                      <div key={key} className="mb-3 grid min-w-0 row-span-3 grid-rows-subgrid">
+                        <div className="form-label !mb-0"><MetricLabel k={key} name={label} htmlFor={key} /></div>
+                        <code id={key + "-key"} className="mb-1.5 block text-[11px] text-muted">{key}</code>
+                        <input id={key} name={key} aria-describedby={key + "-key"} type="number" min={0} max={1}
+                          step={key === "eval_conf" ? 0.001 : 0.01} value={value} onChange={e => setValue(+e.target.value)}
+                          className="w-full field font-mono" />
+                      </div>
+                    ))}
+                    <label className="col-span-full block">
                       <span className="form-label"><MetricLabel k="device" name="Thiết bị" /></span>
                       <input
                         disabled={selectedModels.length > 0 && selectedModels.every(name => /\.(zip|api)$/.test(name))}
@@ -717,6 +686,7 @@ export default function BenchmarkPage() {
                     <span className="form-label">Tên series mới</span>
                     <input value={seriesName} onChange={(e) => setSeriesName(e.target.value)} placeholder="Benchmark series" className="w-full field" />
                   </label>
+                  <HintText>Chọn bộ ảnh đã liên kết GT và kiểm tra ngưỡng trước khi tạo Series.</HintText>
                   <Button className="w-full" onClick={startSeries} disabled={!thresholdsValid || createSeries.isPending || !imagesId || !linkedGtId || Boolean(seriesId)}>
                     <Icon name="plus" size={14} />
                     Tạo series
@@ -731,20 +701,23 @@ export default function BenchmarkPage() {
 
                   {seriesList.error && <ErrorBanner error={seriesList.error} />}
                 </div>
+                {selectedModels.some(m => runnerFor(m) === "external" && !isManagedModel(m)) &&
+                  <p className="px-5 pb-4 text-xs leading-relaxed text-fg-dim">Worker gửi toàn bộ ảnh đã chọn đến API sau khi xác nhận. Hãy thử một ảnh trước để kiểm tra dự đoán.</p>}
                 {managed && <label className="block px-5 pb-4">
                   <span className="form-label">Khóa người gửi · chạy mẫu nội bộ</span>
-                  <input type="password" autoComplete="off" className="field w-full" value={imageKey} onChange={e=>setImageKey(e.target.value)}/>
+                  <input type="password" autoComplete="off" className="field w-full" aria-describedby="sender-help" value={imageKey} onChange={e=>setImageKey(e.target.value)}/>
+                  <span id="sender-help" className="mt-1 block text-xs text-muted">Dùng khóa gửi của Docker Images. Khóa duyệt không có quyền chạy. Container được dọn khi job kết thúc.</span>
                 </label>}
                 {/* Thanh hành động */}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-surface-2/40 px-5 py-3.5">
                   <div className="min-w-0 text-xs">
-                    {!canRun ? (
+                    {blocked ? (
                       <HintText>
-                        Chọn bộ ảnh và ít nhất một mô hình.
+                        {blocked}
                       </HintText>
                     ) : (
                       <div className="flex flex-wrap items-center gap-1.5 text-muted">
-                        {mappingReady ? "Sẵn sàng chạy" : "Kiểm tra cấu hình và mapping"}
+                        {create.isPending ? "Đang tạo job…" : "Sẵn sàng chạy"}
                         {selectedModels.map((m, i) => (
                           <Badge key={m} tone="muted">
                             <span className="h-1.5 w-1.5 rounded-full" style={{ background: slotColor(i) }} />
@@ -760,7 +733,7 @@ export default function BenchmarkPage() {
                     variant="primary"
                     onClick={run}
                     disabled={
-                      create.isPending || (managed && !imageKey) || !mappingReady || (seriesId !== "" && !seriesDetail.data) || (!seriesId && !imagesId) || selectedModels.length < 1
+                      create.isPending || Boolean(blocked)
                     }
                     className="w-full"
                   >

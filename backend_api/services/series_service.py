@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -8,8 +7,6 @@ from typing import Any, Callable, Optional
 from backend_api.core import (
     ApiError, Settings, check_id, now_iso, paginate, read_json, write_json,
 )
-
-log = logging.getLogger(__name__)
 
 
 class SeriesService:
@@ -163,13 +160,3 @@ class SeriesService:
             updated = dict(data, last_round=round_no, rounds=[*data["rounds"], row])
             self._write(updated)
             data.update(updated)
-
-    def check_dataset(self, sid: str, images_upload_id: str, gt_upload_id: str) -> None:
-        d = self.get(sid)
-        snap = d["dataset"]
-        for key, uid in (("images", images_upload_id), ("gt", gt_upload_id)):
-            cur = self.require_upload(uid, "images" if key == "images" else "gt")
-            if (snap.get(f"{key}_hash") != cur.get("content_hash")
-                    or snap.get(f"{key}_revision") != cur.get("revision")):
-                raise ApiError(409, "dataset_changed",
-                    "Upload đã đổi nội dung so với snapshot series. Tạo series mới.")

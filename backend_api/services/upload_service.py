@@ -8,9 +8,10 @@ import shutil
 import threading
 import uuid
 import zipfile
+from contextlib import nullcontext
 from pathlib import Path
 from time import perf_counter
-from typing import BinaryIO, Callable, Optional
+from typing import Callable, Optional
 
 from fastapi import UploadFile
 
@@ -114,7 +115,7 @@ class UploadService:
     def save(
         self,
         kind: str,
-        files: list[UploadFile],
+        files: list[UploadFile] | Path,
         name: Optional[str],
         linked_upload_id: Optional[str],
         ann_format: Optional[str],
@@ -133,7 +134,7 @@ class UploadService:
         staging = self.uploads_root / f".{upload_id}.in"
         start = perf_counter()
         try:
-            num, skipped, _sample, total_mb = self._fill(staging, files, kind)
+            num, skipped, total_mb = self._fill(staging, files, kind)
             filled = perf_counter()
             if num == 0:
                 raise ApiError(400, "no_valid_files", "Không có file hợp lệ sau khi lọc")
@@ -149,8 +150,7 @@ class UploadService:
             meta["revision"] = 1
             with self._lock:
                 if linked_upload_id:
-                    self._validate_link_locked(kind, linked_upload_id)
-                    peer = self._read(linked_upload_id)
+                    peer = self._validate_link_locked(kind, linked_upload_id)
                     meta["linked_upload_id"] = linked_upload_id
                     peer["linked_upload_id"] = upload_id
                     write_json(self._meta_path(upload_id), meta)
@@ -170,6 +170,7 @@ class UploadService:
                 "upload id=%s kind=%s files=%d size=%.2fMiB skipped=%d %s=%.3fs "
                 "convert=%.3fs hash=%.3fs meta=%.3fs total_service=%.3fs",
                 upload_id, kind, num, total_mb, skipped,
+                "import" if isinstance(files, Path) else
                 "unzip" if len(files) == 1 and (files[0].filename or "").lower().endswith(".zip") else "write",
                 *stages, end - start)
         return self._created(meta, skipped)
@@ -190,8 +191,8 @@ class UploadService:
         converted = self.uploads_root / f".{gt_id}.yolo"
         start = perf_counter()
         try:
-            image_count, image_skip, _, image_size = self._fill(images_dir, images, "images")
-            gt_count, gt_skip, _, gt_size = self._fill(staging, gt_files, "gt")
+            image_count, image_skip, image_size = self._fill(images_dir, images, "images")
+            gt_count, gt_skip, gt_size = self._fill(staging, gt_files, "gt")
             filled = perf_counter()
             if not image_count or not gt_count:
                 raise ApiError(400, "no_valid_files", "Không có file hợp lệ sau khi lọc")
@@ -248,16 +249,12 @@ class UploadService:
             busy = self.reserve([upload_id])
             if busy:
                 raise ApiError(409, "upload_in_use", "Upload đang được job sử dụng", job_ids=busy)
-            if tmp.exists():
-                shutil.rmtree(tmp)
-            num, skipped, _sample, total_mb = self._fill(tmp, files, meta["kind"])
+            num, skipped, total_mb = self._fill(tmp, files, meta["kind"])
             if num == 0:
                 raise ApiError(400, "no_valid_files", "Không có file hợp lệ sau khi lọc")
             ann = geom = None
             if meta["kind"] == "gt":
-                chosen = ann_format if ann_format else meta.get("ann_format")
-                geom_raw = gt_geometry
-                ann, geom = self._parse_gt_options("gt", chosen, geom_raw)
+                ann, geom = self._parse_gt_options("gt", ann_format or meta.get("ann_format"), gt_geometry)
                 linked = meta.get("linked_upload_id")
                 self._require_images_link(linked)
                 final, gt_fields, num, total_mb = self._finish_dir(
@@ -328,81 +325,14 @@ class UploadService:
     ) -> dict:
         if not self.settings.allowed_import_roots:
             raise ApiError(403, "import_not_allowed", "Tính năng import từ đường dẫn đang tắt")
-        if kind not in ("images", "gt"):
-            raise ApiError(400, "invalid_kind", "kind phải là 'images' hoặc 'gt'")
         root = Path(src_path).resolve()
         if not any(root.is_relative_to(allowed) for allowed in self.settings.allowed_import_roots):
             raise ApiError(403, "import_not_allowed", "Đường dẫn ngoài thư mục cho phép")
         if not root.exists():
             raise ApiError(400, "invalid_params", "Đường dẫn không tồn tại")
-        ann, geom = self._parse_gt_options(kind, ann_format, gt_geometry)
-        if kind == "gt":
-            self._require_images_link(linked_upload_id)
-        if linked_upload_id:
-            check_id(linked_upload_id, "linked_upload_id")
-            with self._lock:
-                self._validate_link_locked(kind, linked_upload_id)
-        upload_id = uuid.uuid4().hex[:12]
-        staging = self.uploads_root / f".{upload_id}.in"
-        try:
-            if staging.exists():
-                shutil.rmtree(staging)
-            staging.mkdir(parents=True)
-            allowed = self.settings.image_exts if kind == "images" else self.settings.gt_exts
-            num, skipped, total_mb = self._copy_from_path(root, staging, allowed)
-            if num == 0:
-                raise ApiError(400, "no_valid_files", "Không có file hợp lệ sau khi lọc")
-            final, gt_fields, num, total_mb = self._finish_dir(
-                staging, upload_id, kind, ann, geom, linked_upload_id, num, total_mb
-            )
-            if final != self.uploads_root / upload_id:
-                if (self.uploads_root / upload_id).exists():
-                    shutil.rmtree(self.uploads_root / upload_id)
-                final.rename(self.uploads_root / upload_id)
-            meta = self._new_meta(upload_id, kind, name, num, total_mb, gt_fields)
-            meta["content_hash"] = _content_hash(self.uploads_root / upload_id)
-            meta["revision"] = 1
-            with self._lock:
-                if linked_upload_id:
-                    self._validate_link_locked(kind, linked_upload_id)
-                    peer = self._read(linked_upload_id)
-                    meta["linked_upload_id"] = linked_upload_id
-                    peer["linked_upload_id"] = upload_id
-                    write_json(self._meta_path(upload_id), meta)
-                    write_json(self._meta_path(linked_upload_id), peer)
-                else:
-                    write_json(self._meta_path(upload_id), meta)
-        except Exception:
-            shutil.rmtree(staging, ignore_errors=True)
-            shutil.rmtree(self.uploads_root / upload_id, ignore_errors=True)
-            shutil.rmtree(self.uploads_root / f".{upload_id}.yolo", ignore_errors=True)
-            self._meta_path(upload_id).unlink(missing_ok=True)
-            raise
-        log.info("Import %s id=%s files=%d from=%s", kind, upload_id, num, root)
-        return self._created(meta, skipped)
-
-    def _copy_from_path(self, src: Path, dest: Path, allowed: set[str]) -> tuple[int, int, float]:
-        skipped = 0
-        num = 0
-        written = 0
-        items = [src] if src.is_file() else list(src.rglob("*"))
-        for item in items:
-            if not item.is_file():
-                continue
-            rel = self._rel_or_none(str(item.relative_to(src)) if src.is_dir() else item.name, allowed)
-            if rel is None:
-                skipped += 1
-                continue
-            if num >= self.settings.max_upload_files:
-                raise ApiError(400, "too_many_files", f"Vượt {self.settings.max_upload_files} file")
-            target = self._unique(dest, rel)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            written += item.stat().st_size
-            if written > self.settings.max_upload_bytes:
-                raise ApiError(400, "too_large", "Dung lượng vượt giới hạn")
-            shutil.copy2(item, target)
-            num += 1
-        return num, skipped, round(written / (1024 * 1024), 2)
+        if self.uploads_root.is_relative_to(root):
+            raise ApiError(400, "invalid_params", "Thư mục nguồn không được chứa kho upload.")
+        return self.save(kind, root, name, linked_upload_id, ann_format, gt_geometry)
 
     def _finish_dir(
         self,
@@ -487,7 +417,7 @@ class UploadService:
             )
         return ann, _parse_geometry(gt_geometry)
 
-    def _validate_link_locked(self, kind: str, linked_upload_id: str) -> None:
+    def _validate_link_locked(self, kind: str, linked_upload_id: str) -> dict:
         peer = self._read(linked_upload_id)
         if peer is None:
             raise ApiError(404, "not_found", f"Upload {linked_upload_id} không tồn tại")
@@ -495,29 +425,46 @@ class UploadService:
             raise ApiError(400, "invalid_kind", "Hai upload liên kết phải khác kind")
         if peer.get("linked_upload_id"):
             raise ApiError(409, "already_linked", "Upload đã được liên kết với upload khác")
+        return peer
 
-    def _fill(self, dest: Path, files: list[UploadFile], kind: str) -> tuple[int, int, list[str], float]:
+    def _fill(self, dest: Path, files: list[UploadFile] | Path, kind: str) -> tuple[int, int, float]:
         if dest.exists():
             shutil.rmtree(dest)
         dest.mkdir(parents=True)
         allowed = self.settings.image_exts if kind == "images" else self.settings.gt_exts
-        if len(files) == 1 and (files[0].filename or "").lower().endswith(".zip"):
+        if isinstance(files, Path):
+            root = files if files.is_dir() else files.parent
+            items = root.rglob("*") if root == files else [files]
+            sources = ((str(item.relative_to(root)), item) for item in items
+                       if item.is_file() and item.resolve().is_relative_to(files))
+        elif len(files) == 1 and (files[0].filename or "").lower().endswith(".zip"):
             return self._fill_zip(dest, files[0], allowed)
-        return self._fill_loose(dest, files, allowed)
+        else:
+            sources = ((item.filename or "", item) for item in files)
 
-    def _fill_zip(self, dest: Path, upload: UploadFile, allowed: set[str]) -> tuple[int, int, list[str], float]:
+        num = skipped = written = 0
+        for filename, item in sources:
+            rel = self._rel_or_none(filename, allowed)
+            if rel is None:
+                skipped += 1
+                continue
+            if num >= self.settings.max_upload_files:
+                raise ApiError(400, "too_many_files", f"Vượt {self.settings.max_upload_files} file")
+            with item.open("rb") if isinstance(item, Path) else nullcontext(item.file) as src:
+                written += stream_to_disk(src, self._unique(dest, rel), self.settings.max_upload_bytes - written)
+            num += 1
+        return num, skipped, round(written / (1024 * 1024), 2)
+
+    def _fill_zip(self, dest: Path, upload: UploadFile, allowed: set[str]) -> tuple[int, int, float]:
         size = upload.file.seek(0, 2)
         upload.file.seek(0)
         if size > self.settings.max_upload_bytes:
             raise ApiError(400, "too_large", "Dung lượng vượt giới hạn")
-        return self._extract_zip(upload.file, dest, allowed)
-
-    def _extract_zip(self, source: Path | BinaryIO, dest: Path, allowed: set[str]) -> tuple[int, int, list[str], float]:
         skipped = 0
         valid: list[tuple[zipfile.ZipInfo, Path]] = []
         declared = 0
         try:
-            archive = zipfile.ZipFile(source)
+            archive = zipfile.ZipFile(upload.file)
         except zipfile.BadZipFile as exc:
             raise ApiError(400, "invalid_archive", "File zip không hợp lệ") from exc
         with archive:
@@ -534,54 +481,18 @@ class UploadService:
                 raise ApiError(400, "too_large", "Dung lượng giải nén vượt giới hạn")
             if len(valid) > self.settings.max_upload_files:
                 raise ApiError(400, "too_many_files", f"Vượt {self.settings.max_upload_files} file")
-            num = 0
             written = 0
-            sample: list[str] = []
             for info, rel in valid:
-                target = self._unique(dest, rel)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(info) as src, open(target, "wb") as out:
-                    while True:
-                        chunk = src.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        written += len(chunk)
-                        if written > self.settings.max_upload_bytes:
-                            raise ApiError(400, "too_large", "Dung lượng giải nén vượt giới hạn")
-                        out.write(chunk)
-                num += 1
-                if len(sample) < 10:
-                    sample.append(target.relative_to(dest).as_posix())
-        return num, skipped, sample, round(written / (1024 * 1024), 2)
-
-    def _fill_loose(
-        self, dest: Path, files: list[UploadFile], allowed: set[str]
-    ) -> tuple[int, int, list[str], float]:
-        skipped = 0
-        num = 0
-        written = 0
-        sample: list[str] = []
-        for upload in files:
-            rel = self._rel_or_none(upload.filename or "", allowed)
-            if rel is None:
-                skipped += 1
-                continue
-            if num >= self.settings.max_upload_files:
-                raise ApiError(400, "too_many_files", f"Vượt {self.settings.max_upload_files} file")
-            target = self._unique(dest, rel)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            written += stream_to_disk(upload, target, self.settings.max_upload_bytes - written)
-            num += 1
-            if len(sample) < 10:
-                sample.append(target.relative_to(dest).as_posix())
-        return num, skipped, sample, round(written / (1024 * 1024), 2)
+                with archive.open(info) as src:
+                    written += stream_to_disk(src, self._unique(dest, rel), self.settings.max_upload_bytes - written)
+        return len(valid), skipped, round(written / (1024 * 1024), 2)
 
     def _rel_or_none(self, filename: str, allowed: set[str]) -> Optional[Path]:
         name = filename.replace("\\", "/").strip()
         if not name:
             return None
         rel = Path(name)
-        if rel.is_absolute() or ".." in rel.parts:
+        if rel.anchor or ".." in rel.parts:
             return None
         if any(part.startswith(".") or part == "__MACOSX" for part in rel.parts):
             return None
@@ -671,14 +582,6 @@ class UploadService:
         return body
 
 
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def _content_hash(root: Path) -> str:
     """sha256 của danh sách (rel_path, size, sha256) sắp theo rel_path."""
     rows = []
@@ -688,7 +591,8 @@ def _content_hash(root: Path) -> str:
         rel = path.relative_to(root).as_posix()
         if any(part.startswith(".") or part == "__MACOSX" for part in Path(rel).parts):
             continue
-        rows.append((rel, path.stat().st_size, _sha256_file(path)))
+        with path.open("rb") as file:
+            rows.append((rel, path.stat().st_size, hashlib.file_digest(file, "sha256").hexdigest()))
     h = hashlib.sha256()
     for rel, size, digest in rows:
         h.update(f"{rel}\0{size}\0{digest}\n".encode("utf-8"))

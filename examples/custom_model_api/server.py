@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import os
 import secrets
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
@@ -16,7 +17,7 @@ def infer(data, conf, iou):
     return {"predictions": [box] if found else []}
 
 
-def model_api(token, predict_image=infer):
+def model_api(token, predict_image=infer, *, classes=None):
     def authenticate(authorization: str = Header("")):
         if not secrets.compare_digest(authorization, f"Bearer {token}"):
             raise HTTPException(401)
@@ -28,14 +29,18 @@ def model_api(token, predict_image=infer):
         return {"status": "ok"}
 
     @app.get("/classes")
-    def classes():
-        return {"classes": {"0": "person"}}
+    def get_classes():
+        return {"classes": classes or {"0": "person", "1": "car", "2": "bike"}}
 
     @app.post("/predict")
     def predict(image: UploadFile = File(), conf: float = Form(), iou: float = Form()):
         return predict_image(image.file.read(), conf, iou)
 
     return app
+
+
+def create_app():
+    return model_api(os.environ["M25_DEMO_TOKEN"])
 
 
 if __name__ == "__main__":

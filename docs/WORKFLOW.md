@@ -1,4 +1,38 @@
-# M25 Prelabel Metrics · Workflow tổng
+# M25 Prelabel Bench · Workflow tổng
+
+[Tải image từ Registry và đối chiếu ID](IMAGE_INTAKE.md) · [Bật quyền demo local](../README.md) · [Hướng dẫn web](HUONG_DAN_SU_DUNG.md)
+
+## Chọn đường chạy model
+
+[Thực hành hai nguồn trong một phiên](THUC_HANH_LOCAL.md)
+
+```mermaid
+flowchart TD
+    A[Custom API] --> B[Backend kiểm tra URL và quyền demo]
+    B --> C[Worker gọi health và classes]
+    C --> D[Lưu .api]
+    D --> E[Chọn dataset, mapping GT và xác nhận gửi ảnh]
+    F[Docker Images] --> G{Nguồn}
+    G -->|Registry| H[Docker pull và inspect]
+    H --> I{Image ID tin cậy?}
+    I -->|Không| X[Từ chối, không chạy]
+    I -->|Có| J[Kiểm thử và dọn container thử]
+    G -->|Mẫu nội bộ| J
+    J -->|Đạt| K[Đối chiếu Image ID và duyệt]
+    K --> L[Ready]
+    L --> E
+    E -->|API| M[Worker gọi dịch vụ đã đăng ký]
+    E -->|Docker| N[Manager cấp runtime riêng cho job]
+    N --> O[Worker kết nối qua manager]
+    M --> P[Predictions và mapping theo GT]
+    O --> P
+    P --> Q[Duyệt nhãn, tính metrics khi có GT]
+    N -->|Xong, hủy, lỗi hoặc hết hạn| R[Dọn runtime]
+```
+
+**Nghiệm thu** cần phân biệt ba việc. Health và classes chỉ kiểm tra kết nối. Một job có dự đoán mới xác nhận /predict. Với Docker cần thêm mode docker và runtime được giải phóng. CUDA của worker, GPU của host và thiết bị của model bên ngoài là ba thông tin riêng. Mẫu Docker hiện chạy CPU, mặc định 1 CPU, 256 MiB và tối đa 64 PID. Dịch vụ YOLO quyết định thiết bị của mình.
+
+Trước khi cập nhật Compose, chạy `docker compose ls --all` và đối chiếu cổng, project, thư mục M25_DATA với container đang hoạt động. Tên trong .env có thể khác tên đã truyền qua -p. Phiên thực hành tự mở dịch vụ riêng và không cập nhật stack đang chạy.
 
 ## Luồng xử lý một bộ ảnh
 
@@ -23,6 +57,20 @@ flowchart TD
 
 Một lượt chạy có thể tạo nhiều job cùng group_id. Mỗi job xử lý một model. Một Series giữ cấu hình để theo dõi nhiều lượt theo vị trí A–H. Duyệt nhãn tạo file xuất riêng, báo cáo giữ điểm gốc. Nếu cần sửa GT, tạo bộ dữ liệu và lượt đánh giá mới để tránh trộn phiên bản.
 
+<a id="quan-ly-nguon"></a>
+## Quản lý nguồn dự đoán
+
+| Thao tác | Custom API | Docker Registry |
+|---|---|---|
+| Thêm | Người dùng nhập URL được duyệt và tên hiển thị tùy chọn. Worker đọc `/health` và `/classes` trước khi lưu. | Người gửi nhập tên, phiên bản và reference. Manager pull, đọc nền tảng, đối chiếu Image ID tin cậy rồi thử hai ảnh. |
+| Sửa | Đổi tên hoặc URL của mục web còn quyền. Giữ ID, giữ cấu hình cũ nếu kiểm tra lỗi. | Người gửi sửa tên, phiên bản hoặc reference. Người duyệt cần thu hồi bản Sẵn sàng trước. Lưu xong phải kiểm thử và duyệt lại. |
+| Chạy | Chọn ảnh, kiểm tra lớp theo GT, đọc đích nhận ảnh rồi xác nhận gửi. | Người duyệt duyệt đúng Image ID. Người gửi chạy Benchmark. Manager thu hồi runtime khi job kết thúc. |
+| Xóa | Người dùng gỡ cấu hình web khỏi thư viện. Dịch vụ gốc vẫn chạy. | Người duyệt gỡ đăng ký M25. Registry và cache Docker giữ nguyên. |
+
+**Thư viện dùng chung.** M25 chặn sửa và xóa khi có job chờ hoặc đang chạy. Image còn bị khóa khi kiểm thử hoặc có runtime. Thu hồi là thao tác riêng có thể dừng job. Demo local gộp hai vai trò Docker, cho sửa trực tiếp bản Sẵn sàng sau xác nhận và nhận thêm API HTTPS công khai qua IPv4 cổng 443. Không bật demo trên máy công khai.
+
+Sau khi đổi nguồn, kiểm tra lại lớp và chạy thử một ảnh trước khi so sánh cả bộ. Báo cáo cũ giữ thông tin tại thời điểm chạy. [Hợp đồng HTTP](BACKEND.md) · [Điều kiện duyệt image](IMAGE_INTAKE.md) · [Kết quả kiểm tra](TEST_PIPELINE.md#crud).
+
 <a id="hosting"></a>
 ## Trước khi mở quyền truy cập
 
@@ -39,6 +87,24 @@ Compose mặc định chỉ công bố web và backend trên loopback. Để dù
 Đối chiếu tên dự án bằng `docker compose ls`, cổng và thư mục dữ liệu với cấu hình đang dùng. Sao lưu dữ liệu và đợi hết job trước khi tạo lại container. Máy mới có thể dùng tên `m25`. Các ví dụ dưới dùng `m25dev` và web 13831 để minh họa một bản cài khác. Luôn thay bằng tên và cổng thực tế.
 
 ## Chạy GPU, Custom API và Docker Images trên cùng hệ thống
+
+### Tích hợp YOLO nội bộ và hai worker
+
+Trong .env có thể bật từng tùy chọn dưới đây trước khi chạy m25.py up. Giữ nguyên tên project, M25_DATA và cổng hiện hành.
+
+```dotenv
+M25_YOLO_WEIGHTS=./workspace/manual-kit/yolo26n.pt
+M25_RUNTIME_SLOTS=2
+M25_RUNTIME_GPU=0
+```
+
+- M25_YOLO_WEIGHTS trỏ tới checkpoint COCO tin cậy ngoài thư mục models nhận upload. [Overlay YOLO](../compose.yolo.yaml) gắn file chỉ đọc, chạy API trên CPU và chỉ mở tại loopback của worker. m25.py thêm yolo-person vào danh sách duyệt, giữ URL khác và tạo token nội bộ nếu chưa có. Dùng **Thư viện → Custom API** với `http://127.0.0.1:19100` hoặc chọn yolo-person.api đã đăng ký. Địa chỉ này được worker gọi bên trong Docker.
+- M25_RUNTIME_SLOTS mặc định 1. Giá trị 2 thêm [worker thứ hai](../compose.dynamic-parallel.yaml) cùng mạng với worker chính và manager. Hai worker nhận job từ cùng hàng đợi, dùng chung GPU vật lý. Không ghép compose.parallel.yaml. Trên máy ít VRAM, đặt 1 nếu hai checkpoint lớn tranh bộ nhớ.
+- M25_RUNTIME_GPU tùy chọn cấp một GPU theo chỉ số cho container mẫu tin cậy. Bỏ biến để giữ CPU. Cấp quyền không làm chương trình mẫu dùng CUDA. Mẫu vẫn vẽ khung cố định bằng Pillow. Không có giới hạn VRAM riêng giữa các job.
+
+Khi bật đủ hai tùy chọn đầu, kiểm tra frontend, backend, sandbox, sandbox2, yolo_api, image_manager và qwen. Chạy `docker compose -p m25dev ps -a` nếu project thực là m25dev. Dùng lại m25.py up để cập nhật, tránh làm mất các overlay khi chạy Compose cơ bản. Nếu tắt dịch vụ tùy chọn, kiểm tra và dừng riêng dịch vụ cũ còn tồn tại.
+
+**So sánh ba nguồn** — đăng ký API, duyệt mẫu theo hướng dẫn dưới, tải ảnh và GT của bạn. Chọn yolo26n.pt, yolo-person.api và mẫu đã duyệt, lớp person và thiết bị cuda. Dán khóa gửi và xác nhận. Script `audit/stack_compare.py` tự tạo hai ảnh tổng hợp để kiểm tra giao thức. YOLO có thể trả 0 box. Dùng ảnh người và GT độc lập để đánh giá độ chính xác.
 
 [Hướng dẫn thao tác trên web](HUONG_DAN_SU_DUNG.md) · [Cài đặt](README.md) · [Hợp đồng model](RUNNERS.md) · [Image Manager](DYNAMIC_CONTAINER.md)
 
@@ -87,7 +153,7 @@ Tên traffic-v1 do quản trị viên đặt. Địa chỉ trên chỉ minh họ
 
 - `M25_APPROVED_APIS` thuộc backend. Tên bắt đầu bằng chữ hoặc số, tối đa 63 ký tự, có thể thêm dấu gạch ngang hoặc gạch dưới. Tránh tiền tố managed-. Mỗi mục cách nhau bằng khoảng trắng.
 - `M25_API_TOKENS` thuộc worker. Khóa JSON phải khớp URL gốc. Không đưa token vào URL, VITE_, Git hoặc biểu mẫu web.
-- Xóa URL khỏi danh sách duyệt sẽ chặn đăng ký mới. Để thu hồi dịch vụ đã đăng ký, kiểm tra model .api đã lưu trong thư viện, dừng sử dụng, gỡ model khi hết job phụ thuộc và thu hồi token ở nhà cung cấp.
+- Trước khi thu hồi, đợi hết job rồi gỡ kết nối trên web. Sau đó bỏ URL khỏi danh sách duyệt và thu hồi token ở nhà cung cấp. Nếu bỏ URL trước, web sẽ khóa sửa và xóa nhưng file .api cũ vẫn còn. Quản trị viên cần xử lý file trên máy chủ.
 - Nếu chưa có API thật, dùng [bài thực hành](THUC_HANH_LOCAL.md). Webhook.site mặc định chỉ nhận request thử.
 
 **Người dùng** mở [Thư viện → Custom API](http://127.0.0.1:13831/library?tab=api), dán URL gốc đã duyệt và bấm **Kiểm tra và thêm**. Nếu dịch vụ đã có trong thư viện, bấm **Kiểm tra kết nối**. Khi tên và danh sách lớp đúng, chọn **Mở Benchmark**, chọn bộ ảnh và kiểm tra mapping. Xác nhận gửi ảnh khi bạn được phép.
@@ -111,7 +177,7 @@ Ba khóa phải khác nhau, mỗi khóa ít nhất 32 ký tự. `M25_MANAGER_KEY
 
 - Nếu có mẫu **Sẵn sàng**, chọn **Mở Benchmark** và chuyển thẳng đến bước chạy.
 - Nếu chưa có, chọn **Mẫu M25 · person**, nhập tên và phiên bản mới. Bấm **Kiểm thử mẫu**. Đợi **Chờ duyệt**.
-- Nếu chọn **Tệp TAR · chỉ kiểm tra**, file được kiểm tra cấu trúc và cách ly. Không có bước chạy TAR. Để dùng model riêng, chọn Custom API, checkpoint hoặc ZIP dự đoán.
+- Với image trên Docker Hub hoặc GHCR, chọn **Docker Registry**, nhập reference và bấm **Tải và kiểm tra**. Xem [điều kiện chấp nhận](IMAGE_INTAKE.md).
 
 **Người duyệt** — mở danh sách bằng khóa duyệt. Nếu dùng cùng trình duyệt để kiểm thử, bấm **Đổi khóa** trước.
 
@@ -119,7 +185,7 @@ Ba khóa phải khác nhau, mỗi khóa ít nhất 32 ký tự. `M25_MANAGER_KEY
 .\.venv\Scripts\python.exe m25.py review
 ```
 
-Đối chiếu báo cáo, lớp person và Image ID với giá trị in ở mục 1, bỏ tiền tố sha256: khi so sánh. Bấm **Duyệt mẫu** khi đúng mẫu tin cậy. Khi build cho ra Image ID mới, manager thu hồi mẫu gắn ID cũ. Hãy gửi và duyệt phiên bản mới.
+Đối chiếu báo cáo, lớp person và Image ID với giá trị in ở mục 1, bỏ tiền tố sha256: khi so sánh. Bấm **Duyệt mẫu** khi đúng mẫu tin cậy. Khi build cho ra Image ID mới, manager thu hồi mẫu gắn ID cũ. Người gửi có thể sửa mục đã thu hồi rồi đề nghị duyệt lại.
 
 **Chạy** — người gửi chọn **Mở Benchmark**, chọn bộ ảnh, kiểm tra runner API model bên ngoài, dán lại **khóa gửi** ở ô chạy mẫu và xác nhận. Sau khi dán khóa có thể thay nội dung clipboard bằng `Set-Clipboard -Value 'M25'`.
 
@@ -145,7 +211,7 @@ Thanh trên cùng cho biết khả năng của worker. Nếu chỉ chọn API, m
 | Worker | script/worker_api.py → pipeline.py | Đọc model và dữ liệu từ workspace chung, ghi kết quả theo job. CLI script/main.py dùng cùng pipeline. |
 | [Nguồn dự đoán](RUNNERS.md) | script/runners.py và prediction_sources.py | Chạy checkpoint, đọc ZIP hoặc gọi HTTP. Ghép lớp theo GT trước khi đánh giá trong metrics.py. |
 | [So sánh](INTRO.md) | routers/compare.py → services/qwen.py | So sánh lại từ kết quả lưu sẵn. Backend tính số liệu, Qwen đề xuất giả thuyết theo yêu cầu. |
-| [Image Manager](DYNAMIC_CONTAINER.md) | image_manager/main.py → validation.py, runtime.py | Kho riêng, kiểm tra TAR và cấp runtime cho mẫu nội bộ. Chỉ manager trong cấu hình dynamic gắn Docker socket. |
+| [Image Manager](DYNAMIC_CONTAINER.md) | image_manager/main.py, runtime.py | Pull từ Registry, kiểm tra ID, thử container và cấp runtime. Chỉ manager gắn Docker socket. |
 | Demo | landing/serve_landing.py | Phục vụ nội dung minh họa và dự đoán có sẵn, độc lập với job thật. |
 
 Trong Compose mặc định có frontend, backend, sandbox và Qwen. Sơ đồ dưới dùng cổng dev mặc định và bao gồm cả nhánh tùy chọn. Các đường dẫn routers và services tính từ backend_api/.
@@ -169,7 +235,7 @@ flowchart LR
   B -. cấp và thu hồi .-> M[Image Manager · 9010]
   M -. chỉ mẫu tin cậy .-> T[Runtime tạm]
   R -. HTTP nội bộ .-> T
-  M --> Q[(Kho cách ly TAR)]
+  M --> Q[Registry và Docker Engine]
 ```
 
 Đường liền là luồng thông thường. Đường đứt là [runtime tùy chọn](DYNAMIC_CONTAINER.md). Manager phục vụ mẫu bằng Python hoặc chuyển ảnh sang container Docker qua stdin và nhận JSON từ stdout. Landing ở 4100 dùng dữ liệu tính sẵn và dẫn sang ứng dụng. CLI có thể chạy trực tiếp, bỏ qua hàng đợi của API.
@@ -188,16 +254,19 @@ flowchart TD
   A[main.py hoặc worker_api.py] --> B[PipelineConfig]
   B --> C[PreLabelPipeline]
   C --> D[Chọn runner theo framework]
-  D --> E[Chuẩn hóa box theo pixel và lớp]
+  D --> E[Suy luận với eval_conf và NMS nếu hỗ trợ iou_threshold]
+  E --> F[Chuẩn hóa box theo pixel và lớp]
   G[GT và phạm vi lớp] --> H[Ghép ID]
-  E --> H
-  H --> I[Ngưỡng xuất nhãn]
-  H --> J[Đánh giá nếu có GT]
+  F --> H
+  H --> I[Lọc theo conf_threshold]
+  H -->|Có GT| J[mAP trên dự đoán từ eval_conf]
   I --> K[YOLO và preview]
+  I -->|Có GT| M[Ghép GT theo correction_iou]
+  M --> L
   J --> L[Metrics và báo cáo]
 ```
 
-- [convert.py](../script/convert.py) và [gt_loader.py](../script/gt_loader.py) đọc định dạng GT, chuẩn hóa lớp. Có GT thì đối chiếu ID đầu ra với danh sách GT. Thiếu GT thì kiểm tra tên lớp model.
+- [convert.py](../script/convert.py) chuẩn hóa COCO, VOC, Supervisely và Dataset Ninja sang YOLO. [gt_loader.py](../script/gt_loader.py) đọc nhãn YOLO và ghép lớp theo ID của GT. Khi xử lý từng ảnh, pipeline dùng lại kích thước ảnh đã giải mã để đọc GT và xuất nhãn. Không có GT thì dùng ID của model.
 - [runners.py](../script/runners.py) và [prediction_sources.py](../script/prediction_sources.py) cung cấp sáu lựa chọn. Chọn theo framework vì cùng đuôi .pt có nhiều giao thức. [Hợp đồng từng loại](RUNNERS.md).
 - [pipeline.py](../script/pipeline.py) chuẩn bị, dự đoán, lọc, ghi kết quả. [metrics.py](../script/metrics.py) đối chiếu dự đoán với GT. Đọc summary.json, report.json theo ảnh, class_resolution.json và error_report.json khi điều tra.
 

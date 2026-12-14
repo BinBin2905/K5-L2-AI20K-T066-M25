@@ -1,0 +1,4 @@
+# Negative example. The process exits without reading M25 prediction requests.
+FROM python:3.13-slim
+USER 65532:65532
+CMD ["python", "-c", "print('not a prediction server')"]

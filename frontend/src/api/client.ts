@@ -1,6 +1,4 @@
 // HTTP client dùng fetch — ApiError đầy đủ field lỗi backend.
-import type { Warning, CompareDiffItem } from "./schema";
-
 export const API_URL: string =
   import.meta.env.VITE_API_URL.replace(/\/+$/, "");
 
@@ -10,9 +8,7 @@ export class ApiError extends Error {
   missing?: string[];
   invalid?: { field: string; reason: string }[];
   jobIds?: string[];
-  diff?: CompareDiffItem[] | unknown;
-  warnings?: Warning[];
-  raw?: unknown;
+  diff?: unknown;
 
   constructor(args: {
     status: number;
@@ -22,8 +18,6 @@ export class ApiError extends Error {
     invalid?: { field: string; reason: string }[];
     jobIds?: string[];
     diff?: unknown;
-    warnings?: Warning[];
-    raw?: unknown;
   }) {
     super(args.message);
     this.name = "ApiError";
@@ -33,18 +27,11 @@ export class ApiError extends Error {
     this.invalid = args.invalid;
     this.jobIds = args.jobIds;
     this.diff = args.diff;
-    this.warnings = args.warnings;
-    this.raw = args.raw;
   }
 }
 
 export function apiUrl(path: string): string {
-  return `${API_URL.replace(/\/$/, "")}${path}`;
-}
-
-export function absoluteUrl(urlOrPath: string): string {
-  if (/^https?:\/\//i.test(urlOrPath)) return urlOrPath;
-  return apiUrl(urlOrPath.startsWith("/") ? urlOrPath : `/${urlOrPath}`);
+  return API_URL + path;
 }
 
 export function parseErrPayload(status: number, data: unknown): ApiError {
@@ -65,31 +52,23 @@ export function parseErrPayload(status: number, data: unknown): ApiError {
         ? (o.invalid as { field: string; reason: string }[])
         : undefined,
       jobIds: Array.isArray(o.job_ids) ? (o.job_ids as string[]) : undefined,
-      diff: o.diff as unknown,
-      warnings: Array.isArray(o.warnings)
-        ? (o.warnings as Warning[])
-        : undefined,
-      raw: data,
+      diff: o.diff,
     });
   }
   return new ApiError({
     status,
     code: `http_${status}`,
     message: `HTTP ${status}`,
-    raw: data,
   });
 }
-
-type Json = unknown;
 
 export async function request<T>(
   method: string,
   path: string,
-  body?: Json,
+  body?: unknown,
   opts?: {
     signal?: AbortSignal;
     headers?: Record<string, string>;
-    raw?: boolean;
   },
 ): Promise<T> {
   const headers: Record<string, string> = { ...(opts?.headers ?? {}) };
@@ -113,19 +92,6 @@ export async function request<T>(
       message: `Không kết nối được backend (${API_URL}). ${(e as Error).message}`,
     });
   }
-  if (opts?.raw) {
-    if (!res.ok) {
-      const txt = await res.text();
-      let data: unknown = txt;
-      try {
-        data = JSON.parse(txt);
-      } catch {
-        /* noop */
-      }
-      throw parseErrPayload(res.status, data);
-    }
-    return res as unknown as T;
-  }
   const ctype = res.headers.get("content-type") ?? "";
   const data: unknown = ctype.includes("application/json")
     ? await res.json().catch(() => ({}))
@@ -137,8 +103,8 @@ export async function request<T>(
 export const http = {
   get: <T>(p: string, o?: { signal?: AbortSignal }) =>
     request<T>("GET", p, undefined, o),
-  post: <T>(p: string, b?: Json) => request<T>("POST", p, b),
-  patch: <T>(p: string, b?: Json) => request<T>("PATCH", p, b),
+  post: <T>(p: string, b?: unknown) => request<T>("POST", p, b),
+  patch: <T>(p: string, b?: unknown) => request<T>("PATCH", p, b),
   del: <T>(p: string) => request<T>("DELETE", p),
 };
 
