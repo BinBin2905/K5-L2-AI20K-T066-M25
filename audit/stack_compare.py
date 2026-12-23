@@ -7,7 +7,7 @@ import httpx
 from dotenv import dotenv_values
 
 
-def run(api, key, image_id):
+def run(api, key, image_id, *, dataset=None):
     def call(path, **kwargs):
         response = api.request("POST" if kwargs else "GET", path, **kwargs)
         response.raise_for_status()
@@ -21,12 +21,13 @@ def run(api, key, image_id):
                   framework="external" if i else "ultralytics", allow_external=bool(i))
              for i, name in enumerate(names)]
     from dynamic_smoke import practice_pair
-    files = [(kind, (f"person-{kind}.zip", data)) for kind, data in practice_pair().items()]
+    files = [(kind, (f"person-{kind}.zip", data)) for kind, data in (dataset or practice_pair()).items()]
     pair = call("/uploads/pair", files=files)
     body = dict(models=specs, device="cuda", classes=["person"],
                 images_upload_id=pair["images"]["upload_id"], gt_upload_id=pair["gt"]["upload_id"])
     group = call("/jobs", headers={"X-Image-Key": key}, json=body)
     print("group", group["group_id"], flush=True)
+    results = {}
     for job in group["jobs"]:
         path = "/jobs/" + job["job_id"]
         for _ in range(240):
@@ -35,8 +36,10 @@ def run(api, key, image_id):
                 break
             time.sleep(.5)
         assert status["status"] == "done", (job["model"], status.get("error"))
-        result = call(path + "/result")["summary"]
-        assert result["processed_images"] == 2 and not result["failed_images"]
+        results[job["model"]] = call(path + "/result")
+        result = results[job["model"]]["summary"]
+        assert result["processed_images"] == pair["images"]["num_files"] and not result["failed_images"]
+        assert not result["missing_gt_images"]
         print(job["model"], result["actual_device"], "mAP", result["mAP"])
         if job["model"] == names[0]:
             assert result["actual_device"].startswith("cuda")
@@ -44,10 +47,13 @@ def run(api, key, image_id):
             assert result["request_latency"]["fps"] > 0
         if job["model"] == names[2]:
             assert status["model_meta"]["runtime_state"] == "released"
-            assert result["actual_device"] == "docker" and result["mAP"] == 1
+            assert result["actual_device"] == "docker"
+            if dataset is None:
+                assert result["mAP"] == 1
     comparison = call("/compare?group_id=" + group["group_id"])
     assert len(comparison["jobs"]) == 3 and len(comparison["delta"]) == 2
     print("PASS compare")
+    return results
 
 
 if __name__ == "__main__":
