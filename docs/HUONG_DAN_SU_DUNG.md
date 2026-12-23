@@ -84,7 +84,7 @@ Khi mới thử một checkpoint, chọn vài ảnh và một model trước. N�
 
 Sau khi gửi, xem **Tiến trình đăng ký**. Bước **Kiểm tra API** gồm xác minh URL, kiểm tra kết nối và đọc lớp. Chỉ khi máy chủ xác nhận lưu thành công mới hiện **Đã lưu**. Với API đã có, **Kiểm tra kết nối** kết thúc ở **Đã kết nối**. Nếu gặp lỗi, đọc gợi ý ngay dưới tiến trình. Kiểm tra dự đoán bằng một ảnh thử ở Benchmark.
 
-[Thực hành Custom API và Docker Images với dữ liệu tạm](THUC_HANH_LOCAL.md).
+[Chạy thử YOLO26n trực tiếp, qua API và Docker](IMAGE_INTAKE.md#yolo26n).
 
 **Trên stack chính có YOLO nội bộ**, tìm yolo-person.api trong Thư viện. Nếu chưa đăng ký và quản trị viên đã bật [cấu hình tích hợp](WORKFLOW.md), nhập `http://127.0.0.1:19100` ở ô URL. Worker gọi địa chỉ này bên trong Docker. Để thử ảnh thật, tải bus.jpg của Ultralytics, tắt **Kèm GT**, chạy Benchmark rồi mở **Duyệt nhãn dự đoán**.
 
@@ -162,7 +162,7 @@ Nếu URL chưa được duyệt, bạn có thể gửi nội dung sau cho ngư�
 
 Khi được duyệt, bấm **Kiểm tra và thêm**. Nếu tên đã có ở **API đã đăng ký**, bấm **Kiểm tra kết nối** bên cạnh tên đó. Khi thấy danh sách lớp, bấm **Mở Benchmark**. API được chọn sẵn. Chọn bộ ảnh nhỏ để thử. Kiểm tra runner **API model bên ngoài**. Không chọn **Custom · TorchScript Nx6**. Bấm **Chạy benchmark**, đọc kỹ tên đích và chỉ đồng ý khi được phép gửi **toàn bộ bộ ảnh**. Kết quả xem tại **Duyệt nhãn** như bài đầu. Không cần khóa Docker cho API thông thường.
 
-Nếu bạn chưa có dịch vụ thật và muốn tự chạy cả ba request, có thể dùng [server mẫu trên máy riêng](THUC_HANH_LOCAL.md#custom-api).
+Nếu bạn chưa có dịch vụ thật và muốn tự chạy cả ba request, có thể dùng [API trên máy riêng](RUNNERS.md#2-thử-api-local).
 
 ## Docker Images
 
@@ -275,4 +275,4 @@ Mở **Báo cáo → Series**, chọn tên Series. Chọn `first` để so với
 | Phân biệt hai chế độ | Khi chạy trực tiếp và không đặt M25_FIXTURE_IMAGE, manager dùng mẫu Python. Với Docker, ghim Image ID nội bộ đầy đủ trong M25_FIXTURE_IMAGE. Overlay dynamic yêu cầu ID này. Kiểm tra /health của manager trả mode docker. Không thực thi TAR tải lên. |
 | Giữ đúng quyền | Backend phân biệt khóa gửi và duyệt. Khóa manager chỉ dùng giữa các dịch vụ. Manager trong Compose dynamic gắn Docker socket. Không mở trực tiếp manager hoặc socket ra Internet. |
 
-[Thực hành local trên Windows](THUC_HANH_LOCAL.md) · [Cài đặt M25](README.md) · [Vòng đời mẫu Docker](DYNAMIC_CONTAINER.md) · [Kiến trúc](WORKFLOW.md)
+[Cài đặt M25](README.md) · [Vòng đời mẫu Docker](DYNAMIC_CONTAINER.md) · [Kiến trúc](WORKFLOW.md)

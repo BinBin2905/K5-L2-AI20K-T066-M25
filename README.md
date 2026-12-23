@@ -1,5 +1,7 @@
 # M25 Prelabel Bench
 
+[Bàn giao cho lần chat tiếp theo](docs/AGENT.md) · [Workflow](docs/WORKFLOW.md) · [Kết quả chạy thật](docs/TEST_PIPELINE.md#live)
+
 **Demo local** · Mở **Tài liệu** tại `/docs`. Để bật quyền thêm, sửa, xóa và duyệt không cần khóa vai trò, thêm `--demo` vào lệnh `m25.py up -p <tên-dự-án>` của đúng stack hoặc đặt `M25_DEMO_MODE=1` cho backend. Lệnh up có thể build và tạo lại container. Chỉ dùng trên máy tin cậy, không công khai. Người dùng cùng sửa thư viện chung. Tắt cờ khi kết thúc và khởi động lại backend. Xem [Docker Registry](docs/IMAGE_INTAKE.md).
 
 M25 tạo nhãn nháp cho ảnh, so sánh tối đa tám mô hình phát hiện đối tượng trong một lượt và xuất nhãn YOLO để người duyệt sử dụng. Khi có nhãn chuẩn (GT), bạn có thể đo số đối tượng bị bỏ sót, khung dư, sai lớp và công sửa ước tính.

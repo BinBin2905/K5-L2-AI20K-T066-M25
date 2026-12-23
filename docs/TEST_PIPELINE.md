@@ -3,11 +3,28 @@
 <a id="crud"></a>
 ## Kết quả trên Windows ngày 23/12/2026
 
-Dùng Python 3.13, Chrome headless, API, worker và Image Manager cục bộ với dữ liệu tạm. Không dùng workspace chính.
+<a id="live"></a>
+### Nhóm ba nguồn trên m25dev
+
+[Nhóm 3573317f1f06](http://127.0.0.1:13831/benchmark?group=3573317f1f06) được tạo bằng Chrome qua web thật. Dùng 50 ảnh JPG, 64 khung person, GT Dataset Ninja chỉ lấy rectangle. ID model 0 ghép với ID GT 4. Cả ba job dùng conf_threshold 0,25, eval_conf 0,001, NMS IoU 0,7 và Matching IoU 0,5. Mỗi nguồn đã xử lý đủ 50 ảnh, không thiếu GT và không lỗi.
+
+| Slot | Nguồn | mAP@0.50:0.95 | Thời gian pipeline |
+|---|---|---:|---:|
+| A | Docker YOLO26n CPU | 13,21% | 8,44 s |
+| B | YOLO26n trực tiếp CUDA | 13,20% | 6,52 s |
+| C | Custom API yolo-person | 13,21% | 9,45 s |
+
+Mỗi nguồn xuất 20 khung, gồm 9 khung khớp, 4 khung lệch vị trí và 7 khung dư. Còn 51 đối tượng bị bỏ sót. Theo cách đếm của M25, Precision 45%, Recall 14,06%, F1 21,43% và 62 thao tác sửa ước tính. Các tỷ lệ theo ngưỡng khác với mAP qua nhiều ngưỡng. Hai worker chạy chung máy. Thời gian pipeline lấy từ total_time_sec, khác thời gian chờ, khởi động container và thời gian hiển thị trên thẻ job.
+
+Chrome đã kiểm tra tải cặp ảnh và GT, kết nối API, đối chiếu digest, duyệt image, chạy nhóm, thu hồi runtime, lịch sử, đổi mốc, tải CSV và thử Reject rồi Accept trước khi xuất TXT từng nguồn. Sau khi sửa phép trừ thập phân, chọn B làm mốc cho chênh lệch mAP của A và C bằng 0,0001. Kiểm tra bố cục ở 1440 và 390 px. Xem [cách chạy lại](IMAGE_INTAKE.md#yolo26n) và [bàn giao](AGENT.md).
+
+### Kiểm thử hồi quy và phiên tạm
+
+Các bài dưới dùng Python 3.13, Chrome headless và dữ liệu thử độc lập với nhóm trên.
 
 | Kiểm tra | Kết quả |
 |---|---|
-| Python với CHECK_CUDA=1 | 110/110 đạt. Starlette cảnh báo về httpx trong TestClient. |
+| Python với CHECK_CUDA=1 | 112/112 đạt. Starlette cảnh báo về httpx trong TestClient. |
 | Frontend | 30/30 đạt trong 9 file. Lint và build đạt. Vite cảnh báo SeriesResults 602,52 kB sau minify. |
 | Nguồn dự đoán | Kiểm tra URL, token, quyền gửi ảnh, sửa và xóa API, ZIP dự đoán, so sánh theo nhóm và theo ID. |
 | Worker | TorchScript nạp mới rồi dùng cache, tạo preview và hủy job trong lúc dự đoán. |
@@ -15,7 +32,7 @@ Dùng Python 3.13, Chrome headless, API, worker và Image Manager cục bộ v�
 | Registry cục bộ | Từ chối ID lạ, sửa reference, đối chiếu ID tin cậy, duyệt và chạy Docker. Kiểm tra thu hồi runtime, CSV ba job, duyệt nhãn, TXT, thu hồi quyền và xóa. |
 | Tài liệu | Kiểm tra 4 tab, phím Enter, bước trước, tải lại liên kết ở 1366 và 390 px. |
 
-Mẫu Docker trả khung cố định. mAP 1 trên hai ảnh tổng hợp chỉ xác nhận giao thức. Không dùng kết quả này để xếp hạng model. Chưa đánh giá tải đồng thời lớn, production, Registry ngoài máy hoặc Qwen thật trong lần chạy này.
+Riêng image person:v1 trả khung cố định. mAP 1 trên hai ảnh tổng hợp chỉ xác nhận giao thức. Không dùng kết quả này để xếp hạng model. Chưa đánh giá tải đồng thời lớn, production, Registry ngoài máy hoặc Qwen thật trong lần chạy này.
 
 ## Chạy lại
 
@@ -39,7 +56,7 @@ npm.cmd --prefix frontend run build
 & $py -X utf8 audit/ui_smoke.py
 ```
 
-### YOLO và Registry thật
+### Kiểm tra giao thức Registry với mẫu cố định
 
 Chỉ chạy với checkpoint COCO tin cậy, lớp 0 là person, Docker Desktop Linux và [hai image mẫu trên Registry local](IMAGE_INTAKE.md#registry-demo-local). Chỉ cần chuẩn bị Registry và hai tag. Không cần chạy m25.py up. Dùng cùng mã nguồn để build mẫu person vì Image Manager kiểm tra Image ID. Không cho phép ID lạ để vượt qua bước kiểm tra.
 
@@ -50,7 +67,7 @@ $env:M25_YOLO_WEIGHTS = "$PWD\workspace\compose-qwen\models\yolo26n.pt"
 
 Bài kiểm tra chủ động tạo lỗi 503 của sandbox và lỗi 500 khi tải nhãn để thử phục hồi. Lịch sử job vẫn phải xuất được CSV sau khi xóa nguồn.
 
-Script tự mở Vite, API YOLO có token, worker, backend và manager trên cổng tạm. Chạy từng phiên một. Tùy chọn `--docker` build mẫu nội bộ. Thêm `--demo --registry` để pull hai reference qua giao diện. Bỏ cả ba cờ để thử phân quyền bằng khóa và mô phỏng Docker. Xem [thực hành thủ công](THUC_HANH_LOCAL.md) để tự thao tác.
+Script tự mở Vite, API YOLO có token, worker, backend và manager trên cổng tạm. Chạy từng phiên một. Tùy chọn `--docker` build mẫu nội bộ. Thêm `--demo --registry` để pull hai reference qua giao diện. Bỏ cả ba cờ để thử phân quyền bằng khóa và mô phỏng Docker. Dùng [bài kiểm tra YOLO26n](IMAGE_INTAKE.md#yolo26n) để chạy detector thật trong Docker.
 
 ## Chọn kiểm thử theo phần đã sửa
 

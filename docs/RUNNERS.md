@@ -34,7 +34,7 @@ Với tên runner, **custom** luôn là TorchScript. Cả Custom API và mẫu D
 
 ## 2. Thử API local
 
-[Chạy thử cả API và Docker Images](THUC_HANH_LOCAL.md) với mẫu cố định hoặc YOLO thật. Với job external, summary.request_latency dùng tất cả request thành công, kể cả ảnh đầu và ảnh thiếu GT. Request mean là trung bình request_ms. Request P95 lấy phần tử thứ ceil(0.95 × n) sau khi sắp tăng. Request FPS bằng 1000 chia trung bình mili giây cho các yêu cầu tuần tự, gồm mã hóa PNG, truyền, xử lý và đọc phản hồi. Không dùng số này để so với FPS suy luận thuần. Job cũ và ZIP dự đoán có thể thiếu nhóm này.
+[So sánh YOLO26n qua ba nguồn](IMAGE_INTAKE.md#yolo26n). Với job external, summary.request_latency dùng tất cả request thành công, kể cả ảnh đầu và ảnh thiếu GT. Request mean là trung bình request_ms. Request P95 lấy phần tử thứ ceil(0.95 × n) sau khi sắp tăng. Request FPS bằng 1000 chia trung bình mili giây cho các yêu cầu tuần tự, gồm mã hóa PNG, truyền, xử lý và đọc phản hồi. Không dùng số này để so với FPS suy luận thuần. Job cũ và ZIP dự đoán có thể thiếu nhóm này.
 
 Ví dụ chạy trực tiếp bằng Python trên Windows với workspace mặc định. Chỉ dùng ảnh thử. [Server mẫu](../examples/custom_model_api/server.py) trả khung cố định để kiểm tra đường truyền. Chuỗi demo dưới đây chỉ dùng trên loopback.
 

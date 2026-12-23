@@ -13,7 +13,7 @@
 | Vận hành bản GPU đầy đủ trên Windows | [Workflow chính](WORKFLOW.md) với m25.py, Compose GPU và dynamic | Cần NVIDIA, Docker Linux, một worker chính, năm dịch vụ |
 | Máy CPU, chưa cần Docker Images | [Compose cơ bản](#chạy-bằng-docker-desktop) | Bốn dịch vụ gồm Qwen, không có Image Manager |
 | Phát triển, sửa code từng module | [Python và Vite](#chạy-ứng-dụng-trên-windows) | Ba terminal, Qwen và manager tùy chọn |
-| Học cách tự tạo dịch vụ API hoặc thử vai trò Docker | [Thực hành riêng](THUC_HANH_LOCAL.md) | Dùng bộ cổng và workspace riêng của từng bài |
+| So sánh YOLO26n qua ba nguồn | [Registry và kiểm thử Chrome](IMAGE_INTAKE.md#yolo26n) | Chọn chạy tạm hoặc trên stack đã được phép ghi dữ liệu |
 | Chỉ xem giao diện giới thiệu | Chạy `python landing/serve_landing.py`, mở [trang minh họa](http://127.0.0.1:4100/) | Ba ảnh có kết quả dựng sẵn |
 
 **Trước khi cập nhật máy đang chạy**, kiểm tra tên dự án bằng `docker compose ls`. Ghi lại M25_DATA và cổng hiện hành, đợi job hoàn tất. Giữ một backend trên mỗi thư mục dữ liệu. Tên m25dev, cổng 13831 và 13832 trong tài liệu là ví dụ của máy phát triển. Một bản clone mới không có sẵn .env, khóa, GGUF hay lịch sử job của máy đó.
@@ -111,7 +111,7 @@ Thiếu GT thì chỉ đánh giá được kết quả trực quan và tốc đ�
 
 ## Tìm đúng tài liệu
 
-- [Sơ đồ hệ thống và từng module](WORKFLOW.md) · [Prompt bàn giao](AGENT.md)
+- [Sơ đồ hệ thống và từng module](WORKFLOW.md) · [Bàn giao, lịch sử và trạng thái m25dev](AGENT.md)
 - [CLI và runner](RUNNERS.md) · [API và cấu hình](BACKEND.md) · [Giao diện](FRONTEND.md)
 - [Kiểm thử và giới hạn](TEST_PIPELINE.md) · [Runtime mẫu](DYNAMIC_CONTAINER.md) · [Docker Registry và ví dụ image](IMAGE_INTAKE.md)
 

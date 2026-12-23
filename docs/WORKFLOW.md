@@ -4,10 +4,13 @@
 
 ## Chọn đường chạy model
 
-[Thực hành hai nguồn trong một phiên](THUC_HANH_LOCAL.md)
+[Bàn giao và trạng thái local](AGENT.md) · [Kết quả ba nguồn](TEST_PIPELINE.md#live)
 
 ```mermaid
 flowchart TD
+    U[Thư viện · ảnh và GT] --> V[Chuẩn hóa GT và kiểm tra liên kết]
+    V --> E
+    W[Checkpoint hoặc ZIP dự đoán] --> E
     A[Custom API] --> B[Backend kiểm tra URL và quyền demo]
     B --> C[Worker gọi health và classes]
     C --> D[Lưu .api]
@@ -21,16 +24,22 @@ flowchart TD
     J -->|Đạt| K[Đối chiếu Image ID và duyệt]
     K --> L[Ready]
     L --> E
-    E -->|API| M[Worker gọi dịch vụ đã đăng ký]
-    E -->|Docker| N[Manager cấp runtime riêng cho job]
+    E --> S[Benchmark · group, slot và hàng đợi]
+    S -->|Checkpoint hoặc ZIP| T[Worker chạy runner hoặc đọc dự đoán]
+    T --> P
+    S -->|API| M[Worker gọi dịch vụ đã đăng ký]
+    S -->|Docker| N[Manager cấp runtime riêng cho job]
     N --> O[Worker kết nối qua manager]
     M --> P[Predictions và mapping theo GT]
     O --> P
-    P --> Q[Duyệt nhãn, tính metrics khi có GT]
+    P --> Q[Preview và nhãn YOLO theo ảnh]
+    Q --> Y[Duyệt nhãn · Accept, Reject và tải TXT]
+    P -->|Có GT| Z[Metrics, so sánh theo mốc và xuất CSV]
+    Z --> AA[Theo dõi Series nếu đã cấu hình]
     N -->|Xong, hủy, lỗi hoặc hết hạn| R[Dọn runtime]
 ```
 
-**Nghiệm thu** cần phân biệt ba việc. Health và classes chỉ kiểm tra kết nối. Một job có dự đoán mới xác nhận /predict. Với Docker cần thêm mode docker và runtime được giải phóng. CUDA của worker, GPU của host và thiết bị của model bên ngoài là ba thông tin riêng. Mẫu Docker hiện chạy CPU, mặc định 1 CPU, 256 MiB và tối đa 64 PID. Dịch vụ YOLO quyết định thiết bị của mình.
+**Nghiệm thu** cần phân biệt ba việc. Health và classes chỉ kiểm tra kết nối. Một job có dự đoán mới xác nhận /predict. Với Docker cần thêm mode docker và runtime được giải phóng. CUDA của worker, GPU của host và thiết bị của model bên ngoài là ba thông tin riêng. Mẫu cố định mặc định dùng 1 CPU, 256 MiB và tối đa 64 PID. Bản YOLO26n thật dùng PyTorch CPU, cấu hình đã thử là 2 CPU và 2048 MiB. Dịch vụ YOLO quyết định thiết bị của mình.
 
 Trước khi cập nhật Compose, chạy `docker compose ls --all` và đối chiếu cổng, project, thư mục M25_DATA với container đang hoạt động. Tên trong .env có thể khác tên đã truyền qua -p. Phiên thực hành tự mở dịch vụ riêng và không cập nhật stack đang chạy.
 
@@ -100,11 +109,11 @@ M25_RUNTIME_GPU=0
 
 - M25_YOLO_WEIGHTS trỏ tới checkpoint COCO tin cậy ngoài thư mục models nhận upload. [Overlay YOLO](../compose.yolo.yaml) gắn file chỉ đọc, chạy API trên CPU và chỉ mở tại loopback của worker. m25.py thêm yolo-person vào danh sách duyệt, giữ URL khác và tạo token nội bộ nếu chưa có. Dùng **Thư viện → Custom API** với `http://127.0.0.1:19100` hoặc chọn yolo-person.api đã đăng ký. Địa chỉ này được worker gọi bên trong Docker.
 - M25_RUNTIME_SLOTS mặc định 1. Giá trị 2 thêm [worker thứ hai](../compose.dynamic-parallel.yaml) cùng mạng với worker chính và manager. Hai worker nhận job từ cùng hàng đợi, dùng chung GPU vật lý. Không ghép compose.parallel.yaml. Trên máy ít VRAM, đặt 1 nếu hai checkpoint lớn tranh bộ nhớ.
-- M25_RUNTIME_GPU tùy chọn cấp một GPU theo chỉ số cho container mẫu tin cậy. Bỏ biến để giữ CPU. Cấp quyền không làm chương trình mẫu dùng CUDA. Mẫu vẫn vẽ khung cố định bằng Pillow. Không có giới hạn VRAM riêng giữa các job.
+- M25_RUNTIME_GPU tùy chọn cấp một GPU theo chỉ số cho container mẫu tin cậy. Bỏ biến để giữ CPU. Cấp quyền không làm chương trình mẫu dùng CUDA. Chỉ mẫu person:v1 vẽ khung cố định bằng Pillow. Không có giới hạn VRAM riêng giữa các job.
 
 Khi bật đủ hai tùy chọn đầu, kiểm tra frontend, backend, sandbox, sandbox2, yolo_api, image_manager và qwen. Chạy `docker compose -p m25dev ps -a` nếu project thực là m25dev. Dùng lại m25.py up để cập nhật, tránh làm mất các overlay khi chạy Compose cơ bản. Nếu tắt dịch vụ tùy chọn, kiểm tra và dừng riêng dịch vụ cũ còn tồn tại.
 
-**So sánh ba nguồn** — đăng ký API, duyệt mẫu theo hướng dẫn dưới, tải ảnh và GT của bạn. Chọn yolo26n.pt, yolo-person.api và mẫu đã duyệt, lớp person và thiết bị cuda. Dán khóa gửi và xác nhận. Script `audit/stack_compare.py` tự tạo hai ảnh tổng hợp để kiểm tra giao thức. YOLO có thể trả 0 box. Dùng ảnh người và GT độc lập để đánh giá độ chính xác.
+**So sánh ba nguồn trên ảnh thật**. Đăng ký yolo-person.api và duyệt [YOLO26n từ Registry](IMAGE_INTAKE.md#yolo26n). Trong Thư viện, bật Kèm GT, chọn Dataset Ninja và rectangle. Chọn cùng một bộ ảnh, đặt phạm vi person rồi chọn yolo26n.pt, yolo-person.api và image đã duyệt. Đối chiếu ID lớp theo GT, kiểm tra nơi nhận ảnh và chạy. Xem [cấu hình và kết quả](TEST_PIPELINE.md#live). Chỉ dùng audit/stack_compare.py cho phép thử giao thức với ảnh tổng hợp.
 
 [Hướng dẫn thao tác trên web](HUONG_DAN_SU_DUNG.md) · [Cài đặt](README.md) · [Hợp đồng model](RUNNERS.md) · [Image Manager](DYNAMIC_CONTAINER.md)
 
@@ -154,7 +163,7 @@ Tên traffic-v1 do quản trị viên đặt. Địa chỉ trên chỉ minh họ
 - `M25_APPROVED_APIS` thuộc backend. Tên bắt đầu bằng chữ hoặc số, tối đa 63 ký tự, có thể thêm dấu gạch ngang hoặc gạch dưới. Tránh tiền tố managed-. Mỗi mục cách nhau bằng khoảng trắng.
 - `M25_API_TOKENS` thuộc worker. Khóa JSON phải khớp URL gốc. Không đưa token vào URL, VITE_, Git hoặc biểu mẫu web.
 - Trước khi thu hồi, đợi hết job rồi gỡ kết nối trên web. Sau đó bỏ URL khỏi danh sách duyệt và thu hồi token ở nhà cung cấp. Nếu bỏ URL trước, web sẽ khóa sửa và xóa nhưng file .api cũ vẫn còn. Quản trị viên cần xử lý file trên máy chủ.
-- Nếu chưa có API thật, dùng [bài thực hành](THUC_HANH_LOCAL.md). Webhook.site mặc định chỉ nhận request thử.
+- Nếu chưa có API thật, dùng [hướng dẫn API local](RUNNERS.md#2-thử-api-local). Webhook.site mặc định chỉ nhận request thử.
 
 **Người dùng** mở [Thư viện → Custom API](http://127.0.0.1:13831/library?tab=api), dán URL gốc đã duyệt và bấm **Kiểm tra và thêm**. Nếu dịch vụ đã có trong thư viện, bấm **Kiểm tra kết nối**. Khi tên và danh sách lớp đúng, chọn **Mở Benchmark**, chọn bộ ảnh và kiểm tra mapping. Xác nhận gửi ảnh khi bạn được phép.
 
