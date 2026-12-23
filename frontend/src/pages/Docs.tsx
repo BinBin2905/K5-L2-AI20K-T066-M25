@@ -1,8 +1,8 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { Card } from "../components/ui/Card";
 import { Tabs } from "../components/ui/Tabs";
-import { Icon } from "../components/ui/Icon";
 import { useDemoMode, useImageAvailability } from "../hooks/useQueries";
+import { SystemMap, type Phase } from "./SystemMap";
 
 const guides = [
   {
@@ -15,18 +15,18 @@ const guides = [
     ],
     flow: [
       { title: "Tạo nhóm Benchmark", nodes: [
-        ["Thư viện", "Tải ảnh, GT tùy chọn và chọn nguồn model."],
-        ["Frontend", "Chọn 1–8 model cùng dữ liệu, lớp và ngưỡng."],
-        ["Backend API", "POST /jobs kiểm tra cấu hình, tạo một job cho mỗi model."],
-        ["Hàng đợi", "Gom job theo group_id và giao cho worker trống."],
+        ["Nhập dữ liệu", "Thư viện", "Tải ảnh, GT tùy chọn và chọn nguồn model.", "Ảnh, nhãn và nguồn model có thể chọn trong Benchmark.", "Thư viện"],
+        ["Cấu hình chạy", "Frontend", "Chọn 1–8 model cùng dữ liệu, lớp và ngưỡng.", "Danh sách model và thông số dùng chung đã sẵn sàng để gửi.", "Benchmark"],
+        ["Tạo job", "Backend API", "POST /jobs kiểm tra cấu hình, tạo một job cho mỗi model.", "Mỗi model có ID job riêng để theo dõi và tra cứu lỗi.", "Benchmark"],
+        ["Phân công", "Hàng đợi", "Gom job theo group_id và giao cho worker trống.", "Worker nhận cấu hình cùng đường dẫn dữ liệu của job.", "Benchmark"],
       ]},
       { title: "Suy luận và trả kết quả", nodes: [
-        ["Worker · Runner", "Chạy PT, ONNX, đọc ZIP hoặc gọi Model API."],
-        ["Pipeline", "Chuẩn hóa box, lọc confidence và ánh xạ ID lớp theo GT."],
-        ["Backend API", "Lưu nhãn và kết quả. Gửi cập nhật tiến trình cho web."],
-        ["Frontend", "Duyệt, sửa khung và tải YOLO. So sánh các job trong Báo cáo."],
+        ["Suy luận", "Worker · Runner", "Chạy PT, ONNX, đọc ZIP hoặc gọi Model API.", "Mỗi ảnh có danh sách khung, điểm tin cậy và ID lớp. ZIP dùng dự đoán sẵn.", "Benchmark"],
+        ["Chuẩn hóa", "Pipeline", "Chuẩn hóa box, lọc confidence và ánh xạ ID lớp theo GT.", "Nhãn YOLO dùng thứ tự lớp đầu ra. Khi có GT, pipeline tính thêm các chỉ số đánh giá.", "Duyệt nhãn"],
+        ["Trả kết quả", "Backend API", "Lưu nhãn và kết quả. Gửi cập nhật tiến trình cho web.", "Web nhận tiến trình và đọc kết quả sau khi job hoàn tất.", "Benchmark"],
+        ["Đánh giá", "Frontend", "Duyệt, sửa khung và tải YOLO. So sánh các job trong Báo cáo.", "Chọn mốc để đọc chênh lệch. Bản sửa trong Duyệt nhãn không thay đổi điểm gốc.", "Lịch sử job"],
       ]},
-    ],
+    ] satisfies Phase[],
     branches: [
       ["Có GT", "Đối chiếu dự đoán với GT, tính mAP, Precision, Recall và số lần sửa. Có thể theo dõi Series, xuất CSV và hỏi Qwen về giả thuyết cần kiểm chứng."],
       ["Không có GT", "Tạo nhãn dự đoán, xem tốc độ và duyệt từng ảnh. Không tính các chỉ số cần nhãn chuẩn."],
@@ -51,18 +51,18 @@ const guides = [
     ],
     flow: [
       { title: "Đăng ký dịch vụ", nodes: [
-        ["Frontend", "Thêm bằng POST /models/connect-api. Sửa bằng PUT /models/{name}/api kèm SHA-256 hiện tại."],
-        ["Backend API", "Kiểm tra quyền và URL. Khi lưu, chặn URL trùng, phiên bản đã đổi hoặc model đang bận."],
-        ["Worker · Model API", "ExternalAPIRunner gọi GET /health rồi GET /classes."],
-        ["Thư viện", "Backend lưu cấu hình .api và trả danh sách lớp cho web."],
+        ["Nhập URL", "Frontend", "Thêm bằng POST /models/connect-api. Sửa bằng PUT /models/{name}/api kèm SHA-256 hiện tại.", "Yêu cầu chỉ chứa cấu hình kết nối. Chưa gửi ảnh của bộ dữ liệu.", "Custom API"],
+        ["Kiểm tra URL", "Backend API", "Kiểm tra quyền và URL. Khi lưu, chặn URL trùng, phiên bản đã đổi hoặc model đang bận.", "Địa chỉ hợp lệ được chuyển tới worker. Nếu sửa thất bại, cấu hình cũ được giữ lại.", "Custom API"],
+        ["Kiểm tra lớp", "Worker · Model API", "ExternalAPIRunner gọi GET /health rồi GET /classes.", "Dịch vụ báo trạng thái ok và trả danh sách ID cùng tên lớp.", "Custom API"],
+        ["Lưu kết nối", "Thư viện", "Backend lưu cấu hình .api và trả danh sách lớp cho web.", "Model xuất hiện trong danh sách của Benchmark. Xóa kết nối chỉ gỡ cấu hình tại M25.", "Custom API"],
       ]},
       { title: "Chạy sau khi xác nhận gửi ảnh", nodes: [
-        ["Backend API", "Tạo job. Worker kiểm tra lại kết nối và lớp."],
-        ["ExternalAPIRunner", "Gửi từng ảnh PNG cùng conf và iou qua POST /predict."],
-        ["Model API", "Trả predictions gồm bbox, confidence và class_id."],
-        ["Pipeline · Báo cáo", "Kiểm tra kết quả, ánh xạ lớp và tính metrics nếu có GT."],
+        ["Xác nhận chạy", "Backend API", "Tạo job. Worker kiểm tra lại kết nối và lớp.", "Khi lớp khớp và dịch vụ sẵn sàng, worker bắt đầu gửi ảnh được phép chia sẻ.", "Benchmark"],
+        ["Gửi ảnh", "ExternalAPIRunner", "Gửi từng ảnh PNG cùng conf và iou qua POST /predict.", "Dịch vụ nhận multipart/form-data gồm image, conf và iou cho từng ảnh.", "Benchmark"],
+        ["Nhận khung", "Model API", "Trả predictions gồm bbox, confidence và class_id.", "Mỗi bbox chứa bốn tọa độ pixel theo thứ tự x1, y1, x2, y2 trên ảnh gốc.", "Benchmark"],
+        ["Chấm điểm", "Pipeline · Báo cáo", "Kiểm tra kết quả, ánh xạ lớp và tính metrics nếu có GT.", "Có thể duyệt nhãn và so sánh với các job cùng dữ liệu. Thiếu GT vẫn xem được tốc độ.", "Lịch sử job"],
       ]},
-    ],
+    ] satisfies Phase[],
     branches: [
       ["Lỗi đăng ký", "Nếu URL, /health hoặc /classes không hợp lệ, M25 dừng trước khi lưu và chưa gửi ảnh dataset."],
       ["Lỗi dự đoán", "Đã kết nối chưa xác nhận được /predict. Kiểm tra phản hồi và nhật ký job. Kết thúc job không dừng server bên ngoài."],
@@ -86,18 +86,18 @@ const guides = [
     ],
     flow: [
       { title: "Từ Registry đến thư viện", nodes: [
-        ["Frontend · Backend", "POST /image-submissions/registry gửi tên, phiên bản và reference."],
-        ["Image Manager", "Docker Engine tải image từ Registry. Manager đọc nền tảng và đối chiếu Image ID."],
-        ["Container thử", "Adapter kiểm tra health, lớp và dự đoán trên ảnh đen, trắng rồi dọn container."],
-        ["Xét duyệt", "Đối chiếu báo cáo với Image ID tin cậy. Chỉ bản Sẵn sàng mới chạy được."],
+        ["Gửi image", "Frontend · Backend", "POST /image-submissions/registry gửi tên, phiên bản và reference.", "Manager nhận địa chỉ image đã có trên Registry. Trình duyệt không tải các lớp của image.", "Docker Images"],
+        ["Đối chiếu ID", "Image Manager", "Docker Engine tải image từ Registry. Manager đọc nền tảng và đối chiếu Image ID.", "Chỉ image đúng nền tảng và có Image ID tin cậy mới được phép chạy thử.", "Docker Images"],
+        ["Chạy thử", "Container thử", "Adapter kiểm tra health, lớp và dự đoán trên ảnh đen, trắng rồi dọn container.", "Báo cáo ghi kết quả từng phép thử. Container thử được dọn sau kiểm tra.", "Docker Images"],
+        ["Phê duyệt", "Xét duyệt", "Đối chiếu báo cáo với Image ID tin cậy. Chỉ bản Sẵn sàng mới chạy được.", "Bản được duyệt xuất hiện trong Benchmark. Khi sửa phải kiểm thử và duyệt lại.", "Docker Images"],
       ]},
       { title: "Vòng đời một job Docker", nodes: [
-        ["Backend API", "Xin runtime từ Image Manager theo job ID và Image ID đã duyệt."],
-        ["Docker Engine", "Tạo container riêng cho job, tắt mạng và dùng filesystem chỉ đọc."],
-        ["Worker · Adapter", "ExternalAPIRunner gọi HTTP nội bộ. Adapter trao đổi với container qua stdin và stdout."],
-        ["Pipeline · Manager", "Pipeline lưu kết quả. Manager thu hồi container khi xong, lỗi, hủy hoặc hết hạn."],
+        ["Xin runtime", "Backend API", "Xin runtime từ Image Manager theo job ID và Image ID đã duyệt.", "Manager nhận ID job cùng định danh chính xác của image được phép chạy.", "Benchmark"],
+        ["Tạo container", "Docker Engine", "Tạo container riêng cho job, tắt mạng và dùng filesystem chỉ đọc.", "Mỗi job có môi trường riêng. Adapter kết nối với tiến trình qua luồng chuẩn.", "Docker Images"],
+        ["Dự đoán", "Worker · Adapter", "ExternalAPIRunner gọi HTTP nội bộ. Adapter trao đổi với container qua stdin và stdout.", "Adapter nhận predictions qua stdout và chuyển kết quả về worker để chuẩn hóa.", "Benchmark"],
+        ["Thu hồi", "Pipeline · Manager", "Pipeline lưu kết quả. Manager thu hồi container khi xong, lỗi, hủy hoặc hết hạn.", "Kiểm tra Runtime đã thu hồi. Báo cáo của job hoàn tất vẫn còn trong M25.", "Docker Images"],
       ]},
-    ],
+    ] satisfies Phase[],
     branches: [
       ["ID chưa tin cậy", "Dừng sau inspect, trước khi chạy container. Xem Image ID và lý do trong Báo cáo kiểm tra."],
       ["Kiểm thử thất bại", "Dọn container thử và dừng trước bước duyệt. Kiểm tra giao thức, lớp và dự đoán của image."],
@@ -111,42 +111,24 @@ const guides = [
   },
 ];
 
+const tabs = [{ id: "overview", label: "Tổng quan hệ thống" }, ...guides];
+
 export default function Docs() {
   const [params, setParams] = useSearchParams();
-  const guide = guides.find(g => g.id === params.get("tab")) ?? guides[0];
+  const guide = guides.find(g => g.id === params.get("tab"));
   const demo = useDemoMode();
   const availability = useImageAvailability();
   const mode = availability.data?.mode;
   return <div className="page">
     <h1 className="mb-5 text-2xl font-semibold">Tài liệu và Workflow</h1>
-    <Tabs label="Quy trình" items={guides} value={guide.id} select={tab => setParams({tab})}>
-      <div className="mt-5 space-y-5">
-        <Card title="Kiến trúc và luồng dữ liệu" icon="layers"
-          right={<span className="text-xs font-medium text-accent">Workflow · {guide.label}</span>}>
-          <p className="text-sm leading-relaxed text-fg-dim">{guide.intro}</p>
+    <Tabs label="Quy trình" items={tabs} value={guide?.id ?? "overview"} select={tab => setParams({tab})}>
+      <SystemMap guide={guide} />
+      {guide && <div className="mt-5 space-y-5">
+        <Card title="Điều kiện và kết quả" icon="layers">
           {guide.id === "docker" && (availability.isError || mode === "disabled" || mode === "simulation") &&
             <p role="status" className="mt-3 text-sm text-warn">{availability.isError ? "Không kết nối được Image Manager." :
               mode === "disabled" ? "Image Manager đang tắt trên máy chủ này." : "Máy chủ đang mô phỏng bằng Python, chưa thể pull từ Registry."}</p>}
-          {guide.flow.map(({title, nodes}, phase) => <section key={title} className="mt-5">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-              <span className="grid size-6 place-items-center rounded-full bg-accent text-xs text-accent-fg">{phase+1}</span>{title}
-            </h3>
-            <ol aria-label={title} className="grid gap-6 lg:grid-cols-4">
-              {nodes.map(([label, detail], i) => <li key={label}
-                className="relative min-w-0 rounded-lg border border-border bg-surface-2 p-3 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
-                <div className="flex items-center gap-2 font-semibold">
-                  <Icon name={([["upload","layers","chip","library"],["terminal","model","compare","reports"]] as const)[phase][i]} className="text-accent" />
-                  {label}
-                </div>
-                <p className="mt-1.5 text-fg-dim">{detail}</p>
-                {i < nodes.length-1 && <svg viewBox="0 0 24 24" aria-hidden="true"
-                  className="absolute -bottom-[23px] left-1/2 size-5 -translate-x-1/2 rotate-90 text-accent lg:-right-[23px] lg:top-1/2 lg:left-auto lg:translate-x-0 lg:-translate-y-1/2 lg:rotate-0">
-                  <path d="M2 12h19m-6-6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>}
-              </li>)}
-            </ol>
-          </section>)}
-          <dl className="mt-5 grid gap-4 border-t border-border pt-4 text-[13px] leading-relaxed sm:grid-cols-2">
+          <dl className="grid gap-4 text-[13px] leading-relaxed sm:grid-cols-2">
             {guide.branches.map(([label, detail]) => <div key={label} className="border-l-2 border-accent/50 pl-3">
               <dt className="font-semibold">{label}</dt><dd className="mt-1 text-fg-dim">{detail}</dd>
             </div>)}
@@ -171,7 +153,7 @@ export default function Docs() {
         <p className="text-sm leading-relaxed text-muted">{demo
           ? "Demo local · Thư viện dùng chung. Custom API nhận HTTPS công khai trên IPv4 cổng 443 hoặc URL đã duyệt."
           : "Chế độ thường · Custom API cần URL đã duyệt. Docker dùng khóa người gửi và người duyệt riêng."}</p>
-      </div>
+      </div>}
     </Tabs>
   </div>;
 }

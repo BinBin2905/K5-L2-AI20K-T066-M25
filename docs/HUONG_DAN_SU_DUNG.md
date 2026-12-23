@@ -5,7 +5,7 @@
 - Đã có model và bộ ảnh? Vào [Thư viện](#thư-viện) → [Benchmark](#benchmark) → [Duyệt nhãn](#duyệt-nhãn).
 - Đã có URL? Xem [Custom API](#custom-api).
 - Có image trên Registry? Xem [Docker Images](#docker-images).
-- Mở **Tài liệu** trên thanh điều hướng để xem kiến trúc và ba quy trình.
+- Mở **Tài liệu** trên thanh điều hướng để xem bản đồ hệ thống và các quy trình.
 
 M25 giúp bạn tạo khung gợi ý trên ảnh, sửa khung sai và chọn mô hình tốn ít công chỉnh sửa hơn. Nếu đã có đường dẫn tới M25, hãy mở trang đó trên trình duyệt. Bạn không cần tải mã nguồn để làm bài đầu tiên.
 
@@ -26,6 +26,10 @@ M25 giúp bạn tạo khung gợi ý trên ảnh, sửa khung sai và chọn mô
 ## Tài liệu trong ứng dụng
 
 Mở **Tài liệu** trên thanh điều hướng hoặc **Xem Workflow** trong khung **Cấu hình chạy** tại Benchmark. Trong **Thư viện**, liên kết ở từng tab API và Docker mở đúng sơ đồ. Nút **Hướng dẫn** cũng có liên kết **Xem sơ đồ Workflow**.
+
+**Tổng quan hệ thống** mở mặc định tại `/docs`. Chọn Benchmark, Custom API, Docker Registry, Duyệt nhãn hoặc Series. Bấm một điểm trên bản đồ hoặc dùng **Trước** và **Tiếp** để xem thao tác, thành phần xử lý, kết quả và lưu ý. Nút **Mở** dẫn đến chức năng tương ứng. Sao chép URL để chia sẻ đúng điểm đang xem, ví dụ `/docs?tab=overview&route=docker&stop=4` cho bước xét duyệt.
+
+Ba tab còn lại có 8 bước tương tác mỗi tab. Bấm thẻ bất kỳ để xem thành phần xử lý và kết quả. Màu xanh ngọc đánh dấu bước đang xem, viền và mũi tên cùng màu chỉ các bước liền kề. Dùng **Liên kết trực tiếp** để chuyển giữa chúng. Ví dụ `/docs?tab=api&stop=6` mở bước gửi ảnh.
 
 | Tab | Sơ đồ giai đoạn đầu | Sơ đồ giai đoạn sau |
 |---|---|---|

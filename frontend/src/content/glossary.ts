@@ -551,7 +551,7 @@ export const PAGE_GUIDES: Record<
   },
   docs: {
     title: "Tài liệu",
-    steps: ["Chọn quy trình cần xem. Đọc các bước và sơ đồ dữ liệu tương ứng."],
+    steps: ["Chọn một bước trên sơ đồ ở bất kỳ tab nào để xem cách xử lý và kết quả. Dùng Liên kết trực tiếp để chuyển qua các bước liền kề."],
     example: "Mở Docker Registry để xem định dạng image và lý do bị từ chối.",
   },
   logs: {

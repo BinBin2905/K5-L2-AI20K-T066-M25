@@ -10,7 +10,7 @@
 
 ## Bản đồ đọc code
 
-1. React ở frontend/src/App.tsx → pages → hooks → api. Xem api/client.ts, api/schema.d.ts và api/events.ts nếu lỗi khi đổi API. UI có bảy trang, gồm /docs với ba sơ đồ Workflow. Landing là site riêng.
+1. React ở frontend/src/App.tsx → pages → hooks → api. Xem api/client.ts, api/schema.d.ts và api/events.ts nếu lỗi khi đổi API. UI có bảy trang, gồm /docs với bản đồ tương tác SystemMap và ba tab hướng dẫn. Landing là site riêng.
 2. FastAPI ở backend_api/main.py → routers → schemas và services. core.py quản lý WORKSPACE. Đường chạy chính dùng backend_api. Thư mục be/ là code cũ có entrypoint và test riêng, còn trong cấu hình VS Code. Không sửa nếu chưa có yêu cầu riêng.
 3. Luồng chạy đi qua job_service.py → sandbox_client.py → script/worker_api.py → pipeline.py → runners.py hoặc prediction_sources.py → metrics.py. CLI vào qua script/main.py. convert.py chuẩn hóa GT sang YOLO. gt_loader.py và bước lưu nhãn dùng kích thước ảnh đã giải mã trong pipeline. Khi thêm runner, đối chiếu Framework trong backend_api/schemas/jobs.py, GET /runners, model_service, lựa chọn FE và test hợp đồng.
 4. CustomApi.tsx gọi routers/models.py và model_service.py. Danh sách chỉ trả `api_url` cho cấu hình được sửa. Kiểm tra đăng ký, đổi URL, lỗi probe, gỡ mục và chặn job bận trong [test_sources.py](../script/test/test_sources.py).

@@ -216,12 +216,17 @@ def check(page, base, env, client):
     for width in (1366, 390):
         page.set_viewport_size({"width": width, "height": 850})
         page.goto(base + "/docs")
-        for label in ("Chức năng chính", "Custom API", "Docker Registry"):
+        for label, count in (("Tổng quan hệ thống", 6), ("Chức năng chính", 8),
+                             ("Custom API", 8), ("Docker Registry", 8)):
             page.get_by_role("tab", name=label, exact=True).click()
-            expect(page.get_by_text("Kiến trúc và luồng dữ liệu")).to_be_visible()
-            panel = page.get_by_role("tabpanel")
-            expect(panel.get_by_role("list").filter(has=page.locator("svg"))).to_have_count(2)
-            expect(panel.locator("section > ol[aria-label] > li")).to_have_count(8)
+            steps = page.get_by_role("list", name="Các bước xử lý").get_by_role("button")
+            expect(steps).to_have_count(count)
+            steps.last.press("Enter")
+            expect(button("Tiếp")).to_be_disabled()
+            button("Trước").click()
+            expect(steps.nth(count - 2)).to_have_attribute("aria-pressed", "true")
+            page.reload()
+            expect(steps.nth(count - 2)).to_have_attribute("aria-pressed", "true")
             assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth")
     print("PASS docs desktop/mobile")
     assert not errors, errors

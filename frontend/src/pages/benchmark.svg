@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 128" fill="none">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5975ae"/><stop offset="1" stop-color="#ffbc88"/></linearGradient>
+  <circle id="neuron" r="5" fill="#9cfff4" stroke="#127e88" stroke-width="2"/>
+ </defs>
+ <rect x="3" y="14" width="112" height="96" rx="9" fill="#172c49" stroke="#7ab8db"/>
+ <path fill="url(#sky)" d="M9 20h100v56H9z"/>
+ <circle cx="84" cy="37" r="11" fill="#ffe5a0"/>
+ <path fill="#283f60" d="M9 76V48h14v11h6V43h16v21h29V53h14v6h9V43h12v33z"/>
+ <path fill="#426384" d="M9 76h100v28H9z"/>
+ <path stroke="#fbe0a1" stroke-width="2" d="M11 97h19m15 0h21m15 0h22"/>
+ <path fill="#ffae58" d="M24 86v-9l10-4 9-12h24l10 11 12 4v10z"/>
+ <path fill="#112844" d="M39 73l7-9h8v9zm18 0v-9h8l8 9z"/>
+ <g fill="#122439" stroke="#aac0d1" stroke-width="2"><circle cx="37" cy="86" r="6"/><circle cx="76" cy="86" r="6"/></g>
+ <path stroke="#6cffce" stroke-width="2" d="M19 56h75v39H19z"/>
+ <path fill="#6cffce" d="M18 42h29v14H18z"/>
+ <text x="22" y="53" fill="#092b35" font-family="monospace" font-size="11">car</text>
+ <path stroke="#80f8db" stroke-width="2" stroke-dasharray="3 3" d="M115 62h30m59 0h39"/>
+ <path stroke="#80f8db" stroke-width="2" d="m127 58 5 4-5 4m98-8 5 4-5 4"/>
+ <g stroke="#99d9ff" opacity=".73">
+  <path d="M144 34l31-17-31 45 31 45-31-17 31-42-31-14 31 43-31 13m0-28 31-14m-31 14 31 15"/>
+  <path d="M175 17l31 28-31 3 31 31-31-2 31-32-31 62 31-28-31-62"/>
+ </g>
+ <use href="#neuron" x="144" y="34"/><use href="#neuron" x="144" y="62"/><use href="#neuron" x="144" y="90"/>
+ <use href="#neuron" x="175" y="17"/><use href="#neuron" x="175" y="48"/><use href="#neuron" x="175" y="77"/><use href="#neuron" x="175" y="107"/>
+ <use href="#neuron" x="206" y="45"/><use href="#neuron" x="206" y="79"/>
+ <rect x="242" y="14" width="95" height="96" rx="9" fill="#172c49" stroke="#7ab8db"/>
+ <path stroke="#385573" d="M251 42h77m-77 17h77m-77 17h77m-77 17h77"/>
+ <path fill="#ffb46c" d="M256 68h15v25h-15z"/><path fill="#a59cff" d="M282 53h15v40h-15z"/><path fill="#61f5d5" d="M308 36h15v57h-15z"/>
+ <text x="251" y="32" fill="#d2faff" font-family="monospace" font-size="12">mAP</text>
+</svg>

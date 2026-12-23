@@ -15,7 +15,7 @@
 | /library?tab=models | Nhập .pt, .onnx hoặc ZIP dự đoán | Tên file không xác định được kiến trúc .pt. |
 | /library?tab=api | Thêm, sửa tên và URL, kiểm tra lớp, xóa và mở Benchmark | Mẫu Docker nằm ở tab riêng. |
 | /library?tab=docker | Tải từ Registry, sửa và kiểm thử lại, xem báo cáo, duyệt, thu hồi và xóa | [Điều kiện](IMAGE_INTAKE.md) |
-| /docs | Ba tab Workflow, mỗi tab có hai sơ đồ bốn bước cùng các nhánh kết quả hoặc lỗi | ?tab=images, api, docker |
+| /docs | Tổng quan hệ thống mở mặc định. SystemMap có 5 tuyến, mỗi tuyến 6 điểm. Ba tab hướng dẫn có 8 node tương tác mỗi tab, dùng chung SystemMap | ?tab=overview&route=bench&stop=1 hoặc ?tab=images, api, docker |
 | /benchmark | Chọn dữ liệu, lớp và 1–8 model, chạy và theo dõi | Có thể trở lại nhóm gần nhất. Dùng Benchmark mới để cấu hình lại. Kiểm tra bước tổng hợp và trạng thái cuối. |
 | /workspace?job=ID | Duyệt preview, kéo khung, thay kích thước, Accept hoặc Reject | Bản sửa theo từng ảnh chỉ tồn tại khi còn mở job. Xuất từng ảnh trước khi chuyển job, đổi trang hay reload. |
 | /reports | Theo dõi các vòng Series, chọn mốc và tải CSV | So cùng vị trí A với A, B với B. |
@@ -24,7 +24,7 @@
 
 ## Kiểm tra luồng chuyển trang
 
-- Từ Benchmark, Custom API, Docker Images và Hướng dẫn, bấm liên kết Workflow để đến đúng tab. Kiểm tra mũi tên nằm ngang trên desktop và dọc trên điện thoại. Docker báo tình trạng manager khi tắt hoặc ở chế độ mô phỏng.
+- Từ Benchmark, Custom API, Docker Images và Hướng dẫn, bấm liên kết Workflow để đến đúng tab. Chọn từng node bằng chuột và phím Enter. Kiểm tra mũi tên, các bước liền kề, bảng chi tiết và tham số stop từ 1 đến 8. Docker báo tình trạng manager khi tắt hoặc ở chế độ mô phỏng.
 
 - Nút Hướng dẫn chọn nội dung theo trang và tab. Kiểm tra riêng Ảnh và nhãn, Mô hình, Custom API, Docker Images, Series và Lịch sử job. Chú thích chỉ số mở bằng chuột hoặc bàn phím, Esc đóng.
 - ProcessSteps hiển thị tiến trình API và Docker. Health và classes nằm cùng một request. imageProcess dựa vào state và history cho từng bước Registry, hiển thị lần kiểm tra mới nhất sau khi sửa và giữ đúng bước khi lỗi. Demo lấy quyền từ backend. Không đưa khóa vào VITE_.
