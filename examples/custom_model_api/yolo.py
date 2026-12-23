@@ -1,15 +1,18 @@
 """Local person-only adapter for a trusted COCO checkpoint."""
 import io
 import os
+import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from PIL import Image
-from ultralytics import YOLO
 
-from .server import model_api
+from .server import model_api, serve_stdio
 
 
-def create_app():
+def load_predictor():
+    from ultralytics import YOLO
+
     path = Path(os.environ["M25_YOLO_WEIGHTS"]).resolve(strict=True)
     model = YOLO(str(path))
     if model.names[0] != "person":
@@ -24,4 +27,15 @@ def create_app():
             for row in result.boxes.data.tolist()
         ]}
 
-    return model_api(os.environ["M25_DEMO_TOKEN"], predict, classes={"0": "person"})
+    return predict
+
+
+def create_app():
+    return model_api(os.environ["M25_DEMO_TOKEN"], load_predictor(), classes={"0": "person"})
+
+
+if __name__ == "__main__":
+    # Reserve stdout for the manager's JSON lines, including during first inference.
+    with redirect_stdout(sys.stderr):
+        predictor = load_predictor()
+    serve_stdio(predictor)

@@ -43,7 +43,7 @@ def create_app():
     return model_api(os.environ["M25_DEMO_TOKEN"])
 
 
-if __name__ == "__main__":
+def serve_stdio(predict):
     # Private stdio protocol. The container needs neither a network nor a host mount.
     import signal
     import sys
@@ -51,4 +51,8 @@ if __name__ == "__main__":
     signal.alarm(1800)
     for line in sys.stdin.buffer:
         data, conf, iou = json.loads(line)
-        print(json.dumps(infer(base64.b64decode(data, validate=True), conf, iou)), flush=True)
+        print(json.dumps(predict(base64.b64decode(data, validate=True), conf, iou)), flush=True)
+
+
+if __name__ == "__main__":
+    serve_stdio(infer)
