@@ -108,7 +108,7 @@ def check(page, base, env, client, registry=False):
     page.set_viewport_size({"width":390, "height":850})
     assert page.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth")
     page.set_viewport_size({"width":1366, "height":850})
-    page.get_by_text("Mở Benchmark", exact=True).first.click()
+    page.get_by_role("link", name="Mở Benchmark", exact=True).click()
     for key, label, value in [
         ("conf_threshold", "Confidence Threshold", "0.25"),
         ("eval_conf", "Min Confidence (mAP)", "0.001"),
@@ -169,7 +169,7 @@ def check(page, base, env, client, registry=False):
     if env.get("M25_FIXTURE_IMAGE"):
         expect(report).to_contain_text(env["M25_FIXTURE_IMAGE"].removeprefix("sha256:"))
     button("Duyệt mẫu").click()
-    page.get_by_text("Mở Benchmark", exact=True).click()
+    page.get_by_role("link", name="Mở Benchmark", exact=True).click()
     page.locator("button.dataset").filter(has_text="Có GT").click()
     if yolo:
         page.get_by_text(Path(yolo).stem, exact=True).click()
@@ -231,7 +231,7 @@ def check(page, base, env, client, registry=False):
     if not demo:
         login("REVIEW")
     button("Thu hồi").click()
-    expect(page.get_by_text("Mở Benchmark", exact=True)).to_have_count(0)
+    expect(page.get_by_role("link", name="Mở Benchmark", exact=True)).to_have_count(0)
     button("Xóa image").click()
     expect(button("Xóa image")).to_have_count(0)
     print("PASS library deletes")
@@ -253,7 +253,7 @@ def check(page, base, env, client, registry=False):
         button("Tải và kiểm tra").click()
         expect(page.get_by_text("Dừng tại Image ID")).to_be_visible()
         expect(page.get_by_role("list", name="Docker Registry").get_by_role("listitem")).to_have_count(7)
-        expect(page.get_by_text("Mở Benchmark", exact=True)).to_have_count(0)
+        expect(page.get_by_role("link", name="Mở Benchmark", exact=True)).to_have_count(0)
         button("Sửa image").click()
         expect(ref).to_have_value(item["reference"])
         ref.fill("ghcr.io/team/model:v2")
