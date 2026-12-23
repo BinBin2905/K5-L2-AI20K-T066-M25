@@ -74,6 +74,16 @@ Bài thử cần CUDA trên máy, ảnh `images/*.jpg` và GT Dataset Ninja `gt/
 
 Khi dùng giao diện Compose, giữ ID mẫu cố định trong `M25_FIXTURE_IMAGE`, bổ sung ID YOLO đã xác minh vào `M25_TRUSTED_IMAGE_IDS` và đặt `M25_RUNTIME_MEMORY_MB=2048`, `M25_RUNTIME_CPUS=2`. Cần build lại frontend và manager với mã mới, bật demo local rồi chọn **Điền YOLO26n**. Container dùng thư mục tạm trong RAM 64 MiB, không có mạng. Ảnh đen phải không có khung. Ảnh kiểm tra `landing/31.jpg` phải có khung person hợp lệ ở confidence 0.25. Mẫu cố định không vượt qua phép kiểm tra này.
 
+### Kiểm tra bằng Chrome trên stack đang chạy
+
+Dùng Chrome và Playwright Python trên máy có `images/*.jpg` cùng `gt/*.jpg.json`. Thư viện phải có `yolo26n.pt` và `yolo-person.api` trỏ tới `http://127.0.0.1:19100` của worker. Chỉ chạy trên bản demo loopback tin cậy. Thay 13831 bằng cổng web thực tế và dùng Image ID từ bản build đã xác minh ở trên.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 audit/chrome_yolo.py 13831 $id audit/tmp/chrome-yolo
+```
+
+Chrome tải cặp ZIP, kiểm tra API, duyệt đúng ID từ Registry, chạy ba nguồn và tải CSV, TXT. Ảnh, GT, đăng ký Docker và ba job được giữ trên stack. Dùng lại thư mục đầu ra để tiếp tục cùng lần thử hoặc chọn thư mục mới để tạo lần chạy khác.
+
 ## Các bước kiểm định
 
 1. **Tiếp nhận**. Backend chuyển reference tới Image Manager. Tên trùng phiên bản trả 409.

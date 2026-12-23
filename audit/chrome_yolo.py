@@ -47,7 +47,10 @@ def exercise(page, base, digest, out):
     native = page.get_by_role("row").filter(has_text="yolo26n.pt")
     expect(native).to_be_visible()
     page.get_by_role("tab", name="Custom API", exact=True).click()
-    button("Kiểm tra kết nối").click()
+    api = page.locator("div.flex").filter(has=page.get_by_text("yolo-person", exact=True)).filter(
+        has=button("Kiểm tra kết nối")).last
+    expect(api).to_contain_text("http://127.0.0.1:19100")
+    api.get_by_role("button", name="Kiểm tra kết nối").click()
     expect(page.get_by_role("status").filter(has_text="yolo-person.api")).to_contain_text("person")
     print("PASS API health and classes")
     page.get_by_role("tab", name="Docker Images", exact=True).click()
@@ -81,7 +84,7 @@ def exercise(page, base, digest, out):
         expect(page.locator("select[aria-label$=': person']")).to_have_count(3)
 
         def consent(dialog):
-            if dataset["upload_id"] in dialog.message and "yolo-person" in dialog.message:
+            if dataset["upload_id"] in dialog.message and "http://127.0.0.1:19100" in dialog.message:
                 dialog.accept()
             else:
                 dialog.dismiss()
@@ -107,6 +110,12 @@ def exercise(page, base, digest, out):
     page.get_by_label("Model làm mốc").select_option(ids[1])
     expect(button("Tải CSV tất cả chỉ số")).to_be_visible()
     print("PASS comparison and CSV")
+    expected_gt = {
+        p.name: sum(o["classTitle"] == "person" and o["geometryType"] == "rectangle"
+                    for o in json.loads((Path("gt") / (p.name + ".json")).read_bytes())["objects"])
+        for p in images
+    }
+    devices = set()
     for job in ids:
         with page.expect_response("**/jobs/" + job + "/result") as response:
             page.goto(base + "/workspace?job=" + job)
@@ -114,6 +123,8 @@ def exercise(page, base, digest, out):
         summary = result["summary"]
         assert summary["evaluated_images"] == len(images) and summary["target_classes"] == ["person"]
         assert not summary["failed_images"] and not summary["missing_gt_images"]
+        assert {row["file"]: row["num_gt"] for row in result["per_image"]} == expected_gt
+        devices.add(summary["actual_device"])
         print(job, summary["actual_device"], summary["mAP"], summary["total_time_sec"], summary["detection_counts"])
         (out / f"{job}.json").write_text(response.value.text(), encoding="utf8")
         sample = next(row for row in result["per_image"] if row["num_pred"])
@@ -127,6 +138,7 @@ def exercise(page, base, digest, out):
         expect(page.locator("canvas").first).to_be_visible()
         expect(button("Tải YOLO .txt")).to_be_enabled()
         page.screenshot(path=out / f"{job}.png")
+    assert devices == {"cuda", "remote", "docker"}, devices
     print("PASS review for all sources")
 
 
