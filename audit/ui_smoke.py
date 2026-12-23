@@ -76,9 +76,10 @@ def check(page, base, env, client, registry=False):
         with page.expect_response(lambda r: r.url.endswith("/models") and r.request.method == "POST") as model:
             button("Tải lên").click()
         assert model.value.ok
-        page.goto(base + "/benchmark?new=1")
+        row = page.get_by_role("row").filter(has_text=Path(yolo).name)
+        row.get_by_role("link", name="Mở Benchmark").click()
+        expect(page.locator("label").filter(has_text=Path(yolo).name).get_by_role("checkbox")).to_be_checked()
         page.locator("button.dataset").filter(has_text="Chưa có GT").click()
-        page.get_by_text(Path(yolo).name, exact=True).first.click()
         native = benchmark()
         assert native["detection_counts"]["num_pred"] > 0 and native["mAP"] is None
         print("PASS native YOLO", native["actual_device"], native["detection_counts"]["num_pred"])

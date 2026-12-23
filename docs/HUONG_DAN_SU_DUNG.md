@@ -62,7 +62,7 @@ Nếu nguồn là COCO, VOC, Supervisely hoặc Dataset Ninja, chọn đúng m�
 
 ### Tải model và chọn runner
 
-Runner là cách M25 đọc file hoặc gọi dịch vụ. Giao diện chọn runner trong **Benchmark** sau khi bạn đánh dấu model. Không thể xác định mọi kiến trúc chỉ bằng đuôi .pt.
+Runner là cách M25 đọc file hoặc gọi dịch vụ. Trong **Thư viện → Mô hình**, đối chiếu tên file dưới tên hiển thị rồi chọn **Mở Benchmark** ở cùng dòng. Model đã được chọn sẵn. Chọn bộ ảnh và kiểm tra **Runner** trước khi chạy. Không thể xác định mọi kiến trúc chỉ bằng đuôi .pt.
 
 | Bạn có | Chọn ở đâu | Runner cần thấy |
 |---|---|---|

@@ -569,14 +569,18 @@ function ModelSection() {
             <tbody>
               {models.data.models?.map((m) => (
                 <TR key={m.name}>
-                  <TD className="font-mono !text-fg">{m.display_name ?? m.name}</TD>
+                  <TD className="font-mono !text-fg">
+                    {m.display_name ?? m.name}
+                    {m.display_name && m.display_name !== m.name && <div className="text-xs text-muted">{m.name}</div>}
+                  </TD>
                   <TD>
                     <Badge tone="muted">{m.type}</Badge>
                   </TD>
                   <TD className="text-right font-mono">{fmt(m.size_mb, 1)}</TD>
                   <TD className="font-mono text-[11px] text-muted">{shortSha(m.sha256)}</TD>
                   <TD className="whitespace-nowrap">{fmtTime(m.uploaded_at)}</TD>
-                  <TD>
+                  <TD className="whitespace-nowrap">
+                    <Link className="mr-3 text-accent" to={`/benchmark?new=1&model=${encodeURIComponent(m.name)}`}>Mở Benchmark</Link>
                     {m.type === "external" ? <Link className="text-accent" to={isManagedModel(m.name) ? "/library?tab=docker" : "/library?tab=api"}>Quản lý</Link> : <Button
                       size="sm"
                       variant="ghost"

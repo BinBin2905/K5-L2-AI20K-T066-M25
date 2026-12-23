@@ -243,7 +243,7 @@ export default function BenchmarkPage() {
   const [params, setParams] = useSearchParams();
   const [selectedModels, setSelectedModels] = useState<string[]>(() => {
     const name = params.get("model");
-    return params.has("new") && name?.endsWith(".api") ? [name] : [];
+    return params.has("new") && name && /\.(pt|onnx|zip|api)$/.test(name) ? [name] : [];
   });
   const [imageKey, setImageKey] = useState("");
   const demo = useDemoMode();
@@ -604,7 +604,7 @@ export default function BenchmarkPage() {
                             </span>
                             <span className="block truncate text-[11px] text-muted" title={m.api_url ?? undefined}>{m.type === "external"
                               ? isManagedModel(m.name) ? (demo ? "Docker Images · Demo local" : "Docker Images · Cần khóa người gửi") : m.api_url ? "Custom API · " + m.api_url : "Custom API"
-                              : `${m.type.toUpperCase()} · ${m.size_mb.toFixed(1)} MB`}</span>
+                              : `${m.name} · ${m.size_mb.toFixed(1)} MB`}</span>
                           </span>
                           <span
                             className={`grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors ${
