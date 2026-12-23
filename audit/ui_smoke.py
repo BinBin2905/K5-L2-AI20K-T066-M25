@@ -17,7 +17,7 @@ from dynamic_smoke import local_stack, practice_pair
 from sources_smoke import start
 
 
-def check(page, base, env, client):
+def check(page, base, env, client, registry=False):
     from playwright.sync_api import expect
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -51,6 +51,38 @@ def check(page, base, env, client):
         dialogs.append(dialog.message)
         dialog.accept()
     page.on("dialog", confirm)
+    def benchmark():
+        with page.expect_response(lambda r: r.url.endswith("/jobs") and r.request.method == "POST") as response:
+            button("Chạy benchmark").click()
+        job = response.value.json()["jobs"][0]["job_id"]
+        for _ in range(180):
+            state = client.get("/jobs/" + job).raise_for_status().json()
+            if state["status"] == "done":
+                return client.get(f"/jobs/{job}/result").raise_for_status().json()["summary"]
+            assert state["status"] not in ("failed", "cancelled"), state.get("error")
+            time.sleep(.5)
+        raise TimeoutError(job)
+
+    yolo = env.get("M25_YOLO_WEIGHTS")
+    if yolo:
+        from ultralytics.utils import ASSETS
+        page.goto(base + "/library")
+        page.locator('input[accept*=".jpg"]').set_input_files(ASSETS / "bus.jpg")
+        with page.expect_response("**/uploads") as upload:
+            button("Tải lên").click()
+        assert upload.value.ok
+        page.goto(base + "/library?tab=models")
+        page.locator('input[accept*=".pt"]').set_input_files(yolo)
+        with page.expect_response(lambda r: r.url.endswith("/models") and r.request.method == "POST") as model:
+            button("Tải lên").click()
+        assert model.value.ok
+        page.goto(base + "/benchmark?new=1")
+        page.locator("button.dataset").filter(has_text="Chưa có GT").click()
+        page.get_by_text(Path(yolo).name, exact=True).first.click()
+        native = benchmark()
+        assert native["detection_counts"]["num_pred"] > 0 and native["mAP"] is None
+        print("PASS native YOLO", native["actual_device"], native["detection_counts"]["num_pred"])
+
     page.goto(base + "/library?tab=api")
     button("Mở hướng dẫn").click()
     expect(page.get_by_text("Hướng dẫn nhanh · Custom API")).to_be_visible()
@@ -85,22 +117,14 @@ def check(page, base, env, client):
         expect(field).to_have_attribute("name", key)
         expect(field).to_have_value(value)
         expect(page.get_by_text(key, exact=True)).to_be_visible()
-    page.locator("button.dataset").first.click()
-    with page.expect_response(lambda r: r.url.endswith("/jobs") and r.request.method == "POST") as response:
-        button("Chạy benchmark").click()
-    assert response.value.status == 202
+    page.locator("button.dataset").filter(has_text="Chưa có GT" if yolo else "Có GT").click()
+    summary = benchmark()
+    assert summary["request_latency"]["fps"] > 0
+    if yolo:
+        assert summary["detection_counts"]["num_pred"] > 0 and summary["mAP"] is None
+    else:
+        assert summary["processed_images"] == 2 and summary["mAP"] == 1
     assert "API thử" in dialogs[-1] and env["M25_APPROVED_APIS"].split("=", 1)[1] in dialogs[-1]
-    job = response.value.json()["jobs"][0]["job_id"]
-    for _ in range(180):
-        status = client.get("/jobs/" + job).raise_for_status().json()["status"]
-        assert status != "failed"
-        if status == "done":
-            break
-        time.sleep(.5)
-    summary = client.get(f"/jobs/{job}/result").raise_for_status().json()["summary"]
-    assert summary["processed_images"] == 2 and summary["request_latency"]["fps"] > 0
-    if not env.get("M25_YOLO_WEIGHTS"):
-        assert summary["mAP"] == 1
     print("PASS Custom API benchmark", summary["request_latency"]["mean_ms"], "ms")
 
     page.goto(base + "/library?tab=docker")
@@ -108,9 +132,19 @@ def check(page, base, env, client):
     if not demo:
         login("SUBMIT")
     source = page.get_by_role("combobox", name="Nguồn")
-    source.select_option("demo")
-    page.get_by_label("Tên image").fill("Local Demo")
-    button("Kiểm thử mẫu").click()
+    if registry:
+        button("Điền mẫu bị từ chối").click()
+        button("Tải và kiểm tra").click()
+        expect(page.get_by_text("Dừng tại Image ID")).to_be_visible(timeout=60000)
+        expect(button("Duyệt mẫu")).to_have_count(0)
+        button("Sửa image").click()
+        page.get_by_label("Image reference", exact=False).first.fill("127.0.0.1:15000/m25/person:v1")
+        page.get_by_label("Tên image").fill("Local Demo")
+        button("Lưu và kiểm tra lại").click()
+    else:
+        source.select_option("demo")
+        page.get_by_label("Tên image").fill("Local Demo")
+        button("Kiểm thử mẫu").click()
     expect(page.get_by_text("Chờ duyệt", exact=True).first).to_be_visible(timeout=20000)
     button("Sửa image").click()
     expect(source).to_be_disabled()
@@ -131,7 +165,7 @@ def check(page, base, env, client):
     button("Duyệt mẫu").click()
     expect(page.get_by_text("Mẫu đã được duyệt.", exact=False)).to_be_visible()
     page.get_by_text("Mở Benchmark", exact=True).click()
-    page.locator("button.dataset").first.click()
+    page.locator("button.dataset").filter(has_text="Có GT").click()
     if demo:
         expect(page.get_by_text("Docker Images · Demo local", exact=True).first).to_be_visible()
         expect(page.get_by_label("Khóa người gửi · chạy mẫu nội bộ")).to_have_count(0)
@@ -145,7 +179,8 @@ def check(page, base, env, client):
     expect(page.get_by_text("Runtime · Đã thu hồi").first).to_be_visible(timeout=45000)
     result = client.get(f"/jobs/{job}/result").raise_for_status().json()["summary"]
     assert result["mAP"] == 1 and result["request_latency"]["fps"] > 0
-    print("PASS approved fixture, benchmark and release")
+    assert result["actual_device"] == ("docker" if env.get("M25_FIXTURE_IMAGE") else "simulation")
+    print("PASS approved benchmark and release", result["actual_device"], "registry" if registry else "fixture")
 
     url = base + "/workspace?job=" + job
     page.goto(url)
@@ -178,6 +213,8 @@ def check(page, base, env, client):
     page.goto(base + "/library?tab=docker")
     if not demo:
         login("REVIEW")
+    button("Thu hồi").click()
+    expect(page.get_by_text("Mở Benchmark", exact=True)).to_have_count(0)
     button("Xóa image").click()
     expect(button("Xóa image")).to_have_count(0)
     print("PASS library deletes")
@@ -248,7 +285,10 @@ if __name__ == "__main__":
     parser.add_argument("--practice", action="store_true")
     parser.add_argument("--docker", action="store_true", help="Build the trusted fixture locally")
     parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--registry", action="store_true", help="Test both local Registry demo references")
     args = parser.parse_args()
+    if args.registry and (not args.demo or not args.docker or args.practice):
+        parser.error("--registry requires --demo --docker without --practice")
     os.environ["M25_DEMO_MODE"] = "1" if args.demo else "0"
     if args.docker:
         os.environ["M25_FIXTURE_IMAGE"] = subprocess.check_output(
@@ -302,5 +342,5 @@ if __name__ == "__main__":
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel="chrome", headless=True)
-            check(browser.new_page(), base, env, client)
+            check(browser.new_page(), base, env, client, args.registry)
             browser.close()
