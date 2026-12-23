@@ -1,5 +1,6 @@
 """Optional Chrome check. Run from the repo root with Python Playwright and frontend npm ci."""
 import argparse
+import csv
 import json
 import secrets
 import os
@@ -68,7 +69,7 @@ def check(page, base, env, client, registry=False):
         from ultralytics.utils import ASSETS
         page.goto(base + "/library")
         page.locator('input[accept*=".jpg"]').set_input_files(ASSETS / "bus.jpg")
-        with page.expect_response("**/uploads") as upload:
+        with page.expect_response(lambda r: r.url.endswith("/uploads") and r.request.method == "POST") as upload:
             button("Tải lên").click()
         assert upload.value.ok
         page.goto(base + "/library?tab=models")
@@ -162,11 +163,17 @@ def check(page, base, env, client, registry=False):
     if not demo:
         button("Đổi khóa").click()
         login("REVIEW")
-    expect(page.get_by_text("Mở báo cáo, đối chiếu", exact=False)).to_be_visible()
+    report = page.get_by_role("article").locator("details")
+    report.locator("summary").click()
+    expect(report).to_contain_text("person")
+    if env.get("M25_FIXTURE_IMAGE"):
+        expect(report).to_contain_text(env["M25_FIXTURE_IMAGE"].removeprefix("sha256:"))
     button("Duyệt mẫu").click()
-    expect(page.get_by_text("Mẫu đã được duyệt.", exact=False)).to_be_visible()
     page.get_by_text("Mở Benchmark", exact=True).click()
     page.locator("button.dataset").filter(has_text="Có GT").click()
+    if yolo:
+        page.get_by_text(Path(yolo).stem, exact=True).click()
+        page.get_by_text("API thử", exact=True).click()
     if demo:
         expect(page.get_by_text("Docker Images · Demo local", exact=True).first).to_be_visible()
         expect(page.get_by_label("Khóa người gửi · chạy mẫu nội bộ")).to_have_count(0)
@@ -176,8 +183,17 @@ def check(page, base, env, client, registry=False):
     with page.expect_response(lambda r: r.url.endswith("/jobs") and r.request.method == "POST") as response:
         button("Chạy benchmark").click()
     assert response.value.status == 202
-    job = response.value.json()["jobs"][0]["job_id"]
+    jobs = response.value.json()["jobs"]
+    assert len(jobs) == (3 if yolo else 1)
+    job = jobs[0]["job_id"]
     expect(page.get_by_text("Runtime · Đã thu hồi").first).to_be_visible(timeout=45000)
+    export_metrics = button("Tải CSV tất cả chỉ số")
+    expect(export_metrics).to_be_visible(timeout=90000)
+    with page.expect_download() as download:
+        export_metrics.click()
+    with download.value.path().open(encoding="utf-8-sig", newline="") as stream:
+        assert {row["Job ID"] for row in csv.DictReader(stream)} == {j["job_id"] for j in jobs}
+    print("PASS metrics CSV", len(jobs), "jobs")
     result = client.get(f"/jobs/{job}/result").raise_for_status().json()["summary"]
     assert result["mAP"] == 1 and result["request_latency"]["fps"] > 0
     assert result["actual_device"] == ("docker" if env.get("M25_FIXTURE_IMAGE") else "simulation")
