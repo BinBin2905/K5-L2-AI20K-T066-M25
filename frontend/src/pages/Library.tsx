@@ -150,7 +150,7 @@ function UploadSection({ inspect }: { inspect: (id: string) => void }) {
               <select value={linkedImagesId} onChange={(e) => setLinkedImagesId(e.target.value)} className="block field min-w-[220px]">
                 <option value="">— chọn images —</option>
                 {images.data?.filter((u) => !u.linked_upload_id).map((u) => (
-                  <option key={u.upload_id} value={u.upload_id}>{u.name || u.upload_id} · {u.num_files} ảnh</option>
+                  <option key={u.upload_id} value={u.upload_id}>{u.name && u.name + " · "}{u.upload_id} · {u.num_files} ảnh</option>
                 ))}
               </select>
             </label>
@@ -198,7 +198,10 @@ function UploadSection({ inspect }: { inspect: (id: string) => void }) {
           }]}
           reason={!withGt && kind === "gt" && !linkedImagesId ? "Chọn bộ ảnh để liên kết GT." : undefined}
           send={async ([files, gtFiles], transfer) => {
-            const options = { ann_format: annFormat, gt_geometry: geometryStr };
+            const options = {
+              name: files.length === 1 ? files[0].name : undefined,
+              ann_format: annFormat, gt_geometry: geometryStr,
+            };
             if (withGt) {
               const result = await pair.mutateAsync({ images: files, gt: gtFiles, ...options, transfer });
               return `Ảnh ${result.images.upload_id} · ${result.images.num_files} file. GT ${result.gt.upload_id} · ${result.gt.num_files} file. ${result.gt.notice ?? ""}`;
@@ -259,7 +262,10 @@ function UploadSection({ inspect }: { inspect: (id: string) => void }) {
               <tbody>
                 {images.data.map((u) => (
                   <TR key={u.upload_id}>
-                    <TD><button className="action font-mono" onClick={() => inspect(u.upload_id)}>{u.upload_id}</button></TD>
+                    <TD>
+                      {u.name && <div className="max-w-48 truncate" title={u.name}>{u.name}</div>}
+                      <button className="action font-mono" onClick={() => inspect(u.upload_id)}>{u.upload_id}</button>
+                    </TD>
                     <TD>
                       <Badge tone="muted">{u.linked_upload_id || "Chưa liên kết"}</Badge>
                     </TD>
@@ -305,7 +311,10 @@ function UploadSection({ inspect }: { inspect: (id: string) => void }) {
               <tbody>
                 {gt.data.map((u) => (
                   <TR key={u.upload_id}>
-                    <TD><button className="action font-mono" onClick={() => inspect(u.upload_id)}>{u.upload_id}</button></TD>
+                    <TD>
+                      {u.name && <div className="max-w-48 truncate" title={u.name}>{u.name}</div>}
+                      <button className="action font-mono" onClick={() => inspect(u.upload_id)}>{u.upload_id}</button>
+                    </TD>
                     <TD>
                       {u.ann_format ? <Badge tone="muted">{u.ann_format}</Badge> : "–"}
                     </TD>

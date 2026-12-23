@@ -491,7 +491,7 @@ export default function BenchmarkPage() {
                           <span className="selection"><Icon name="check" size={12}/></span>
                         </span>
                         <span className="block px-3 pb-3 pt-1 text-xs text-muted">
-                          {u.num_files.toLocaleString("vi-VN")} ảnh · {u.linked_upload_id ? "Có GT" : "Chưa có GT"}
+                          {u.name && u.upload_id + " · "}{u.num_files.toLocaleString("vi-VN")} ảnh · {u.linked_upload_id ? "Có GT" : "Chưa có GT"}
                         </span>
                       </button>
                     ))}
@@ -499,7 +499,7 @@ export default function BenchmarkPage() {
                   {(images.data?.length ?? 0) > 4 && <select aria-label="Tất cả bộ ảnh" value={selectedImagesId}
                     onChange={e => { setImagesId(e.target.value); setClasses([]); }} disabled={Boolean(seriesId)} className="field w-full">
                     <option value="">Tất cả bộ ảnh</option>
-                    {images.data?.map(u => <option key={u.upload_id} value={u.upload_id}>{u.name || u.upload_id} · {u.num_files} ảnh</option>)}
+                    {images.data?.map(u => <option key={u.upload_id} value={u.upload_id}>{u.name && u.name + " · "}{u.upload_id} · {u.num_files} ảnh</option>)}
                   </select>}
                   {selectedImagesId && <p className="text-xs text-muted">{gtId ? "Nhãn chuẩn (GT) · " + gtId : "Chưa liên kết GT. Lượt chạy này sẽ không có mAP."}</p>}
                   <div>

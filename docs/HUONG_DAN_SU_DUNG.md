@@ -49,6 +49,8 @@ Sơ đồ mô tả kiến trúc. Để xem trạng thái thật của từng lư
 
 ### Tải ảnh và nhãn của bạn
 
+Khi tải một ảnh hoặc một ZIP ảnh, Thư viện và Benchmark hiển thị tên file cùng ID bộ ảnh. Nếu tải nhiều lần cùng tên, dùng ID để chọn đúng lượt. Với cặp ZIP, hai mục dùng tên ZIP ảnh và có ID riêng.
+
 | Tình huống | Thao tác trong **Ảnh và nhãn** |
 |---|---|
 | Chưa có nhãn, muốn tạo nhãn nháp | Tắt **Kèm GT**, chọn **Loại → Ảnh**. Chọn tệp, thư mục hoặc ZIP, bấm **Tải lên**. Bạn vẫn có thể duyệt và xuất nhãn. |

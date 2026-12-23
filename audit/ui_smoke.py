@@ -80,7 +80,7 @@ def check(page, base, env, client, registry=False):
         row = page.get_by_role("row").filter(has_text=Path(yolo).name)
         row.get_by_role("link", name="Mở Benchmark").click()
         expect(page.locator("label").filter(has_text=Path(yolo).name).get_by_role("checkbox")).to_be_checked()
-        page.locator("button.dataset").filter(has_text="Chưa có GT").click()
+        page.locator("button.dataset").filter(has_text="bus.jpg").click()
         native = benchmark()
         assert native["detection_counts"]["num_pred"] > 0 and native["mAP"] is None
         print("PASS native YOLO", native["actual_device"], native["detection_counts"]["num_pred"])
@@ -119,7 +119,7 @@ def check(page, base, env, client, registry=False):
         expect(field).to_have_attribute("name", key)
         expect(field).to_have_value(value)
         expect(page.get_by_text(key, exact=True)).to_be_visible()
-    page.locator("button.dataset").filter(has_text="Chưa có GT" if yolo else "Có GT").click()
+    page.locator("button.dataset").filter(has_text="bus.jpg" if yolo else "person-images.zip").click()
     summary = benchmark()
     assert summary["request_latency"]["fps"] > 0
     if yolo:
@@ -170,7 +170,7 @@ def check(page, base, env, client, registry=False):
         expect(report).to_contain_text(env["M25_FIXTURE_IMAGE"].removeprefix("sha256:"))
     button("Duyệt mẫu").click()
     page.get_by_role("link", name="Mở Benchmark", exact=True).click()
-    page.locator("button.dataset").filter(has_text="Có GT").click()
+    page.locator("button.dataset").filter(has_text="person-images.zip").click()
     if yolo:
         page.get_by_text(Path(yolo).stem, exact=True).click()
         page.get_by_text("API thử", exact=True).click()
@@ -235,6 +235,15 @@ def check(page, base, env, client, registry=False):
     button("Xóa image").click()
     expect(button("Xóa image")).to_have_count(0)
     print("PASS library deletes")
+    page.goto(base + "/reports?tab=jobs")
+    with page.expect_download() as download:
+        button("Tải CSV trang này").click()
+    with download.value.path().open(encoding="utf-8-sig", newline="") as stream:
+        assert job in {row["Job ID"] for row in csv.DictReader(stream)}
+    page.goto(base + "/logs")
+    expect(page.get_by_role("heading", name="Nhật ký hệ thống")).to_be_visible()
+    page.goto(base + "/library?tab=docker")
+    print("PASS history CSV after source deletion and logs")
     if demo:
         # Only the browser response is simulated. Registry trust is tested in test_simulation.py.
         page.route("**/image-submissions/availability", lambda r: r.fulfill(json={"mode":"docker", "demo":True}))
