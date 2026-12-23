@@ -1,6 +1,7 @@
 # CompareService: fairness trên config job, delta so với job đầu, warning không chặn.
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Optional
 
 from backend_api.core import ApiError, check_id, finite_or_none, warning
@@ -151,7 +152,7 @@ class CompareService:
             ref = base if baseline == "first" else items[idx - 1]
             deltas[items[idx]["job_id"]] = {
                 k: (None if ref.get(k) is None or items[idx].get(k) is None
-                    else finite_or_none(items[idx][k] - ref[k]))
+                    else finite_or_none(float(Decimal(str(items[idx][k])) - Decimal(str(ref[k])))))
                 for k in _DELTA_KEYS
             }
         return deltas

@@ -15,7 +15,7 @@ from backend_api.core import ApiError, Settings
 from backend_api.schemas.jobs import JobCreateRequest
 from backend_api.services import job_service
 from backend_api.services.series_service import SeriesService
-from backend_api.services.compare_service import mapping_warnings
+from backend_api.services.compare_service import CompareService, mapping_warnings
 from worker_api import runner_names
 from backend_api.routers.models import list_runners, suggest_mapping
 from backend_api.routers.series import SeriesCreateRequest
@@ -143,6 +143,17 @@ def test_mapping_ambiguous_and_duplicate_gt(monkeypatch):
     labels.append(" BUS ")
     with pytest.raises(ApiError):
         suggest_mapping("m.pt", "g", "custom", [], svc)
+
+
+def test_comparison_preserves_decimal_metric_differences():
+    service = CompareService(None, None)
+    jobs = [{"job_id": "a", "mAP": .132}, {"job_id": "b", "mAP": .1321},
+            {"job_id": "c", "mAP": .132}]
+    first = service._delta(jobs, "first")
+    assert first["b"]["mAP"] == .0001
+    assert first["b"]["fps"] is None
+    assert first["c"]["mAP"] == 0
+    assert service._delta(jobs, "previous")["c"]["mAP"] == -.0001
 
 
 def test_mapping_and_round_status():
