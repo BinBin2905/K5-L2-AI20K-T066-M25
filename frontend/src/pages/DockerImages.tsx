@@ -68,7 +68,7 @@ export function DockerImages() {
       if (remove) {
         await request("DELETE", path + action, undefined, { headers });
       } else {
-        const local = demo && /^127\.0\.0\.1:15000\/m25\/(person|invalid):v1$/.test(reference.trim());
+        const local = demo && /^127\.0\.0\.1:15000\/m25\/(person|invalid|yolo26n):v1$/.test(reference.trim());
         if (!action && !fixture && !local && !/^(docker\.io|ghcr\.io)\/[a-z0-9._-]+(?:\/[a-z0-9._-]+)+(?::[\w][\w.-]{0,127}|@sha256:[a-f0-9]{64})$/.test(reference.trim()))
           throw new Error("Image reference cần docker.io hoặc ghcr.io, namespace, repository và :tag hoặc @sha256:digest.");
         const route = action ?? (editing ? "/" + editing.id : fixture ? "/fixtures" : "/registry");
@@ -144,13 +144,13 @@ export function DockerImages() {
         <div className="flex flex-wrap items-center gap-4">
           <Button variant="primary" type="submit" disabled={!name.trim() || !version.trim() || (!fixture && !reference.trim())}>{busy ? "Đang gửi…" : editing ? "Lưu và kiểm tra lại" : fixture ? "Kiểm thử mẫu" : "Tải và kiểm tra"}</Button>
           {editing && <Button onClick={() => fillForm()}>Hủy sửa</Button>}
-          {demo && !fixture && ["person", "invalid"].map(kind =>
+          {demo && !fixture && ["yolo26n", "person", "invalid"].map(kind =>
             <Button key={kind} size="sm" onClick={() => {
               setReference(`127.0.0.1:15000/m25/${kind}:v1`);
-              setName(kind === "person" ? "M25 Person" : "M25 Invalid");
+              setName(kind === "yolo26n" ? "YOLO26n" : kind === "person" ? "M25 Person" : "M25 Invalid");
               setVersion("v1");
               setError(null);
-            }}>{kind === "person" ? "Điền mẫu hợp lệ" : "Điền mẫu bị từ chối"}</Button>)}
+            }}>{kind === "yolo26n" ? "Điền YOLO26n" : kind === "person" ? "Điền mẫu hợp lệ" : "Điền mẫu bị từ chối"}</Button>)}
         </div>
         </fieldset>
       </form>}

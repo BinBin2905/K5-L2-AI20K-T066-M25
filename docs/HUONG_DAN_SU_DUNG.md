@@ -166,6 +166,8 @@ Nếu bạn chưa có dịch vụ thật và muốn tự chạy cả ba request,
 
 ## Docker Images
 
+Trong demo Docker, chọn **Điền YOLO26n** để dùng detector thật cho lớp person. [Chuẩn bị Registry và ghim Image ID](IMAGE_INTAKE.md#yolo26n) trước khi bấm **Tải và kiểm tra**. **Điền mẫu hợp lệ** vẫn dùng khung cố định để kiểm tra giao thức.
+
 1. Mở **Thư viện → Docker Images**. Chế độ thường dùng khóa người gửi. Chế độ demo mở thẳng thư viện và cho phép thêm, sửa, duyệt và xóa. Mô phỏng Python chỉ có mẫu nội bộ.
 2. Nếu đã [chuẩn bị Registry demo local](IMAGE_INTAKE.md#registry-demo-local), bấm **Điền mẫu hợp lệ** hoặc **Điền mẫu bị từ chối**. Bạn cũng có thể chọn **Docker Registry**, nhập tên, phiên bản và **Image reference** có tag hoặc digest. Bấm **Tải và kiểm tra**. Để thử mẫu đã cài sẵn, chọn **Mẫu M25 · person** rồi bấm **Kiểm thử mẫu**.
 3. Theo dõi **Tiếp nhận → Pull → Cấu hình → Image ID → Kiểm thử → Xét duyệt → Sẵn sàng**. Khi dừng, mở **Báo cáo kiểm tra**. [Xem ví dụ đúng và sai](IMAGE_INTAKE.md).

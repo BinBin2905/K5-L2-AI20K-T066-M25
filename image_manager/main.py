@@ -34,7 +34,7 @@ class RegistrySubmission(Submission):
     reference: str = Field(max_length=255, pattern=(
         r"^((docker\.io|ghcr\.io)/[a-z0-9]+([._-][a-z0-9]+)*"
         r"(/[a-z0-9]+([._-][a-z0-9]+)*)+(:[\w][\w.-]{0,127}|@sha256:[a-f0-9]{64})"
-        r"|127\.0\.0\.1:15000/m25/(person|invalid):v1)$"
+        r"|127\.0\.0\.1:15000/m25/(person|invalid|yolo26n):v1)$"
     ))
 
 
@@ -128,8 +128,11 @@ class Manager:
             self.images[uid] = row
             return row.copy()
 
-    def runtime(self, uid, digest):
-        return DockerRuntime(digest, uid) if self.image else Runtime()
+    def runtime(self, uid, row):
+        if not self.image:
+            return Runtime()
+        yolo = row.get("reference") == "127.0.0.1:15000/m25/yolo26n:v1"
+        return DockerRuntime(row["digest"], uid, yolo=yolo)
 
     def pull(self, row):
         ref = row["reference"]
@@ -179,7 +182,7 @@ class Manager:
             if row.get("reference") and not self.pull(row):
                 return
             self.save(row, "testing", report="Đang thử /health, /classes và /predict với hai ảnh.")
-            runtime = self.runtime(uid, row["digest"])
+            runtime = self.runtime(uid, row)
             try:
                 classes = runtime.start(test=True)
             finally:
@@ -235,7 +238,7 @@ class Manager:
             self.save(lease, "requested")
             try:
                 self.save(lease, "provisioning")
-                runtime = self.live[job] = self.runtime(lease["id"], spec.digest)
+                runtime = self.live[job] = self.runtime(lease["id"], row)
                 self.save(lease, "starting")
                 if runtime.start() != row["classes"]:
                     raise ValueError("Classes changed")

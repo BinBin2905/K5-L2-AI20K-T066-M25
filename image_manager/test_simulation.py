@@ -281,9 +281,9 @@ def test_registry_pull_trust_review_and_delete(tmp_path, monkeypatch):
         return "linux/amd64 " + (pinned if args[-1].endswith(":v1") else "sha256:" + "b" * 64)
     monkeypatch.setattr(main, "docker", docker)
     runs = []
-    monkeypatch.setattr(main, "DockerRuntime", lambda digest, uid: runs.append(digest) or Stub())
+    monkeypatch.setattr(main, "DockerRuntime", lambda digest, uid, *, yolo: runs.append(digest) or Stub())
     manager = Manager(tmp_path)
-    for ref in ("127.0.0.1:15000/m25/person:v1", "127.0.0.1:15000/m25/invalid:v1"):
+    for ref in ("127.0.0.1:15000/m25/yolo26n:v1", "127.0.0.1:15000/m25/person:v1", "127.0.0.1:15000/m25/invalid:v1"):
         assert main.RegistrySubmission(name="demo", version="1", reference=ref).reference == ref
     for ref in ["127.0.0.1:15000/other/model:v1", "127.0.0.1:5000/m25/person:v1", "ghcr.io/org/model", "https://ghcr.io/org/model:v1", "other.invalid/org/model:v1", "--help"]:
         with pytest.raises(ValueError):
@@ -381,3 +381,14 @@ def test_public_api_pins_https_and_sends_no_worker_token(tmp_path, monkeypatch):
     client = httpx.Client
     monkeypatch.setattr(httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(answer), **kw))
     assert ExternalAPIRunner(path, "cpu").names == {"0": "car"}
+
+
+def test_yolo_probe_requires_valid_person():
+    from image_manager.runtime import validate_people
+
+    row = {"bbox": [1, 2, 20, 30], "confidence": .7, "class_id": 0}
+    validate_people([row], 32, 32)
+    for invalid in ([], [dict(row, class_id=3)], [dict(row, confidence=float("nan"))],
+                    [dict(row, bbox=[1, 2, 33, 30])]):
+        with pytest.raises(ValueError):
+            validate_people(invalid, 32, 32)

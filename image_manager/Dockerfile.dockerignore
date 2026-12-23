@@ -9,3 +9,6 @@ examples/**
 examples/custom_model_api/**
 !examples/custom_model_api/server.py
 **/test*.py
+!landing/
+landing/**
+!landing/31.jpg

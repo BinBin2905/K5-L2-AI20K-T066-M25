@@ -9,6 +9,7 @@ import secrets
 import socket
 import threading
 import time
+from pathlib import Path
 
 import httpx
 import uvicorn
@@ -18,6 +19,8 @@ from examples.custom_model_api.server import model_api
 
 
 class Runtime:
+    yolo = False
+
     def __init__(self, **options):
         self.token = secrets.token_urlsafe(32)
         self.sock = socket.socket()
@@ -63,16 +66,33 @@ def probe(runtime, timeout, test):
         if classes != {"0": "person"}:
             raise ValueError("Unexpected fixture classes")
         if test:
-            for color in ("black", "white"):
+            def predict(image):
                 data = io.BytesIO()
-                Image.new("RGB", (100, 100), color).save(data, "PNG")
+                image.save(data, "PNG")
                 response = client.post("/predict", files={"image": ("sample.png", data.getvalue())},
-                                       data={"conf": ".1", "iou": ".7"})
-                rows = response.raise_for_status().json()["predictions"]
-                expected = [] if color == "black" else [{"bbox": [10,20,90,80], "confidence": .99, "class_id": 0}]
-                if rows != expected:
-                    raise ValueError("Fixture predictions mismatch")
+                                       data={"conf": ".25", "iou": ".7"})
+                return response.raise_for_status().json()["predictions"]
+
+            if predict(Image.new("RGB", (100, 100), "black")) != []:
+                raise ValueError("Unexpected detection on blank image")
+            if runtime.yolo:
+                with Image.open(Path(__file__).resolve().parents[1] / "landing/31.jpg") as photo:
+                    validate_people(predict(photo), *photo.size)
+            elif predict(Image.new("RGB", (100, 100), "white")) != [
+                {"bbox": [10,20,90,80], "confidence": .99, "class_id": 0}
+            ]:
+                raise ValueError("Fixture predictions mismatch")
         return classes
+
+
+def validate_people(rows, width, height):
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected a person on the street photo")
+    for row in rows:
+        x1, y1, x2, y2 = row["bbox"]
+        if not (row["class_id"] == 0 and .25 <= row["confidence"] <= 1
+                and 0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+            raise ValueError("Invalid person prediction")
 
 
 def docker(*args, timeout=10):
@@ -96,7 +116,8 @@ def resource_flags():
 
 class DockerRuntime(Runtime):
     """Operator-pinned fixture. No network, user mounts or uploaded code."""
-    def __init__(self, digest, uid):
+    def __init__(self, digest, uid, *, yolo=False):
+        self.yolo = yolo
         if not re.fullmatch("[a-f0-9]{64}", digest) or not re.fullmatch("[a-f0-9]{16,24}", uid):
             raise ValueError("Invalid pinned image or runtime ID")
         self.image = "sha256:" + digest
@@ -106,14 +127,15 @@ class DockerRuntime(Runtime):
         super().__init__(predict_image=self.predict)
 
     def start(self, test=False):
+        scratch = ["--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777"] if self.yolo else []
         self.process = subprocess.Popen([
             "docker", "run", "-i", "--pull=never", "--rm", "--name", self.name,
             "--label", "m25.lease=" + self.name, "--network=none", "--read-only",
             "--user=65532:65532", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--pids-limit=64", *resource_flags(),
+            "--pids-limit=64", *resource_flags(), *scratch,
             "--log-driver=none", self.image], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         # Require a round trip through this container before issuing a lease.
-        return super().start(timeout=8, test=True)
+        return super().start(timeout=22 if self.yolo else 8, test=True)
 
     def predict(self, data, conf, iou):
         payload = json.dumps([base64.b64encode(data).decode(), conf, iou])
