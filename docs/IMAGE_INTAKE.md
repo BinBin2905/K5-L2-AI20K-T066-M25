@@ -31,10 +31,11 @@ Thử lỗi cú pháp ngay bằng `ghcr.io/nhom/detector` thiếu tag hoặc dig
 
 ## Registry demo local
 
-Trên máy demo, web và API vẫn dùng các cổng đã cấu hình. Docker Engine đọc hai image từ Registry chỉ mở tại `127.0.0.1:15000`. Cổng này dành cho Docker, không phải địa chỉ web M25. Không gửi thông tin đăng nhập. Hai nút điền mẫu chỉ xuất hiện trong demo khi chọn Docker Registry.
+Trên máy demo, web và API vẫn dùng các cổng đã cấu hình. Docker Engine đọc image từ Registry chỉ mở tại `127.0.0.1:15000`. Cổng này dành cho Docker, không phải địa chỉ web M25. Không gửi thông tin đăng nhập. Các nút điền mẫu chỉ xuất hiện trong demo khi chọn Docker Registry.
 
 | Nút | Reference | Kết quả |
 |---|---|---|
+| Điền YOLO26n | `127.0.0.1:15000/m25/yolo26n:v1` | Dự đoán person bằng checkpoint thật, xem [cách build](#yolo26n) |
 | Điền mẫu hợp lệ | `127.0.0.1:15000/m25/person:v1` | ID khớp mẫu tin cậy, thử hai ảnh, chờ duyệt |
 | Điền mẫu bị từ chối | `127.0.0.1:15000/m25/invalid:v1` | ID chưa được tin cậy, dừng trước khi khởi chạy |
 
@@ -52,13 +53,34 @@ $env:M25_FIXTURE_IMAGE = docker image inspect --format '{{.Id}}' 127.0.0.1:15000
 
 Nếu trùng tên và phiên bản, chọn tên hoặc phiên bản mới trong M25, giữ nguyên reference. Khi kết thúc demo, bỏ cờ --demo và bảo đảm M25_DEMO_MODE=0 khi tạo lại backend. Dừng Registry riêng bằng `docker compose -p m25dev -f compose.yaml stop registry`. Dữ liệu image nằm trong volume registry_demo.
 
+<a id="yolo26n"></a>
+## YOLO26n thật trên Registry local
+
+Dùng Docker Desktop Linux và Registry loopback đang chạy ở cổng 15000. Chạy PowerShell tại gốc repo. Thư mục weights chỉ cần chứa checkpoint COCO tin cậy `yolo26n.pt`. API và container dùng chung [hàm dự đoán person](../examples/custom_model_api/yolo.py). Image chứa PyTorch CPU và trọng số, không cần tải model khi chạy.
+
+```powershell
+$weights = (Resolve-Path workspace/compose-qwen/models).Path
+$env:M25_YOLO_WEIGHTS = Join-Path $weights yolo26n.pt
+$ref = "127.0.0.1:15000/m25/yolo26n:v1"
+docker build --provenance=false --build-context "weights=$weights" -f examples/custom_model_api/Dockerfile.yolo -t $ref examples/custom_model_api
+if ($LASTEXITCODE) { throw "Build failed" }
+$id = docker image inspect --format '{{.Id}}' $ref
+docker push $ref
+if ($LASTEXITCODE) { throw "Registry push failed" }
+.\.venv\Scripts\python.exe -X utf8 audit/yolo_compare.py $id yolo-results.json
+```
+
+Bài thử cần CUDA trên máy, ảnh `images/*.jpg` và GT Dataset Ninja `gt/<tên ảnh>.jpg.json`. Chọn đường dẫn kết quả mới mỗi lần. Script mở stack tạm, kiểm tra ID sau pull, tự duyệt đúng image đã ghim rồi chạy nhóm ba nguồn. So sánh lớp person theo ID của GT, chỉ dùng rectangle. Đối chiếu số GT từng ảnh, thời gian pipeline, mAP và số thao tác sửa. Request mean của API và Docker gồm chi phí giao tiếp, khác Latency của runner trực tiếp.
+
+Khi dùng giao diện Compose, giữ ID mẫu cố định trong `M25_FIXTURE_IMAGE`, bổ sung ID YOLO đã xác minh vào `M25_TRUSTED_IMAGE_IDS` và đặt `M25_RUNTIME_MEMORY_MB=2048`, `M25_RUNTIME_CPUS=2`. Cần build lại frontend và manager với mã mới, bật demo local rồi chọn **Điền YOLO26n**. Container dùng thư mục tạm trong RAM 64 MiB, không có mạng. Ảnh đen phải không có khung. Ảnh kiểm tra `landing/31.jpg` phải có khung person hợp lệ ở confidence 0.25. Mẫu cố định không vượt qua phép kiểm tra này.
+
 ## Các bước kiểm định
 
 1. **Tiếp nhận**. Backend chuyển reference tới Image Manager. Tên trùng phiên bản trả 409.
 2. **Pull**. Manager tải lần lượt bằng Docker CLI, giới hạn chờ mỗi lệnh pull là 900 giây. Kiểm tra quyền đọc, mạng và tag khi thất bại.
 3. **Cấu hình**. Inspect hệ điều hành, kiến trúc và ID. Nhận Linux amd64 hoặc arm64 tương thích với máy chạy.
 4. **Image ID**. ID ngoài danh sách tin cậy bị từ chối. Bước này không thay thế kiểm tra nguồn gốc, chữ ký hoặc quét lỗ hổng.
-5. **Kiểm thử**. Tạo container tạm theo ID, tắt mạng, filesystem chỉ đọc, không mount dữ liệu. Adapter HTTP nội bộ kiểm tra health, lớp person và hai ảnh 100 × 100. Dọn container thử kể cả khi lỗi.
+5. **Kiểm thử**. Tạo container tạm theo ID, tắt mạng, filesystem chỉ đọc, không mount dữ liệu. Adapter HTTP nội bộ kiểm tra health, lớp person và hai ảnh theo loại model. Dọn container thử kể cả khi lỗi.
 6. **Xét duyệt**. Đọc báo cáo, đối chiếu lớp và ID rồi bấm **Duyệt mẫu** hoặc **Từ chối**. Token dịch vụ chỉ dùng nội bộ.
 7. **Sẵn sàng**. Backend cấp runtime riêng cho mỗi job. Worker kết nối adapter bằng thông tin tạm, dùng ExternalAPIRunner và pipeline chung. Kết thúc, hủy hoặc lỗi đều thu hồi runtime.
 

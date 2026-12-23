@@ -88,7 +88,7 @@ const guides = [
       { title: "Từ Registry đến thư viện", nodes: [
         ["Gửi image", "Frontend · Backend", "POST /image-submissions/registry gửi tên, phiên bản và reference.", "Manager nhận địa chỉ image đã có trên Registry. Trình duyệt không tải các lớp của image.", "Docker Images"],
         ["Đối chiếu ID", "Image Manager", "Docker Engine tải image từ Registry. Manager đọc nền tảng và đối chiếu Image ID.", "Chỉ image đúng nền tảng và có Image ID tin cậy mới được phép chạy thử.", "Docker Images"],
-        ["Chạy thử", "Container thử", "Adapter kiểm tra health, lớp và dự đoán trên ảnh đen, trắng rồi dọn container.", "Báo cáo ghi kết quả từng phép thử. Container thử được dọn sau kiểm tra.", "Docker Images"],
+        ["Chạy thử", "Container thử", "Adapter kiểm tra health, lớp và dự đoán trên ảnh đen và ảnh kiểm tra theo model rồi dọn container.", "Báo cáo ghi kết quả từng phép thử. Container thử được dọn sau kiểm tra.", "Docker Images"],
         ["Phê duyệt", "Xét duyệt", "Đối chiếu báo cáo với Image ID tin cậy. Chỉ bản Sẵn sàng mới chạy được.", "Bản được duyệt xuất hiện trong Benchmark. Khi sửa phải kiểm thử và duyệt lại.", "Docker Images"],
       ]},
       { title: "Vòng đời một job Docker", nodes: [
@@ -143,7 +143,7 @@ export default function Docs() {
           </Card>
           <Card title={guide.id === "images" ? "Cách đọc chỉ số" : "Yêu cầu kỹ thuật"}>
             {demo && guide.id === "api" && <p className="mb-4 text-sm text-fg-dim">Nếu đã bật YOLO nội bộ, chọn <code>yolo-person</code> để thử lớp <code>person</code>. Nếu chưa đăng ký, dùng URL từ worker <code className="break-all">http://127.0.0.1:19100</code>.</p>}
-            {demo && guide.id === "docker" && mode === "docker" && <p className="mb-4 break-words text-sm text-fg-dim">Với Registry demo, chọn <strong>Điền mẫu hợp lệ</strong> (<code className="break-all">127.0.0.1:15000/m25/person:v1</code>) để thử duyệt hoặc <strong>Điền mẫu bị từ chối</strong> (<code className="break-all">127.0.0.1:15000/m25/invalid:v1</code>) để xem lỗi Image ID.</p>}
+            {demo && guide.id === "docker" && mode === "docker" && <p className="mb-4 break-words text-sm text-fg-dim">Chọn <strong>Điền YOLO26n</strong> cho detector person thật đã được cấp quyền, <strong>Điền mẫu hợp lệ</strong> (<code className="break-all">127.0.0.1:15000/m25/person:v1</code>) để thử duyệt hoặc <strong>Điền mẫu bị từ chối</strong> (<code className="break-all">127.0.0.1:15000/m25/invalid:v1</code>) để xem lỗi Image ID.</p>}
             <dl className="space-y-4 text-sm">{guide.notes.map(([key, value]) => <div key={key}>
               <dt className="font-semibold">{key}</dt>
               <dd className="mt-1 leading-relaxed text-fg-dim [overflow-wrap:anywhere]">{value}</dd>

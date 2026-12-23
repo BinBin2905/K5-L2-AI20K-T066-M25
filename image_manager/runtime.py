@@ -70,7 +70,7 @@ def probe(runtime, timeout, test):
                 data = io.BytesIO()
                 image.save(data, "PNG")
                 response = client.post("/predict", files={"image": ("sample.png", data.getvalue())},
-                                       data={"conf": ".25", "iou": ".7"})
+                                       data={"conf": ".25" if runtime.yolo else ".1", "iou": ".7"})
                 return response.raise_for_status().json()["predictions"]
 
             if predict(Image.new("RGB", (100, 100), "black")) != []:

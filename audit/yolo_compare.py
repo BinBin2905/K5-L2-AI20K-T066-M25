@@ -9,6 +9,8 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
+import httpx
+
 from dynamic_smoke import local_stack
 from sandbox_smoke import archive
 from sources_smoke import start
@@ -43,8 +45,12 @@ if __name__ == "__main__":
     images = sorted(Path("images").glob("*.jpg"))
     if not images:
         parser.error("No images/*.jpg")
+    labels = {p.name: (Path("gt") / (p.name + ".json")).read_bytes() for p in images}
+    gt = {name: sum(obj["geometryType"] == "rectangle" and obj["classTitle"] == "person"
+                    for obj in json.loads(data)["objects"]) for name, data in labels.items()}
+    assert sum(gt.values()) > 0
     dataset = {"images": archive((p.name, p.read_bytes()) for p in images),
-               "gt": archive((p.name + ".json", (Path("gt") / (p.name + ".json")).read_bytes()) for p in images)}
+               "gt": archive((name + ".json", data) for name, data in labels.items())}
     os.environ.update(PYTHON_DOTENV_DISABLED="1", M25_DEMO_MODE="1", M25_TRUSTED_IMAGE_IDS="",
                       M25_FIXTURE_IMAGE=args.image_id, M25_RUNTIME_MEMORY_MB="2048", M25_RUNTIME_CPUS="2",
                       M25_RUNTIME_GPU="", FRONTEND_URL="http://127.0.0.1:13000", CORS_EXTRA_ORIGINS="")
@@ -53,18 +59,21 @@ if __name__ == "__main__":
         endpoint = start(stack, dict(os.environ, M25_DEMO_TOKEN=token), "-m", "uvicorn",
                          "examples.custom_model_api.yolo:create_app", "--factory", "--host", "127.0.0.1",
                          headers={"Authorization": "Bearer " + token})
+        # Warm the HTTP adapter on the same street photo used by the Docker probe.
+        warmup = httpx.post(endpoint + "/predict", headers={"Authorization": "Bearer " + token},
+                            files={"image": ("street.jpg", Path("landing/31.jpg").read_bytes())},
+                            data={"conf": .25, "iou": .7}, timeout=60, trust_env=False)
+        assert warmup.raise_for_status().json()["predictions"]
         os.environ.update(M25_APPROVED_APIS="yolo-person=" + endpoint, M25_API_TOKENS=json.dumps({endpoint: token}))
         client, env = local_stack(stack, root)
         uid = approve(client, args.image_id)
         client.post("/models/connect-api", json={"url": endpoint}).raise_for_status()
         client.post("/models", files={"file": ("yolo26n.pt", weights.read_bytes())}).raise_for_status()
         results = run(client, env["M25_SUBMIT_KEY"], uid, dataset=dataset)
-        counts = set()
         for name, result in results.items():
             summary = result["summary"]
             assert summary["evaluated_images"] == len(images) and summary["target_classes"] == ["person"]
-            counts.add(summary["detection_counts"]["num_gt"])
+            assert {row["file"]: row["num_gt"] for row in result["per_image"]} == gt
             print(name, summary["detection_counts"], summary["total_time_sec"])
-        assert len(counts) == 1 and min(counts) > 0
         with args.output.open("x", encoding="utf8") as out:
             json.dump(results, out, ensure_ascii=False, indent=2)
