@@ -1,5 +1,7 @@
 # Bàn giao M25 Prelabel Bench · 23/12/2026
 
+AI đọc nhanh: xem [AI_CONTEXT.md](AI_CONTEXT.md) trước, sau đó dùng tài liệu này để tra cứu chi tiết và bằng chứng.
+
 M25 giúp nhóm gán nhãn so sánh chất lượng, thời gian xử lý và công sửa ước tính của nhiều detector 2D trên cùng dữ liệu. Chọn model theo nhu cầu của bộ ảnh. Số thao tác sửa do pipeline tính chưa phải thời gian lao động đo được.
 
 ## Dán vào cuộc trò chuyện tiếp theo
