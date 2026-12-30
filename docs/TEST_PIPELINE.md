@@ -31,6 +31,7 @@ Các bài dưới dùng Python 3.13, Chrome headless và dữ liệu thử độ
 | Trình duyệt | Tải ảnh và GT, chọn model từ Thư viện, chạy YOLO26n trên CUDA và qua API riêng với bus.jpg. Có dự đoán và mAP trống vì không có GT. |
 | Registry cục bộ | Từ chối ID lạ, sửa reference, đối chiếu ID tin cậy, duyệt và chạy Docker. Kiểm tra thu hồi runtime, CSV ba job, duyệt nhãn, TXT, thu hồi quyền và xóa. |
 | Tài liệu | Kiểm tra 4 tab, phím Enter, bước trước, tải lại liên kết ở 1366 và 390 px. |
+| [Hướng dẫn HTML](../landing/guide.html) và [bản PDF](../landing/M25.pdf) | HTML không tràn ngang ở 1366, 390 và 320 px. Bản in có 9 trang A4. Mục quản lý nguồn nằm ở trang 9. |
 
 Riêng image person:v1 trả khung cố định. mAP 1 trên hai ảnh tổng hợp chỉ xác nhận giao thức. Không dùng kết quả này để xếp hạng model. Chưa đánh giá tải đồng thời lớn, production, Registry ngoài máy hoặc Qwen thật trong lần chạy này.
 

@@ -1,8 +1,10 @@
+output
+landing/
+
 # =========================
 # Archives
 # =========================
 *.zip
-!/docs/demo/m25-practice.zip
 
 
 # =========================
@@ -39,6 +41,7 @@ audit/*
 !audit/sources_smoke.py
 !audit/dynamic_smoke.py
 !audit/ui_smoke.py
+!audit/landing_smoke.cjs
 !audit/stack_compare.py
 !audit/test_stack.py
 
